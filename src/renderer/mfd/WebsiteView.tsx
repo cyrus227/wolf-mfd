@@ -83,7 +83,22 @@ export function WebsiteView({ state }: { state: AppState }) {
         </p>
       </section>
       <div ref={hostRef} className="website-host">
-        {!window.mfdApi && <p className="note">瀏覽器預覽模式：網站嵌入僅 Electron 內可用。</p>}
+        {/* WebContentsView 載入完成前保持隱藏，此佔位提示可見（不黑屏）；
+            載入完成後 view 覆蓋此區。 */}
+        {!window.mfdApi ? (
+          <p className="note">瀏覽器預覽模式：網站嵌入僅 Electron 內可用。</p>
+        ) : state.websiteLoad.state === 'error' ? (
+          <div className="website-load-status is-error">
+            <p>{state.websiteLoad.message}</p>
+            <button className="btn" onClick={() => void window.mfdApi?.websiteReload()}>
+              <RefreshCw size={13} /> 重新載入
+            </button>
+          </div>
+        ) : (
+          <div className="website-load-status">
+            <p>{state.websiteLoad.state === 'loaded' ? '網站已載入' : state.websiteLoad.message}</p>
+          </div>
+        )}
       </div>
     </div>
   );

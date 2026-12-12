@@ -512,6 +512,15 @@ export interface BridgeStatus {
   message: string;
 }
 
+/** 網站分頁載入狀態（main WebContentsView 回報；載入完成前 view 隱藏，佔位區顯示此狀態）。 */
+export interface WebsiteLoadStatus {
+  state: 'idle' | 'loading' | 'loaded' | 'retrying' | 'error';
+  message: string;
+  errorCode: Nullable<number>;
+  attempts: number;
+  updatedAt: number;
+}
+
 /** 網站回傳的摘要（藍圖/追蹤物品/合約）；只接受白名單欄位，main 端淨化後保存。 */
 export interface WebsiteImportSummary {
   blueprintsObtained: Nullable<number>;
@@ -599,6 +608,7 @@ export interface AppState {
   sessions: FlightSession[];
   activeRun: Nullable<RunSegment>;
   bridge: BridgeStatus;
+  websiteLoad: WebsiteLoadStatus;
   websiteImport: Nullable<WebsiteImportSummary>;
   localization: LocalizationStatus;
   /** 最高實測時薪合約一行摘要（明細排行在 web，避免重複顯示）。 */

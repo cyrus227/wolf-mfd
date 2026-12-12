@@ -10,7 +10,7 @@ Avoid any personal data and information in it (names, account names, local paths
 
 ## Segment: Muse Spark
 
-Last updated: 2026-12-13. Current version: v0.1.39.
+Last updated: 2026-12-13. Current version: v0.1.40.
 
 ### Project goal
 
@@ -34,6 +34,20 @@ voice lines, or docs; use `<user>` in example paths.
 
 ### Current state
 
+- v0.1.40: website tab black-screen fix. Root cause was not the unmerged
+  web branch (the main site exists); the WebContentsView was shown before
+  load finished with no failure handling, covering the placeholder with a
+  black surface. Now the view stays hidden until `did-finish-load`
+  (renderer placeholder shows loading/error), `did-fail-load` auto-retries
+  once then reports the error in the placeholder with a reload button,
+  background color matches the MFD (`#070B12`), bounds are zoom-corrected
+  and clamped to the window content area (DIP already absorbs
+  devicePixelRatio; never multiply by DPR), and web console
+  warning/error messages are logged (truncated, token-redacted). Load
+  state machine + bounds normalization are pure helpers in
+  `src/shared/websiteLoad.ts` with unit tests. Tests 225/225, typecheck,
+  build passed. Pending real-machine check: website tab loads or shows a
+  readable error instead of black.
 - v0.1.39: this file renamed from the former handoff file, rewritten in
   English, segment rules added at the top. No functional change.
 - v0.1.38: blueprint drop reminder (phase 2). web `pushSummary` sends
@@ -210,6 +224,7 @@ src/shared/shipData.ts/.json       dataset schema/validation, ship matching;
                                    patch 4.10.3)
 src/shared/contractStats.ts        measured contract hourly-rate computation
 src/shared/blueprintReminder.ts    blueprint drop reminder logic
+src/shared/websiteLoad.ts          website load state machine + bounds fix
 src/shared/contractLocKeys.json    317 contract locKeys (web catalog/scmdb)
 src/shared/shard.ts                shard/region parsing and display
 src/shared/ecg.ts                  heart-rate ECG waveform (bpm-synced)
@@ -341,12 +356,13 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run before this file: tests 219/219, typecheck, build passed
-  (v0.1.38).
+- Latest full run: tests 225/225, typecheck, build passed (v0.1.40).
 
 ### Unverified / TODO
 
 - [ ] Real language-pack hit rate for contract-name normalization.
+- [ ] Website tab on the real machine after v0.1.40: page renders, or a
+      readable load error replaces the black screen.
 - [ ] web ranking and blueprint reminder after PR #1 merge + deploy;
       real-browser Private Network Access behaviour.
 - [ ] Accept a contract known to drop an unobtained blueprint on the real
@@ -393,6 +409,9 @@ real-machine confirmation when it is genuinely needed.
 
 ### Changelog (condensed; older detail trimmed)
 
+- v0.1.40 (2026-12-13): website tab black-screen fix (hidden until
+  loaded, one auto-retry, error placeholder, zoom-corrected bounds,
+  console logging); see Current state.
 - v0.1.39 (2026-12-13): handoff file renamed to `AGENTS.md`, rewritten in
   English with segment rules; references updated. Delete the old handoff
   file after applying this patch.

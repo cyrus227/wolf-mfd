@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {
   ActivityEvent, AlertEvent, AppSettings, AppState, BridgeStatus, ConnectionStatus,
   BlueprintReminder, ContractStat, FlightSession, LocalizationStatus, SimulatorScenario,
-  TelemetrySnapshot, WebsiteImportSummary,
+  TelemetrySnapshot, WebsiteImportSummary, WebsiteLoadStatus,
   WOLFSC_SITE_URL, emptySnapshot,
 } from '../shared/types';
 import { Simulator } from '../shared/simulator';
@@ -69,6 +69,9 @@ let blueprintReminder: BlueprintReminder | null = null;
 let topContractCache: { key: string; value: ContractStat | null } = { key: '', value: null };
 let bridgeServer: BridgeServer | null = null;
 let websiteView: WebsiteView | null = null;
+let websiteLoadStatus: WebsiteLoadStatus = {
+  state: 'idle', message: '尚未載入', errorCode: null, attempts: 0, updatedAt: 0,
+};
 let websiteImport: WebsiteImportSummary | null = null;
 
 const userData = () => app.getPath('userData');
@@ -196,6 +199,7 @@ function buildState(newAlerts: AlertEvent[]): AppState {
     sessions: history,
     activeRun: recorder.activeRun,
     bridge: bridgeStatus(),
+    websiteLoad: websiteLoadStatus,
     websiteImport,
     localization: localizationStatus,
     topContract: currentTopContract(),
@@ -594,6 +598,7 @@ app.whenReady().then(() => {
     () => settingsStore.settings.bridgeEnabled && bridgeServer?.running
       ? { apiBase: bridgeStatus().apiBase, token: settingsStore.settings.bridgeToken }
       : null,
+    (status) => { websiteLoadStatus = status; broadcast(true); },
   );
   registerIpc();
   syncBridge();

@@ -33,6 +33,9 @@ const fallbackState = (): AppState => ({
     enabled: false, running: false, port: 2943, apiBase: 'http://127.0.0.1:2943',
     lastRequestAt: null, lastImportAt: null, message: '瀏覽器預覽模式',
   },
+  websiteLoad: {
+    state: 'idle', message: '瀏覽器預覽模式', errorCode: null, attempts: 0, updatedAt: 0,
+  },
   websiteImport: null,
   localization: {
     state: 'not-found', lang: null, mappedContracts: 0, message: '瀏覽器預覽模式',
