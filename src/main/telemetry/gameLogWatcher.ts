@@ -1,0 +1,256 @@
+import * as fs from 'node:fs';
+import { ActivityEvent } from '../../shared/types';
+
+// Game.log 增量解析：byte offset 讀新行、保守 regex。
+// 注意：Game.log 格式未文件化、隨版本變動；解析不到就忽略，不猜測。
+// 只讀本機日誌檔，不注入、不 scraping。
+//
+// 任務行依據（公開社群資料，2026-12-12 查證）：
+// - HUD 通知行：<SHUDEvent_OnNotification> Added notification "Contract Accepted:  TITLE: "
+//   [6] to queue. New queue size: 1, MissionId: [...], ObjectiveId: [...]
+//   （GameGlass Star Citizen data reference 的 Game log 段落）
+// - 任務獎勵通知文字為 "Awarded N aUEC"（Hauling Manager FAQ）。
+// - 任務開始/結束行含 `missionId [`（含空格，StarStats log coverage 說明）。
+// 完成/失敗通知的確切措辭（Contract Complete 等）未在公開來源逐字確認，
+// 故以多模式保守 regex 涵蓋常見寫法，實機命中率未驗證；解析不到任務名不編造。
+
+let seq = 0;
+const uid = (now: number) => `log-${now}-${seq++}`;
+
+function quoted(line: string): string[] {
+  return [...line.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+}
+
+
+// ---------- 任務 / 合約解析（保守多模式，解析不到不編造） ----------
+
+function extractMissionId(line: string): string | undefined {
+  const m = line.match(/MissionId\s*:\s*\[([^\]]+)\]/i)
+    ?? line.match(/missionId\s*\[([^\]]+)\]/)
+    ?? line.match(/contractId\s*[:=]\s*\[?([A-Za-z0-9-]{8,})\]?/i);
+  const id = m?.[1]?.trim();
+  return id && id !== '...' ? id : undefined;
+}
+
+function cleanMissionTitle(raw: string): string | undefined {
+  const title = raw
+    .replace(/^TITLE\s*:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.。]+$/, '')
+    .trim();
+  // 通知範例中標題可能為空（"Contract Accepted:  TITLE: "），空值不編造。
+  return title.length >= 2 ? title.slice(0, 160) : undefined;
+}
+
+const MISSION_PATTERNS: { type: ActivityEvent['type']; labelZh: string; re: RegExp }[] = [
+  { type: 'MISSION_ACCEPTED', labelZh: '接取任務', re: /(?:^|[\s>\]])(?:Contract|Mission)\s+(?:Accepted|Started)\s*:\s*(.+)$/i },
+  { type: 'MISSION_COMPLETED', labelZh: '任務完成', re: /(?:^|[\s>\]])(?:Contract|Mission)\s+(?:Complete|Completed|Finished)\s*[.:]\s*(.+)$/i },
+  { type: 'MISSION_FAILED', labelZh: '任務失敗', re: /(?:^|[\s>\]])(?:Contract|Mission)\s+(?:Failed|Abandoned|Expired)\s*[.:]\s*(.+)$/i },
+];
+
+/** 純函數：任務相關行 → ActivityEvent（無法辨識回傳 null）。 */
+export function parseMissionLogLine(line: string, now = Date.now()): ActivityEvent | null {
+  if (!line) return null;
+  const missionId = extractMissionId(line);
+
+  // HUD 通知：Added notification "<文字>" [n] to queue. ... MissionId: [...]
+  const notif = line.match(/Added notification\s+"([^"]*)"/i);
+  const text = (notif?.[1] ?? line).trim();
+
+  // 獎勵通知：Awarded 45,000 aUEC
+  const awarded = text.match(/Awarded\s+([\d,]+)\s*aUEC/i);
+  if (awarded) {
+    const rewardAuec = Number(awarded[1].replace(/,/g, ''));
+    if (Number.isFinite(rewardAuec) && rewardAuec > 0) {
+      return {
+        id: uid(now), timestamp: now, type: 'MISSION_REWARD',
+        title: `任務獎勵 +${rewardAuec.toLocaleString('en-US')} aUEC`,
+        missionId, rewardAuec,
+      };
+    }
+  }
+
+  for (const pat of MISSION_PATTERNS) {
+    const m = text.match(pat.re);
+    if (m) {
+      const missionName = cleanMissionTitle(m[1]);
+      return {
+        id: uid(now), timestamp: now, type: pat.type,
+        title: missionName ? `${pat.labelZh}：${missionName}` : pat.labelZh,
+        detail: missionId ? `MissionId: ${missionId}` : undefined,
+        missionName, missionId,
+      };
+    }
+  }
+
+  // 無通知文字但含 missionId 的任務開始/結束行：只記 ID 與狀態，不猜任務名。
+  if (missionId && /mission/i.test(line)) {
+    if (/(mission\s*(?:started|accepted)|(?:started|accepted)\s*mission)/i.test(line)) {
+      return { id: uid(now), timestamp: now, type: 'MISSION_ACCEPTED', title: '接取任務', detail: `MissionId: ${missionId}`, missionId };
+    }
+    if (/(mission\s*(?:ended|complete|completed|finished)|(?:ended|completed)\s*mission)/i.test(line)) {
+      const failed = /(fail|abandon|expired)/i.test(line);
+      return {
+        id: uid(now), timestamp: now,
+        type: failed ? 'MISSION_FAILED' : 'MISSION_COMPLETED',
+        title: failed ? '任務失敗' : '任務完成',
+        detail: `MissionId: ${missionId}`, missionId,
+      };
+    }
+  }
+  return null;
+}
+
+/** 純函數：單行 Game.log → ActivityEvent（無法辨識回傳 null）。 */
+export function parseGameLogLine(line: string, now = Date.now()): ActivityEvent | null {
+  if (!line) return null;
+
+  const mission = parseMissionLogLine(line, now);
+  if (mission) return mission;
+
+  // 擊殺 / 被擊殺：CActor::Kill（欄位格式隨版本不同，保守擷取引號內名稱）
+  if (/CActor::Kill/.test(line)) {
+    const names = quoted(line);
+    const detail = names.length >= 2 ? `${names[0]} → ${names[1]}` : line.slice(0, 160);
+    return { id: uid(now), timestamp: now, type: 'KILL', title: '擊殺事件（Game.log）', detail };
+  }
+  if (/CActor::.*(?:Death|Die|OnDeath)/i.test(line) || /<Death>/.test(line)) {
+    return { id: uid(now), timestamp: now, type: 'DEATH', title: '死亡事件（Game.log）', detail: line.slice(0, 160) };
+  }
+
+  // 載具軟死 / 毀損
+  if (/CVehicle::OnAdvanceDestroyLevel/.test(line)) {
+    const names = quoted(line);
+    return {
+      id: uid(now), timestamp: now, type: 'VEHICLE_DESTROY',
+      title: '載具毀損等級變化（軟死）', detail: names[0] ?? line.slice(0, 160),
+    };
+  }
+
+  // 載具進出（保守 pattern）
+  if (/(EnterVehicle|entered vehicle|Entering vehicle)/i.test(line)) {
+    return { id: uid(now), timestamp: now, type: 'VEHICLE_ENTER', title: '進入載具', detail: line.slice(0, 160) };
+  }
+  if (/(ExitVehicle|exited vehicle|Exiting vehicle|LeaveVehicle)/i.test(line)) {
+    return { id: uid(now), timestamp: now, type: 'VEHICLE_EXIT', title: '離開載具', detail: line.slice(0, 160) };
+  }
+
+  // 區域切換（保守 pattern）
+  if (/(Entering zone|entered zone|Zone entered|<Zone>|quantum.*(?:arrived|complete))/i.test(line)) {
+    const names = quoted(line);
+    return { id: uid(now), timestamp: now, type: 'ZONE', title: '區域切換', detail: names[0] ?? line.slice(0, 160) };
+  }
+
+  return null;
+}
+
+/** 保守擷取載具名稱（進出載具行中的引號名稱）；無法辨識回傳 null，不猜測。 */
+export function extractShipNameFromLogLine(line: string): string | null {
+  if (!/(EnterVehicle|entered vehicle|Entering vehicle|CVehicle)/i.test(line)) return null;
+  const names = quoted(line).filter((n) => /[A-Za-z]{3,}/.test(n) && !/^(true|false|null)$/i.test(n));
+  return names[0] ?? null;
+}
+
+
+export interface ShardInfo { shardId: string | null; shardName: string | null; }
+
+/** 保守解析 shard 行；解析不到回傳 null，不編造。server transition 行同樣命中以更新目前 shard。 */
+export function parseShardLogLine(line: string): ShardInfo | null {
+  if (!/shard/i.test(line)) return null;
+  const name = line.match(/shard\s*name\s*[:=]\s*'?([A-Za-z]{2,4}[-_][A-Za-z0-9_-]+)'?/i)
+    ?? line.match(/(?:joined|joining|entered|transition(?:ing)? to|connected to)\s+(?:the\s+)?shard\s+'?([A-Za-z]{2,4}[-_][A-Za-z0-9_-]+)'?/i);
+  const id = line.match(/shard\s*id\s*[:=]\s*'?([A-Za-z0-9][A-Za-z0-9_-]{2,})'?/i);
+  const shardName = name?.[1] && !/^local_shard$/i.test(name[1]) ? name[1] : null;
+  const shardId = id?.[1] && !/^local_shard$/i.test(id[1]) ? id[1] : null;
+  if (!shardName && !shardId) return null;
+  return { shardId, shardName };
+}
+
+export function commonGameLogPaths(): string[] {
+  const base = 'C:\\Program Files\\Roberts Space Industries\\StarCitizen';
+  return [
+    `${base}\\LIVE\\Game.log`,
+    `${base}\\PTU\\Game.log`,
+    `${base}\\EPTU\\Game.log`,
+    'D:\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log',
+    'C:\\Games\\StarCitizen\\LIVE\\Game.log',
+  ];
+}
+
+export function detectGameLogPath(manual: string): string {
+  if (manual && fs.existsSync(manual)) return manual;
+  for (const p of commonGameLogPaths()) {
+    try { if (fs.existsSync(p)) return p; } catch { /* ignore */ }
+  }
+  return manual || '';
+}
+
+export class GameLogWatcher {
+  private offset = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private remainder = '';
+  path = '';
+
+  constructor(private onEvent: (e: ActivityEvent) => void, private onShipName?: (name: string) => void, private onShard?: (s: ShardInfo) => void) {}
+
+  start(filePath: string): boolean {
+    this.stop();
+    this.path = filePath;
+    if (!filePath || !fs.existsSync(filePath)) return false;
+    try {
+      this.offset = fs.statSync(filePath).size; // 只看新行，不重播舊日誌
+      this.scanTailForShard();
+    } catch { return false; }
+    this.timer = setInterval(() => this.poll(), 1500);
+    return true;
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /** 啟動時掃描日誌尾段找目前 shard（只取 shard，不重播事件）。 */
+  private scanTailForShard(): void {
+    try {
+      const size = fs.statSync(this.path).size;
+      const len = Math.min(size, 512 * 1024);
+      const buf = Buffer.alloc(len);
+      const fd = fs.openSync(this.path, 'r');
+      try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
+      const acc: ShardInfo = { shardId: null, shardName: null };
+      for (const line of buf.toString('utf8').split(/\r?\n/)) {
+        const info = parseShardLogLine(line);
+        if (info) { acc.shardId = info.shardId ?? acc.shardId; acc.shardName = info.shardName ?? acc.shardName; }
+      }
+      if (acc.shardId || acc.shardName) this.onShard?.(acc);
+    } catch { /* 忽略 */ }
+  }
+
+  private poll(): void {
+    let size: number;
+    try { size = fs.statSync(this.path).size; } catch { return; }
+    if (size < this.offset) { this.offset = 0; this.remainder = ''; } // 日誌輪替/截斷
+    if (size === this.offset) return;
+    const fd = fs.openSync(this.path, 'r');
+    try {
+      const len = size - this.offset;
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, this.offset);
+      this.offset = size;
+      const text = this.remainder + buf.toString('utf8');
+      const lines = text.split(/\r?\n/);
+      this.remainder = lines.pop() ?? '';
+      for (const line of lines) {
+        const ev = parseGameLogLine(line);
+        if (ev) this.onEvent(ev);
+        const shipName = extractShipNameFromLogLine(line);
+        if (shipName) this.onShipName?.(shipName);
+        const shard = parseShardLogLine(line);
+        if (shard) this.onShard?.(shard);
+      }
+    } catch { /* 讀取失敗下一輪再試 */ } finally {
+      fs.closeSync(fd);
+    }
+  }
+}

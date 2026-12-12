@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { GAME_DUPLICATED_CUES, defaultSettings, mergeSettings } from '../src/shared/types';
+
+describe('game-duplicated voice cues', () => {
+  it('default to off, other cues default to on', () => {
+    const s = defaultSettings();
+    for (const key of GAME_DUPLICATED_CUES) expect(s.cueEnabled[key]).toBe(false);
+    expect(s.cueEnabled['shields_low']).toBe(true);
+    expect(s.cueEnabled['pull_up']).toBe(true);
+    expect(s.cueEnabled['oxygen_low']).toBe(true);
+  });
+
+  it('old saved settings are migrated to off once', () => {
+    const s = mergeSettings({ cueEnabled: { missile_lock: true, shields_low: false } });
+    expect(s.cueEnabled['missile_lock']).toBe(false);
+    expect(s.cueEnabled['shields_low']).toBe(false);
+    expect(s.cueDefaultsVersion).toBe(2);
+  });
+
+  it('user re-enabling after migration is preserved', () => {
+    const s = mergeSettings({ cueDefaultsVersion: 2, cueEnabled: { missile_lock: true } });
+    expect(s.cueEnabled['missile_lock']).toBe(true);
+  });
+
+  it('high_g defaults to off and v1 settings are migrated to off once', () => {
+    expect(defaultSettings().cueEnabled['high_g']).toBe(false);
+    const migrated = mergeSettings({ cueDefaultsVersion: 1, cueEnabled: { high_g: true } });
+    expect(migrated.cueEnabled['high_g']).toBe(false);
+    expect(migrated.cueDefaultsVersion).toBe(2);
+  });
+
+  it('user re-enabling high_g after v2 migration is preserved', () => {
+    const s = mergeSettings({ cueDefaultsVersion: 2, cueEnabled: { high_g: true } });
+    expect(s.cueEnabled['high_g']).toBe(true);
+  });
+});
+
+describe('氧氣警告門檻 95/50', () => {
+  it('預設不足 95%、危急 50%', () => {
+    const s = defaultSettings();
+    expect(s.thresholds.oxygenLowPercent).toBe(95);
+    expect(s.thresholds.oxygenCriticalPercent).toBe(50);
+  });
+  it('舊預設 25/10 遷移至 95/50', () => {
+    const s = mergeSettings({
+      thresholds: { ...defaultSettings().thresholds, oxygenLowPercent: 25, oxygenCriticalPercent: 10 },
+    });
+    expect(s.thresholds.oxygenLowPercent).toBe(95);
+    expect(s.thresholds.oxygenCriticalPercent).toBe(50);
+    expect(s.thresholdsDefaultsVersion).toBe(1);
+  });
+  it('自訂值保留，遷移後改回 25/10 亦保留', () => {
+    const custom = mergeSettings({
+      thresholds: { ...defaultSettings().thresholds, oxygenLowPercent: 80, oxygenCriticalPercent: 30 },
+    });
+    expect(custom.thresholds.oxygenLowPercent).toBe(80);
+    expect(custom.thresholds.oxygenCriticalPercent).toBe(30);
+    const reverted = mergeSettings({
+      thresholdsDefaultsVersion: 1,
+      thresholds: { ...defaultSettings().thresholds, oxygenLowPercent: 25, oxygenCriticalPercent: 10 },
+    });
+    expect(reverted.thresholds.oxygenLowPercent).toBe(25);
+    expect(reverted.thresholds.oxygenCriticalPercent).toBe(10);
+  });
+});

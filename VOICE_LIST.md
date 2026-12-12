@@ -1,0 +1,83 @@
+# VOICE_LIST — Wolf MFD custom voice pack spec
+
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 52 files (22 cues + 29 number fragments + 1 percent). Cues the game already announces or sounds itself (systems online, missile lock, landing gear, VTOL, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
+
+## Output rules
+
+- File name: exactly as listed. Extension: `.mp3` or `.wav` (both accepted; `.ogg` also accepted). If the same name exists in multiple formats, the app prefers mp3 > wav > ogg.
+- One file per row. Speak only the text in the `text` column, nothing else.
+- Language: English (en-US). Numbers are spelled out in the `text` column; speak them as written.
+- Format: mono, 44100 Hz or 48000 Hz, consistent loudness across all files (about -16 LUFS), no clipping.
+- Trim leading/trailing silence to 0.05-0.10 s. Number fragments especially need short silence so stitching sounds natural.
+- No reverb, no background music, no chime. The app adds its own chime and cockpit bandpass filter at playback.
+- Same voice, same speed, same tone for all 52 files. Calm ship-announcement delivery.
+
+## Playback / stitching logic (for reference)
+
+- The app plays the cue file first. If the alert carries a percent value, it then plays number fragments followed by `percent`, where n = round(value) clamped to 0-100.
+- Composition: 0-19, round tens (20/30/.../90) and 100 are single fragments. Other values play tens then ones: 32 -> `num_30.mp3` + `num_2.mp3` + `percent.mp3` ("thirty two percent").
+- Example: shields at 76% -> `shields_low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`.
+- Record tens fragments (`num_20` to `num_90`) with continuing, non-final intonation, as if another word follows immediately. Trim silence tightly so tens + ones sounds like one number, not two separate announcements.
+- `pull_up` never gets a number suffix. Missing fragments are skipped silently.
+
+## Cue files (22)
+
+| file | text |
+|---|---|
+| `telemetry_connected.mp3` | Welcome back. Telemetry connected. |
+| `telemetry_lost.mp3` | Telemetry lost. |
+| `shields_low.mp3` | Shields low. |
+| `shields_critical.mp3` | Shields critical. |
+| `shields_restored.mp3` | Shields restored. |
+| `hull_critical.mp3` | Hull critical. |
+| `fuel_low.mp3` | Fuel low. |
+| `fuel_endurance_low.mp3` | Fuel endurance low. |
+| `quantum_fuel_low.mp3` | Quantum fuel low. |
+| `high_g.mp3` | High G warning. |
+| `pull_up.mp3` | Pull up. Pull up. |
+| `terrain.mp3` | Terrain. Terrain. |
+| `sink_rate.mp3` | Sink rate. |
+| `braking_margin_low.mp3` | Braking margin low. |
+| `brake_now.mp3` | Brake now. |
+| `oxygen_low.mp3` | Oxygen low. |
+| `oxygen_critical.mp3` | Oxygen critical. |
+| `hydration_low.mp3` | Hydration low. |
+| `nutrition_low.mp3` | Nutrition low. |
+| `radiation_warning.mp3` | Radiation warning. |
+| `extreme_temperature.mp3` | Extreme temperature. |
+| `health_low.mp3` | Health low. |
+
+## Number fragments (29) + percent (1)
+
+| file | text |
+|---|---|
+| `num_0.mp3` | zero |
+| `num_1.mp3` | one |
+| `num_2.mp3` | two |
+| `num_3.mp3` | three |
+| `num_4.mp3` | four |
+| `num_5.mp3` | five |
+| `num_6.mp3` | six |
+| `num_7.mp3` | seven |
+| `num_8.mp3` | eight |
+| `num_9.mp3` | nine |
+| `num_10.mp3` | ten |
+| `num_11.mp3` | eleven |
+| `num_12.mp3` | twelve |
+| `num_13.mp3` | thirteen |
+| `num_14.mp3` | fourteen |
+| `num_15.mp3` | fifteen |
+| `num_16.mp3` | sixteen |
+| `num_17.mp3` | seventeen |
+| `num_18.mp3` | eighteen |
+| `num_19.mp3` | nineteen |
+| `num_20.mp3` | twenty |
+| `num_30.mp3` | thirty |
+| `num_40.mp3` | forty |
+| `num_50.mp3` | fifty |
+| `num_60.mp3` | sixty |
+| `num_70.mp3` | seventy |
+| `num_80.mp3` | eighty |
+| `num_90.mp3` | ninety |
+| `num_100.mp3` | one hundred |
+| `percent.mp3` | percent |

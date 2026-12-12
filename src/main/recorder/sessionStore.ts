@@ -1,0 +1,342 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {
+  ActivityEvent, FlightSession, HourlyEarning, RunSegment, TelemetrySnapshot,
+} from '../../shared/types';
+
+// 飛行與活動紀錄器：aUEC 淨收支 / 每小時收益（每滿 1 小時結算一次，不即時跳動）、
+// 任務關聯與收支標籤、Run Timer、事件時間軸、30 秒 auto-flush（atomic write）、
+// 啟動恢復未結束 session、JSON/CSV 匯出。
+
+let seq = 0;
+const uid = (now: number) => `${now}-${seq++}`;
+
+export function computeNet(start: number | null, end: number | null): number | null {
+  if (start === null || end === null) return null;
+  return end - start;
+}
+
+export function computePerHour(net: number | null, startedAt: number, endedAt: number): number | null {
+  if (net === null) return null;
+  const hours = (endedAt - startedAt) / 3600000;
+  if (hours <= 0) return null;
+  return net / hours;
+}
+
+export const HOUR_MS = 3600000;
+
+/** 依收支事件推算某時刻餘額（startAuec + 該時刻前所有 AUEC_CHANGE）。 */
+export function balanceAt(session: Pick<FlightSession, 'startAuec' | 'events'>, at: number): number | null {
+  if (session.startAuec === null) return null;
+  let bal = session.startAuec;
+  for (const e of session.events) {
+    if (e.type === 'AUEC_CHANGE' && e.auecDelta !== undefined && e.timestamp <= at) bal += e.auecDelta;
+  }
+  return bal;
+}
+
+/**
+ * 每小時結算：自 session 開始起算，每滿 1 小時一筆（該小時淨收支 = aUEC/hr）。
+ * 未滿 1 小時回傳空陣列；顯示端以最後一筆為「每小時收益」，不即時估算。
+ */
+export function computeHourlyEarnings(
+  session: Pick<FlightSession, 'startedAt' | 'startAuec' | 'events'>,
+  now: number,
+): HourlyEarning[] {
+  const fullHours = Math.floor((now - session.startedAt) / HOUR_MS);
+  const out: HourlyEarning[] = [];
+  for (let i = 1; i <= fullHours; i++) {
+    const startedAt = session.startedAt + (i - 1) * HOUR_MS;
+    const endedAt = session.startedAt + i * HOUR_MS;
+    const startAuec = balanceAt(session, startedAt);
+    const endAuec = balanceAt(session, endedAt);
+    out.push({
+      index: i, startedAt, endedAt, startAuec, endAuec,
+      netAuec: computeNet(startAuec, endAuec),
+    });
+  }
+  return out;
+}
+
+export function finalizeRun(run: RunSegment, endedAt: number, endAuec: number | null): RunSegment {
+  const net = computeNet(run.startAuec, endAuec);
+  return { ...run, endedAt, endAuec, netAuec: net, auecPerHour: computePerHour(net, run.startedAt, endedAt) };
+}
+
+export function finalizeSession(session: FlightSession, endedAt: number): FlightSession {
+  const net = computeNet(session.startAuec, session.endAuec);
+  const hourlyEarnings = computeHourlyEarnings(session, endedAt);
+  return {
+    ...session, endedAt, netAuec: net, hourlyEarnings,
+    // 只顯示最後一個完整小時的結算；未滿 1 小時為 null，不以短時間外推。
+    auecPerHour: hourlyEarnings.length ? hourlyEarnings[hourlyEarnings.length - 1].netAuec : null,
+  };
+}
+
+/** 舊版 session JSON 相容：補上新欄位預設值。 */
+export function normalizeSession(session: FlightSession): FlightSession {
+  return {
+    ...session,
+    hourlyEarnings: Array.isArray(session.hourlyEarnings) ? session.hourlyEarnings : [],
+    events: Array.isArray(session.events) ? session.events : [],
+    runs: Array.isArray(session.runs) ? session.runs : [],
+  };
+}
+
+export class SessionRecorder {
+  current: FlightSession | null = null;
+  activeRun: RunSegment | null = null;
+  private lastAuec: number | null = null;
+  /** 最近完成/獎勵的任務，供正收入自動關聯（解析不到不填，不編造）。 */
+  private lastMission: { name: string | null; missionId: string | null; at: number; rewardAuec: number | null } | null = null;
+
+  start(now = Date.now(), shipName: string | null = null, auec: number | null = null): FlightSession {
+    this.current = {
+      id: uid(now), startedAt: now, endedAt: null, shipName,
+      startAuec: auec, endAuec: auec, netAuec: null, auecPerHour: null, hourlyEarnings: [],
+      maxSpeedMps: 0, maxG: 0, alertCount: 0, events: [], runs: [],
+    };
+    this.lastAuec = auec;
+    this.lastMission = null;
+    return this.current;
+  }
+
+  restore(session: FlightSession): void {
+    this.current = { ...normalizeSession(session), recovered: true, endedAt: null };
+    this.lastAuec = session.endAuec;
+    const openRun = session.runs.find((r) => r.endedAt === null);
+    this.activeRun = openRun ?? null;
+  }
+
+  /** 每個 snapshot 更新統計；aUEC 變動時自動寫入收支時間軸。 */
+  update(snapshot: TelemetrySnapshot): void {
+    if (!this.current) this.start(snapshot.timestamp, snapshot.shipName, snapshot.walletAuec);
+    const s = this.current!;
+    if (snapshot.shipName) s.shipName = snapshot.shipName;
+    if (snapshot.ship.speedMps !== null) s.maxSpeedMps = Math.max(s.maxSpeedMps, snapshot.ship.speedMps);
+    if (snapshot.ship.gForce !== null) s.maxG = Math.max(s.maxG, Math.abs(snapshot.ship.gForce));
+    if (snapshot.walletAuec !== null) {
+      if (s.startAuec === null) s.startAuec = snapshot.walletAuec;
+      if (this.lastAuec !== null && snapshot.walletAuec !== this.lastAuec) {
+        const delta = snapshot.walletAuec - this.lastAuec;
+        const mission = delta > 0 ? this.matchMission(snapshot.timestamp, delta) : null;
+        this.addEvent({
+          id: uid(snapshot.timestamp), timestamp: snapshot.timestamp, type: 'AUEC_CHANGE',
+          title: delta > 0 ? `aUEC 收入 +${Math.round(delta).toLocaleString('en-US')}` : `aUEC 支出 ${Math.round(delta).toLocaleString('en-US')}`,
+          auecDelta: delta, auecBalance: snapshot.walletAuec,
+          label: mission?.name ?? '未分類',
+          missionName: mission?.name ?? undefined,
+          missionId: mission?.missionId ?? undefined,
+        });
+      }
+      this.lastAuec = snapshot.walletAuec;
+      s.endAuec = snapshot.walletAuec;
+    }
+    // 淨收支即時更新；每小時收益只在每滿 1 小時結算，不即時跳動。
+    s.netAuec = computeNet(s.startAuec, s.endAuec);
+    s.hourlyEarnings = computeHourlyEarnings(s, snapshot.timestamp);
+    s.auecPerHour = s.hourlyEarnings.length
+      ? s.hourlyEarnings[s.hourlyEarnings.length - 1].netAuec : null;
+    if (this.activeRun) {
+      // Run 時薪於結束時結算，進行中不即時估算。
+      this.activeRun = {
+        ...this.activeRun, endAuec: s.endAuec,
+        netAuec: computeNet(this.activeRun.startAuec, s.endAuec),
+      };
+    }
+  }
+
+  addEvent(event: ActivityEvent): void {
+    if (!this.current) this.start(event.timestamp);
+    // 同一任務的完成/獎勵通知可能重複出現（通知佇列）：15 秒內同 missionId+type 去重。
+    if ((event.type === 'MISSION_COMPLETED' || event.type === 'MISSION_REWARD') && event.missionId) {
+      const dup = this.current!.events.some((e) =>
+        e.type === event.type && e.missionId === event.missionId &&
+        Math.abs(e.timestamp - event.timestamp) < 15000);
+      if (dup) return;
+    }
+    this.current!.events.push(event);
+    if (event.type === 'MISSION_COMPLETED' || event.type === 'MISSION_REWARD') {
+      this.lastMission = {
+        name: event.missionName ?? this.lastMission?.name ?? null,
+        missionId: event.missionId ?? this.lastMission?.missionId ?? null,
+        at: event.timestamp,
+        rewardAuec: event.rewardAuec ?? this.lastMission?.rewardAuec ?? null,
+      };
+      this.retroLabelMission(event.timestamp);
+    }
+    if (event.type === 'ALERT') this.current!.alertCount += 1;
+    if (this.current!.events.length > 2000) this.current!.events.splice(0, this.current!.events.length - 2000);
+  }
+
+  /** 正收入關聯：10 分鐘內完成的任務（獎勵金額相符優先，否則最近完成者）。 */
+  private matchMission(at: number, delta: number): { name: string; missionId: string | null } | null {
+    const m = this.lastMission;
+    if (!m || !m.name) return null;
+    if (at - m.at > 10 * 60000 || at < m.at - 120000) return null;
+    if (m.rewardAuec !== null && Math.abs(m.rewardAuec - delta) > 1 && at - m.at > 120000) return null;
+    return { name: m.name, missionId: m.missionId };
+  }
+
+  /** 任務完成/獎勵事件可能晚於入帳：回頭標記最近一筆未分類正收入（不覆寫手動標籤）。 */
+  private retroLabelMission(at: number): void {
+    const m = this.lastMission;
+    if (!m || !m.name || !this.current) return;
+    // 只回頭標記緊鄰完成時刻的入帳（30 秒內），或金額與獎勵通知相符者，
+    // 避免把稍早的無關收入誤標到此任務。
+    const candidates = this.current.events.filter((e) =>
+      e.type === 'AUEC_CHANGE' && (e.auecDelta ?? 0) > 0 && !e.labelEdited &&
+      (!e.label || e.label === '未分類') &&
+      (Math.abs(e.timestamp - at) <= 30000 ||
+        (m.rewardAuec !== null && Math.abs((e.auecDelta ?? 0) - m.rewardAuec) <= 1 &&
+          Math.abs(e.timestamp - at) <= 10 * 60000)));
+    if (!candidates.length) return;
+    const exact = m.rewardAuec !== null
+      ? candidates.find((e) => Math.abs((e.auecDelta ?? 0) - m.rewardAuec!) <= 1)
+      : undefined;
+    const target = exact ?? candidates[candidates.length - 1];
+    target.label = m.name;
+    target.missionName = m.name;
+    if (m.missionId) target.missionId = m.missionId;
+  }
+
+  /** 編輯某筆收支標籤（current session）；回傳是否找到。 */
+  updateEventLabel(eventId: string, label: string): boolean {
+    const ev = this.current?.events.find((e) => e.id === eventId);
+    if (!ev) return false;
+    ev.label = label.trim() || '未分類';
+    ev.labelEdited = true;
+    return true;
+  }
+
+  startRun(name: string, now = Date.now()): RunSegment {
+    if (!this.current) this.start(now);
+    if (this.activeRun) this.endRun(now);
+    const run: RunSegment = {
+      id: uid(now), name: name || '未命名跑商', startedAt: now, endedAt: null,
+      startAuec: this.lastAuec, endAuec: this.lastAuec, netAuec: null, auecPerHour: null,
+    };
+    this.activeRun = run;
+    this.current!.runs.push(run);
+    this.addEvent({ id: uid(now), timestamp: now, type: 'RUN_START', title: `開始計時：${run.name}` });
+    return run;
+  }
+
+  endRun(now = Date.now()): RunSegment | null {
+    if (!this.activeRun || !this.current) return null;
+    const done = finalizeRun(this.activeRun, now, this.lastAuec);
+    const idx = this.current.runs.findIndex((r) => r.id === done.id);
+    if (idx >= 0) this.current.runs[idx] = done;
+    this.activeRun = null;
+    this.addEvent({
+      id: uid(now), timestamp: now, type: 'RUN_END',
+      title: `結束計時：${done.name}`,
+      detail: done.netAuec !== null ? `淨收支 ${Math.round(done.netAuec).toLocaleString('en-US')} aUEC` : undefined,
+    });
+    return done;
+  }
+
+  finish(now = Date.now()): FlightSession | null {
+    if (!this.current) return null;
+    if (this.activeRun) this.endRun(now);
+    const done = finalizeSession(this.current, now);
+    this.current = null;
+    this.lastAuec = null;
+    this.lastMission = null;
+    return done;
+  }
+}
+
+// ---------- 匯出格式（純函數，可測試） ----------
+
+const csvCell = (v: unknown): string => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function sessionsToCsv(sessions: FlightSession[]): string {
+  const header = [
+    'session_id', 'started_at', 'ended_at', 'ship', 'start_auec', 'end_auec',
+    'net_auec', 'auec_per_hour', 'max_speed_mps', 'max_g', 'alert_count', 'event_count',
+  ].join(',');
+  const rows = sessions.map((s) => [
+    s.id, new Date(s.startedAt).toISOString(),
+    s.endedAt ? new Date(s.endedAt).toISOString() : '',
+    s.shipName ?? '', s.startAuec, s.endAuec, s.netAuec,
+    s.auecPerHour !== null ? Math.round(s.auecPerHour) : '',
+    s.maxSpeedMps.toFixed(1), s.maxG.toFixed(2), s.alertCount, s.events.length,
+  ].map(csvCell).join(','));
+  const eventHeader = 'session_id,timestamp,type,title,detail,auec_delta,auec_balance,label,mission_name,mission_id,reward_auec';
+  const eventRows: string[] = [];
+  for (const s of sessions) {
+    for (const e of s.events) {
+      eventRows.push([
+        s.id, new Date(e.timestamp).toISOString(), e.type, e.title, e.detail ?? '',
+        e.auecDelta ?? '', e.auecBalance ?? '', e.label ?? '', e.missionName ?? '',
+        e.missionId ?? '', e.rewardAuec ?? '',
+      ].map(csvCell).join(','));
+    }
+  }
+  const hourlyHeader = 'session_id,hour_index,started_at,ended_at,start_auec,end_auec,net_auec_per_hour';
+  const hourlyRows: string[] = [];
+  for (const s of sessions) {
+    for (const h of s.hourlyEarnings ?? []) {
+      hourlyRows.push([
+        s.id, h.index, new Date(h.startedAt).toISOString(), new Date(h.endedAt).toISOString(),
+        h.startAuec ?? '', h.endAuec ?? '', h.netAuec ?? '',
+      ].map(csvCell).join(','));
+    }
+  }
+  return [header, ...rows, '', eventHeader, ...eventRows, '', hourlyHeader, ...hourlyRows].join('\n') + '\n';
+}
+
+export function sessionsToJson(sessions: FlightSession[]): string {
+  return JSON.stringify({ exportedAt: new Date().toISOString(), sessions }, null, 2);
+}
+
+// ---------- 檔案持久化 ----------
+
+export class SessionFileStore {
+  constructor(private dir: string) {}
+
+  private get currentPath() { return path.join(this.dir, 'current-session.json'); }
+  private get historyPath() { return path.join(this.dir, 'sessions.json'); }
+
+  private atomicWrite(file: string, content: string): void {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, content, 'utf8');
+    fs.renameSync(tmp, file);
+  }
+
+  /** auto-flush：進行中 session 增量寫入（atomic，避免當機損毀）。 */
+  flushCurrent(session: FlightSession | null): void {
+    if (!session) return;
+    this.atomicWrite(this.currentPath, JSON.stringify(session));
+  }
+
+  clearCurrent(): void {
+    try { fs.unlinkSync(this.currentPath); } catch { /* 不存在即可 */ }
+  }
+
+  /** 啟動恢復：若有未正常結束的 current-session，回傳它。 */
+  loadUnfinished(): FlightSession | null {
+    try {
+      const raw = fs.readFileSync(this.currentPath, 'utf8');
+      const parsed = JSON.parse(raw) as FlightSession;
+      if (parsed && typeof parsed.startedAt === 'number' && !parsed.endedAt) return normalizeSession(parsed);
+    } catch { /* 無檔案或損毀 → 視為無恢復 */ }
+    return null;
+  }
+
+  loadHistory(): FlightSession[] {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.historyPath, 'utf8')) as FlightSession[];
+      return Array.isArray(parsed) ? parsed.map(normalizeSession) : [];
+    } catch { return []; }
+  }
+
+  saveHistory(sessions: FlightSession[]): void {
+    this.atomicWrite(this.historyPath, JSON.stringify(sessions, null, 2));
+  }
+}

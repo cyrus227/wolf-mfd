@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import {
+  SerialQueue, SpeechTextDeduper, englishSpeechText, numberToEnglishWords, percentFragmentKeys,
+  pickEnglishVoice, pickFallbackVoice, shouldFallbackToSapi, valueFragmentKeys, valueSpeechText,
+} from '../src/renderer/audio/wolfVoiceEngine';
+import { sanitizeSpeechText } from '../src/main/systemTts';
+
+describe('numberToEnglishWords', () => {
+  it.each([
+    [0, 'zero'], [7, 'seven'], [16, 'sixteen'], [40, 'forty'],
+    [76, 'seventy-six'], [100, 'one hundred'], [115, 'one hundred fifteen'],
+    [-3, 'minus three'], [3.5, 'three point five'], [-0.5, 'minus zero point five'],
+  ])('%s -> %s', (input, expected) => {
+    expect(numberToEnglishWords(input)).toBe(expected);
+  });
+});
+
+describe('englishSpeechText', () => {
+  it('converts digits and percent to English words', () => {
+    expect(englishSpeechText('Shields low. 76 percent.')).toBe('Shields low. seventy-six percent.');
+    expect(englishSpeechText('Oxygen 12%')).toBe('Oxygen twelve percent');
+    expect(englishSpeechText('Pull up. Pull up.')).toBe('Pull up. Pull up.');
+  });
+});
+
+describe('pickEnglishVoice', () => {
+  const voices = [
+    { name: 'Microsoft Yating', lang: 'zh-TW' },
+    { name: 'Microsoft David', lang: 'en-US' },
+    { name: 'Microsoft Zira', lang: 'en-US' },
+    { name: 'Microsoft Sonia', lang: 'en-GB' },
+  ];
+  it('prefers en-US female over Chinese default', () => {
+    expect(pickEnglishVoice(voices)?.name).toBe('Microsoft Zira');
+  });
+  it('honours user-selected English voice', () => {
+    expect(pickEnglishVoice(voices, 'Microsoft Sonia')?.name).toBe('Microsoft Sonia');
+  });
+  it('returns null when no English voice exists', () => {
+    expect(pickEnglishVoice([{ name: 'Microsoft Yating', lang: 'zh-TW' }])).toBeNull();
+  });
+});
+
+describe('percentFragmentKeys', () => {
+  it.each([
+    [32, ['num_30', 'num_2', 'percent']],
+    [76, ['num_70', 'num_6', 'percent']],
+    [19, ['num_19', 'percent']],
+    [20, ['num_20', 'percent']],
+    [21, ['num_20', 'num_1', 'percent']],
+    [99, ['num_90', 'num_9', 'percent']],
+    [0, ['num_0', 'percent']],
+    [100, ['num_100', 'percent']],
+    [76.4, ['num_70', 'num_6', 'percent']],
+    [76.5, ['num_70', 'num_7', 'percent']],
+    [150, ['num_100', 'percent']],
+    [-5, ['num_0', 'percent']],
+  ])('%s -> %j', (input, expected) => {
+    expect(percentFragmentKeys(input)).toEqual(expected);
+  });
+  it('null / non-finite does not play fragments', () => {
+    expect(percentFragmentKeys(null)).toEqual([]);
+    expect(percentFragmentKeys(Number.NaN)).toEqual([]);
+    expect(percentFragmentKeys(Number.POSITIVE_INFINITY)).toEqual([]);
+  });
+});
+
+describe('pickFallbackVoice', () => {
+  it('prefers English voice when available', () => {
+    expect(pickFallbackVoice([
+      { name: 'Microsoft Yating', lang: 'zh-TW', default: true },
+      { name: 'Microsoft Zira', lang: 'en-US' },
+    ])?.name).toBe('Microsoft Zira');
+  });
+  it('falls back to default system voice when no English voice', () => {
+    expect(pickFallbackVoice([
+      { name: 'Microsoft Hanhan', lang: 'zh-TW' },
+      { name: 'Microsoft Yating', lang: 'zh-TW', default: true },
+    ])?.name).toBe('Microsoft Yating');
+  });
+  it('falls back to first voice, null when empty (SAPI path)', () => {
+    expect(pickFallbackVoice([{ name: 'A', lang: 'ja-JP' }])?.name).toBe('A');
+    expect(pickFallbackVoice([])).toBeNull();
+  });
+});
+
+describe('sanitizeSpeechText', () => {
+  it('keeps English words and basic punctuation', () => {
+    expect(sanitizeSpeechText('Shields low. seventy-six percent.')).toBe('Shields low. seventy-six percent.');
+  });
+  it('strips shell metacharacters and non-English text', () => {
+    expect(sanitizeSpeechText('Pull up"; Remove-Item C:\\; $(evil) 護盾')).toBe('Pull up Remove-Item C evil');
+  });
+  it('limits length to 200 chars', () => {
+    expect(sanitizeSpeechText('a'.repeat(300)).length).toBe(200);
+  });
+});
+
+describe('shouldFallbackToSapi（同一句只出聲一次）', () => {
+  it('已開始後 error/逾時不 fallback 重唸', () => {
+    expect(shouldFallbackToSapi('error-after-start')).toBe(false);
+    expect(shouldFallbackToSapi('timeout-started')).toBe(false);
+    expect(shouldFallbackToSapi('ended')).toBe(false);
+    expect(shouldFallbackToSapi('interrupted')).toBe(false);
+  });
+  it('從未開始且明確失敗才 fallback', () => {
+    expect(shouldFallbackToSapi('error-before-start')).toBe(true);
+    expect(shouldFallbackToSapi('timeout-not-started')).toBe(true);
+  });
+  it('已被 CRITICAL 中斷（generation 過期）不補唸', () => {
+    expect(shouldFallbackToSapi('error-before-start', false)).toBe(false);
+    expect(shouldFallbackToSapi('timeout-not-started', false)).toBe(false);
+  });
+});
+
+describe('SerialQueue（single-flight）', () => {
+  it('任務依序執行、永不重疊', async () => {
+    const queue = new SerialQueue();
+    const events: string[] = [];
+    const task = (name: string, ms: number) => async () => {
+      events.push(`${name}:start`);
+      await new Promise((r) => setTimeout(r, ms));
+      events.push(`${name}:end`);
+      return name;
+    };
+    const results = await Promise.all([
+      queue.run(task('preview', 30)),
+      queue.run(task('alert', 5)),
+      queue.run(task('alert2', 1)),
+    ]);
+    expect(results).toEqual(['preview', 'alert', 'alert2']);
+    expect(events).toEqual([
+      'preview:start', 'preview:end',
+      'alert:start', 'alert:end',
+      'alert2:start', 'alert2:end',
+    ]);
+  });
+  it('前一任務失敗不阻塞後續任務', async () => {
+    const queue = new SerialQueue();
+    await expect(queue.run(async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+    await expect(queue.run(async () => 'ok')).resolves.toBe('ok');
+  });
+});
+
+describe('SpeechTextDeduper', () => {
+  it('相同台詞 2 秒內不重複播，逾時後可再播', () => {
+    const d = new SpeechTextDeduper(2000);
+    expect(d.shouldSpeak('Shields low.', 1000)).toBe(true);
+    expect(d.shouldSpeak('Shields low.', 2000)).toBe(false);
+    expect(d.shouldSpeak('Shields low.', 2999)).toBe(false);
+    expect(d.shouldSpeak('Shields low.', 3000)).toBe(true);
+  });
+  it('不同台詞不誤殺', () => {
+    const d = new SpeechTextDeduper(2000);
+    expect(d.shouldSpeak('Shields low.', 1000)).toBe(true);
+    expect(d.shouldSpeak('Hull critical.', 1100)).toBe(true);
+    expect(d.shouldSpeak('Shields low. seventy-six percent.', 1200)).toBe(true);
+  });
+  it('bypass（pull_up/試聽）不去重', () => {
+    const d = new SpeechTextDeduper(2000);
+    expect(d.shouldSpeak('Pull up. Pull up.', 1000, true)).toBe(true);
+    expect(d.shouldSpeak('Pull up. Pull up.', 1100, true)).toBe(true);
+  });
+});
+
+describe('alert value units', () => {
+  it('high_g speaks G value, never percent', () => {
+    expect(valueSpeechText('high_g', 7)).toBe(' seven G.');
+    expect(valueSpeechText('high_g', 7.5)).toBe(' seven point five G.');
+    expect(valueFragmentKeys('high_g', 7)).toEqual(['num_7']);
+  });
+  it('percent cues keep percent, other values silent', () => {
+    expect(valueSpeechText('fuel_low', 12)).toBe(' twelve percent.');
+    expect(valueFragmentKeys('fuel_low', 12)).toEqual(['num_12', 'percent']);
+    expect(valueSpeechText('pull_up', 120)).toBe('');
+    expect(valueSpeechText('radiation_warning', 50)).toBe('');
+    expect(valueFragmentKeys('terrain', 300)).toEqual([]);
+  });
+});

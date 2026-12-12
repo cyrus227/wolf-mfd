@@ -1,0 +1,46 @@
+{
+  "build": {
+    "appId": "tw.wolf.telemetry-mfd",
+    "files": [
+      "dist/**",
+      "resources/**",
+      "package.json"
+    ],
+    "productName": "Wolf MFD",
+    "win": {
+      "target": "portable"
+    }
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.13.0",
+    "@grpc/proto-loader": "^0.7.15",
+    "lucide-react": "^0.525.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "description": "Wolf MFD — Star Citizen Telemetry 唯讀 MVP",
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^35.5.1",
+    "electron-builder": "^26.0.12",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  },
+  "main": "dist/main/index.js",
+  "name": "wolf-telemetry-mfd",
+  "private": true,
+  "scripts": {
+    "build": "npm run build:main && npm run build:renderer",
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:renderer": "vite build",
+    "dev": "node scripts/dev.mjs",
+    "package": "npm run build && electron-builder --win portable",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
+  },
+  "version": "0.1.36"
+}

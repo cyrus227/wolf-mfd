@@ -1,0 +1,139 @@
+# Wolf MFD — 唯讀 MVP
+
+專為 Star Citizen 設計的桌面輔助程式，暗色全息（Dark Holo）風格。
+第二螢幕 Ship MFD / Suit HUD、飛行與 aUEC 紀錄、離線語音警告、主螢幕關鍵警報疊加層。
+介面以繁體中文為主，技術術語保留英文。
+
+## 安全與範圍（第一版唯讀）
+
+- **唯讀模式**：不啟用 `TriggerAction` / `TriggerGameAction` 雙向控制；Button Box 只顯示狀態、不可控制飛船。
+- 不注入遊戲記憶體、不 scraping、不讀取遊戲程序。
+- **不內建、不打包從 `StarCitizen.exe` 擷取的 CIG `.proto`**，也不打包 `sc_make_proto` 腳本（GPL-3.0，內嵌會授權傳染；產生的 `.proto` 為 CIG schema）。如需 `.proto`，請在本機自行執行該腳本產生，檔案只留在本機，再於設定頁指定路徑（熱載入 + 能力偵測）；缺 proto、service 不符或連不上時會明確顯示錯誤並降級為 Simulator，**不會假裝連線**。
+- 不使用未授權的 TTS endpoint 產生語音（見下方語音說明）。
+- Telemetry 是未文件化 API，欄位與啟用方式隨遊戲版本變動，可能隨時失效。
+- live 資料沒有 pitch/roll，本程式**不宣稱真實人工地平線**；盲降輔助使用航向帶、雷達高度、垂直速度、下降趨勢與 GPWS。Simulator 的姿態示意會標示 `SIM ONLY`。
+- 護盾方向未確認，僅標示 A–D；電力僅顯示子系統開關，不假裝 pips。缺欄位顯示 `--` / `N/A`。
+
+## 功能
+
+- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT，唯讀）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
+- **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」、≤5 秒 CRITICAL「Brake now」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
+- **Suit HUD**：血量、心率、體溫、氧氣、水分、食物；滑動視窗線性回歸估算剩餘安全時間（補給回升自動重置）；環境重力/大氣壓/氣溫/輻射。
+- **AUTO 分頁**：依 `inShip` 自動切換 Ship MFD / Suit HUD。
+- **飛行與活動紀錄器**：航段時長、極速、最大 G、警告次數、aUEC 起訖餘額/淨收支、每小時收益（自 session 開始每滿 1 小時結算一次，未滿顯示 `--`，不即時跳動；Recorder 有每小時結算歷史）、單筆收支明細（標籤可編輯；Game.log 任務完成/獎勵通知自動關聯任務名，解析不到標「未分類」）、Run Timer（單趟計時/淨收支，時薪結束結算）、Game.log 事件（任務接取/完成/失敗/獎勵、擊殺/軟死/區域/載具進出，保守 regex）、每 30 秒 auto-flush（atomic write）、啟動恢復未結束 session、JSON/CSV 匯出（含標籤/任務/每小時結算）。
+- **語音警告**：逐條 cue 開關 + 試聽、主音量、chime 提示音、Web Audio 帶通駕駛艙濾波、優先級佇列（CRITICAL 中斷一般播報）、戰鬥專注模式過濾。優先播放使用者自訂音檔，否則可選系統 `speechSynthesis` fallback（可關）。執行期離線、零 AI API 費用。
+- **主螢幕疊加層**：平常全透明；CRITICAL 警報時上方中央 Wolf MFD 警示橫幅 + 微弱邊緣光暈，點擊穿透、不搶焦點、自動淡出。
+- **系統列與快捷鍵**：系統列常駐（顯示/隱藏 MFD、戰鬥專注、靜音、結束）、關閉縮至系統列、Telemetry 連線自動喚醒、`Ctrl+Shift+M` 靜音、`Ctrl+Shift+F` 戰鬥專注、`Ctrl+Shift+T` 測試疊加層。
+- **Simulator 模式**：5 種情境（飛船巡航 / GPWS 近地危險 / 飛船戰鬥 / 徒步巡邏 / 徒步環境危害）+ 模擬 aUEC/擊殺/軟死事件，未開遊戲也能完整驗收。
+
+## Windows 安裝與啟動
+
+前置：安裝 Node.js LTS（含 npm）。可用 Windows 內建 winget：
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+```
+
+解壓縮本專案後，在專案資料夾執行：
+
+```powershell
+npm install
+啟動：雙擊專案根目錄 `Start Wolf MFD.bat`（免 PowerShell；缺 Node／相依套件會停住顯示錯誤）。
+npm run dev
+```
+
+若 npm 顯示 `install-scripts ... not yet covered by allowScripts`，先逐一核准並重建：
+
+```powershell
+npm install-scripts approve electron
+npm install-scripts approve esbuild
+npm install-scripts approve protobufjs
+npm install-scripts approve electron-winstaller
+npm rebuild electron esbuild protobufjs electron-winstaller
+```
+
+若 `Test-Path .\node_modules\electron\dist\electron.exe` 仍為 `False`（Electron 已下載但解壓不完整），手動解壓快取：
+
+```powershell
+$zip = Get-ChildItem "$env:LOCALAPPDATA\electron\Cache" -Recurse -Filter 'electron-v*-win32-x64.zip' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+Remove-Item -Recurse -Force .\node_modules\electron\dist -ErrorAction SilentlyContinue
+Expand-Archive -LiteralPath $zip -DestinationPath .\node_modules\electron\dist -Force
+Set-Content -LiteralPath .\node_modules\electron\path.txt -Value 'electron.exe' -NoNewline
+Test-Path .\node_modules\electron\dist\electron.exe
+```
+
+`npm run dev` 會建置 main/preload、啟動 Vite dev server 並開啟 Electron，不需先打包 `.exe`。
+副螢幕 MFD 會自動定位到非主螢幕（單螢幕則開在主螢幕）。
+
+其他指令：
+
+```powershell
+npm test          # Vitest 單元測試
+npm run typecheck # TypeScript 型別檢查
+npm run build     # 建置 main/preload/renderer（dist/）
+npm run package   # electron-builder 可攜版 .exe（僅手動執行時打包，不會自動執行）
+```
+
+## Simulator 驗收步驟
+
+1. `npm run dev` 啟動，確認副螢幕視窗為 Dark Holo 風格，頂部顯示「唯讀模式」與「SIMULATOR」。
+2. 頂部模擬器選單切換「GPWS 近地危險」：下降中先聽到 Braking margin low、再 Brake now 與 PULL UP 語音（或 chime）、主螢幕上方出現警示橫幅與邊緣光暈，且滑鼠可穿透點擊背景視窗；估算列觸地倒數與煞車餘裕同步變化。
+3. 切換「飛船戰鬥」：護盾下降觸發護盾警報、飛彈鎖定 CRITICAL。
+4. 切換「徒步巡邏」/「徒步環境危害」：AUTO 分頁自動切到 Suit HUD，氧氣剩餘分鐘估算隨消耗出現；危害情境觸發低氧/輻射/低溫警報。
+5. 「飛行紀錄」分頁：先按「模擬任務完成」再按「任務獎金 +45,000」，確認收支明細自動標記任務名且標籤可改；每小時收益未滿 1 小時顯示 `--`（整點結算邏輯由單元測試以加速時間驗證）；開始 Run Timer 後再觸發獎金，結束計時確認單趟淨收支/時薪；匯出 JSON/CSV 確認檔案產出於 userData/exports。
+6. 「設定」分頁：逐條語音開關與試聽、戰鬥專注、門檻調整、疊加層測試按鈕。
+
+## 實機連線 Star Citizen
+
+Telemetry 啟用方式依版本不同（未文件化，可能變動）：
+
+- **4.10 LIVE**：設定環境變數 `GRPC_CLIENT_SERVER_ENABLED=true` 後啟動遊戲，預設 port `2942`。
+- **5.0 PTU**：在 `USER.cfg` 加入 `server.game.telemetry.enabled = 1`。
+- **Region / Shard 顯示**：在 `USER.cfg` 另加 `server.game.telemetry.debug.displayinfo = 1` 後重啟遊戲，頂欄顯示 region 與 shard 名；無此 cvar 時改由 Game.log 解析，解析不到顯示 `Shard --`。
+
+步驟（可用設定頁「Telemetry 連線精靈」逐步檢查）：
+
+1. 依版本啟用 Telemetry；遊戲顯示模式設為 **Borderless（無邊框視窗）**，疊加層才能浮在遊戲畫面之上。精靈步驟 1 檢查環境變數，但只代表 Wolf MFD 的啟動環境，不等於遊戲程序的環境；請在啟動 RSI Launcher 前設定，或寫入 Windows 使用者環境變數後重開 Launcher 與遊戲。
+2. 啟動遊戲到主選單，精靈步驟 2 偵測 gRPC host/port（預設 `127.0.0.1:2942`）是否可連通。
+3. 在設定頁指定你自備的外部 `.proto` 路徑（本專案不內建、不產生 CIG proto，也不讀取遊戲程序；檔案只留在本機），精靈步驟 3 驗證檔案存在、副檔名與 `syntax`/`package`/`service` 基本格式。
+4. 按精靈「重新連線並檢查」，步驟 4 顯示目前 gRPC 狀態/錯誤。設定 Game.log 路徑（留空會自動偵測常見 LIVE/PTU/EPTU 安裝路徑）。
+5. 進遊戲登船/下船，觀察頂部來源是否顯示 gRPC 與 Hz、AUTO 是否自動切換、警報與疊加層是否正常。
+6. 若連不上或欄位對不到：頂部與設定頁會顯示明確錯誤並降級 Simulator；缺欄位顯示 `--`，不會編造資料。
+
+## 網站橋接（WolfSCTool 雙向共享）
+
+MFD 新增「網站」分頁，嵌入 https://cyrus227.github.io/WolfSCTool/（僅允許該 origin 導航，外連開系統瀏覽器）。
+
+雙向共享資料需兩步：
+
+1. Wolf MFD 設定頁「網站橋接」開啟橋接（預設關）。開啟後僅在本機 `127.0.0.1:2943` 監聽，CORS 只允許該網站 origin，所有請求需 token（設定頁可複製 API 位址/token、重生 token、換埠）。
+2. 把專案根目錄 `wolfsc-bridge.js` 複製進網站 repo，於 `index.html` 以 `<script src="wolfsc-bridge.js"></script>` 載入。網站程式即可呼叫 `WolfScBridge.getState()` / `getSessions()` 讀取 shard/region、session、每小時收益、aUEC、合約事件與飛行摘要，並以 `WolfScBridge.pushSummary({...})` 回傳藍圖/追蹤物品摘要，MFD 網站分頁上方小卡即顯示。由 MFD 網站分頁開啟時 apiBase/token 會自動注入；一般瀏覽器開啟網站時需先 `WolfScBridge.configure({ apiBase, token })` 一次（存 localStorage）。
+
+端點：`GET /api/state`、`GET /api/sessions`、`POST /api/import`（皆需 `Authorization: Bearer <token>`）。
+回應不含 .proto 路徑、檔案路徑或個人資訊；不上傳任何資料到外部。網站未加入片段前，網站分頁可正常瀏覽、MFD 端 API 已就緒。
+
+## 自訂語音包
+
+把音檔放進設定頁顯示的自訂語音資料夾（`userData/custom-audio/`），命名為 `<cue>.mp3` 或 `<cue>.wav`（`.ogg` 亦可；同名多格式優先序 mp3 > wav > ogg，例 `pull_up.mp3`、`oxygen_low.wav`），即優先於系統語音播報。
+可用合法離線 TTS（如 Piper、Windows SAPI）自行合成英文台詞；cue 清單見設定頁語音細項。
+
+## 已知未驗證事項
+
+- 真實 `.proto` 欄位名稱與串流方法（需使用者自備 proto 實機驗證；本程式以能力偵測 + 防禦性欄位映射處理，對不到的欄位顯示 `--`）。
+- 護盾面方向對應（目前只標 A–D）。
+- 5.0 PTU 欄位差異。
+- 疊加層在 Borderless 模式下的實際表現（不同顯示驅動/多螢幕配置可能不同）。
+- Game.log 事件 regex 為保守比對，格式隨版本變動可能漏報。
+- 本 MVP 已在 Windows 啟動 GUI 並顯示 Simulator Ship MFD；尚未在 Star Citizen 實機驗證。
+
+## 專案結構
+
+```
+src/main/       Electron 主程序：視窗/系統列/快捷鍵、gRPC client、Game.log watcher、
+                警報引擎、生理估算、紀錄器、設定持久化
+src/preload/    安全 IPC 橋接（contextIsolation、nodeIntegration: false）
+src/renderer/   React 雙入口：mfd（副螢幕）與 overlay（主螢幕疊加層）、語音引擎、Wolf MFD 樣式
+src/shared/     共用型別、預設設定、Simulator
+tests/          Vitest：vitalsEstimator / alertEngine / gameLog parser / session aUEC / gRPC 映射
+resources/      系統列圖示、proto 與 custom-audio 說明（不含 CIG proto 與語音檔）
+```

@@ -1,0 +1,1992 @@
+{
+ "schemaVersion": 1,
+ "patch": "4.10.3",
+ "fetchedAt": "2026-12-12",
+ "sources": [
+  "https://api.fleetyards.net/v1/models (FleetYards public API)",
+  "https://scmdb.net/data/versions.json (SCMDB version list)"
+ ],
+ "notes": "retroAccelMps2/mainAccelMps2 from FleetYards speeds (thruster thrust / mass). verticalAccelMps2 not provided by source; null = missing, braking model falls back to retro acceleration as a conservative estimate.",
+ "ships": [
+  {
+   "name": "100i",
+   "slug": "orig-100i",
+   "scIdentifier": "orig_100i",
+   "massKg": 45143,
+   "mainAccelMps2": 141.91,
+   "retroAccelMps2": 43.07,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 223
+  },
+  {
+   "name": "125a",
+   "slug": "orig-125a",
+   "scIdentifier": "orig_125a",
+   "massKg": 45143,
+   "mainAccelMps2": 149.2,
+   "retroAccelMps2": 45.93,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 230
+  },
+  {
+   "name": "135c",
+   "slug": "orig-135c",
+   "scIdentifier": "orig_135c",
+   "massKg": 45143,
+   "mainAccelMps2": 137.4,
+   "retroAccelMps2": 48.09,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "300i",
+   "slug": "orig-300i",
+   "scIdentifier": "orig_300i",
+   "massKg": 69677,
+   "mainAccelMps2": 180.82,
+   "retroAccelMps2": 43.25,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 258
+  },
+  {
+   "name": "315p",
+   "slug": "orig-315p",
+   "scIdentifier": "orig_315p",
+   "massKg": 70592,
+   "mainAccelMps2": 178.48,
+   "retroAccelMps2": 42.69,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 258
+  },
+  {
+   "name": "325a",
+   "slug": "orig-325a",
+   "scIdentifier": "orig_325a",
+   "massKg": 69324,
+   "mainAccelMps2": 181.74,
+   "retroAccelMps2": 43.47,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 260
+  },
+  {
+   "name": "350r",
+   "slug": "orig-350r",
+   "scIdentifier": "orig_350r",
+   "massKg": 69677,
+   "mainAccelMps2": 207.94,
+   "retroAccelMps2": 43.25,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 265
+  },
+  {
+   "name": "400i",
+   "slug": "orig-400i",
+   "scIdentifier": "orig_400i",
+   "massKg": 400457.06,
+   "mainAccelMps2": 61.59,
+   "retroAccelMps2": 30.22,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 215
+  },
+  {
+   "name": "600i Executive-Edition",
+   "slug": "orig-600i-executive-edition",
+   "scIdentifier": "orig_600i_executive_edition",
+   "massKg": 1544667,
+   "mainAccelMps2": 42.86,
+   "retroAccelMps2": 21.43,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 165
+  },
+  {
+   "name": "600i Explorer",
+   "slug": "orig-600i-explorer",
+   "scIdentifier": "orig_600i",
+   "massKg": 1544667,
+   "mainAccelMps2": 42.86,
+   "retroAccelMps2": 21.43,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 165
+  },
+  {
+   "name": "600i Touring",
+   "slug": "orig-600i-touring",
+   "scIdentifier": "orig_600i_touring",
+   "massKg": 1544667,
+   "mainAccelMps2": 42.86,
+   "retroAccelMps2": 21.43,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 165
+  },
+  {
+   "name": "85X",
+   "slug": "orig-85x",
+   "scIdentifier": "orig_85x",
+   "massKg": 18993.5,
+   "mainAccelMps2": 182.85,
+   "retroAccelMps2": 55.55,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 235
+  },
+  {
+   "name": "890 Jump",
+   "slug": "orig-890-jump",
+   "scIdentifier": "orig_890jump",
+   "massKg": 43896159,
+   "mainAccelMps2": 24.88,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 110
+  },
+  {
+   "name": "A1 Spirit",
+   "slug": "crus-a1-spirit",
+   "scIdentifier": "crus_spirit_a1",
+   "massKg": 259270.5,
+   "mainAccelMps2": 104.08,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 204
+  },
+  {
+   "name": "A2 Hercules",
+   "slug": "crus-a2-hercules",
+   "scIdentifier": "crus_starlifter_a2",
+   "massKg": 2339240.06,
+   "mainAccelMps2": 92.79,
+   "retroAccelMps2": 5.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 160
+  },
+  {
+   "name": "Apollo Medivac",
+   "slug": "rsi-apollo-medivac",
+   "scIdentifier": "rsi_apollo_medivac",
+   "massKg": 630456,
+   "mainAccelMps2": 43.73,
+   "retroAccelMps2": 25.71,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 175
+  },
+  {
+   "name": "Apollo Triage",
+   "slug": "rsi-apollo-triage",
+   "scIdentifier": "rsi_apollo_triage",
+   "massKg": 630456,
+   "mainAccelMps2": 41.07,
+   "retroAccelMps2": 25.68,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 170
+  },
+  {
+   "name": "Ares Inferno",
+   "slug": "crus-ares-inferno",
+   "scIdentifier": "crus_starfighter_inferno",
+   "massKg": 325001,
+   "mainAccelMps2": 87.8,
+   "retroAccelMps2": 32.59,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  },
+  {
+   "name": "Ares Ion",
+   "slug": "crus-ares-ion",
+   "scIdentifier": "crus_starfighter_ion",
+   "massKg": 325001,
+   "mainAccelMps2": 87.8,
+   "retroAccelMps2": 32.59,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  },
+  {
+   "name": "Arrow",
+   "slug": "anvl-arrow",
+   "scIdentifier": "anvl_arrow",
+   "massKg": 30510,
+   "mainAccelMps2": 149.46,
+   "retroAccelMps2": 49.82,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 229
+  },
+  {
+   "name": "Asgard",
+   "slug": "anvl-asgard",
+   "scIdentifier": "anvl_asgard",
+   "massKg": 610246.06,
+   "mainAccelMps2": 48.18,
+   "retroAccelMps2": 26.87,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 203
+  },
+  {
+   "name": "Aurora Mk I CL",
+   "slug": "rsi-aurora-mk-i-cl",
+   "scIdentifier": "rsi_aurora_gs_cl",
+   "massKg": 24422,
+   "mainAccelMps2": 118.92,
+   "retroAccelMps2": 45.02,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "Aurora Mk I ES",
+   "slug": "rsi-aurora-mk-i-es",
+   "scIdentifier": "rsi_aurora_gs_es",
+   "massKg": 24486,
+   "mainAccelMps2": 126.62,
+   "retroAccelMps2": 44.53,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 222
+  },
+  {
+   "name": "Aurora Mk I LN",
+   "slug": "rsi-aurora-mk-i-ln",
+   "scIdentifier": "rsi_aurora_gs_ln",
+   "massKg": 26714,
+   "mainAccelMps2": 136.14,
+   "retroAccelMps2": 45.5,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Aurora Mk I LX",
+   "slug": "rsi-aurora-mk-i-lx",
+   "scIdentifier": "rsi_aurora_gs_lx",
+   "massKg": 24736,
+   "mainAccelMps2": 129.68,
+   "retroAccelMps2": 44.57,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 222
+  },
+  {
+   "name": "Aurora Mk I MR",
+   "slug": "rsi-aurora-mk-i-mr",
+   "scIdentifier": "rsi_aurora_gs_mr",
+   "massKg": 25893,
+   "mainAccelMps2": 141.46,
+   "retroAccelMps2": 45.36,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 227
+  },
+  {
+   "name": "Aurora Mk I SE",
+   "slug": "rsi-aurora-mk-i-se",
+   "scIdentifier": "rsi_aurora_gs_se",
+   "massKg": 26714,
+   "mainAccelMps2": 136.14,
+   "retroAccelMps2": 45.5,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Aurora Mk II",
+   "slug": "rsi-aurora-mk-ii",
+   "scIdentifier": "rsi_aurora_mk2",
+   "massKg": 63500,
+   "mainAccelMps2": 124.88,
+   "retroAccelMps2": 41.51,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Avenger Stalker",
+   "slug": "aegs-avenger-stalker",
+   "scIdentifier": "aegs_avenger_stalker",
+   "massKg": 48986.3,
+   "mainAccelMps2": 103.05,
+   "retroAccelMps2": 0.86,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 262
+  },
+  {
+   "name": "Avenger Titan",
+   "slug": "aegs-avenger-titan",
+   "scIdentifier": "aegs_avenger_titan",
+   "massKg": 48986.68,
+   "mainAccelMps2": 103.04,
+   "retroAccelMps2": 0.86,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 262
+  },
+  {
+   "name": "Avenger Titan Renegade",
+   "slug": "aegs-avenger-titan-renegade",
+   "scIdentifier": "aegs_avenger_titan_renegade",
+   "massKg": 48986.42,
+   "mainAccelMps2": 103.05,
+   "retroAccelMps2": 0.86,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 262
+  },
+  {
+   "name": "Avenger Warlock",
+   "slug": "aegs-avenger-warlock",
+   "scIdentifier": "aegs_avenger_warlock",
+   "massKg": 48986.75,
+   "mainAccelMps2": 110.35,
+   "retroAccelMps2": 0.86,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 262
+  },
+  {
+   "name": "Basher",
+   "slug": "grey-basher",
+   "scIdentifier": "glsn_basher",
+   "massKg": 16527,
+   "mainAccelMps2": 194.63,
+   "retroAccelMps2": 62.78,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "Bengal",
+   "slug": "rsi-bengal",
+   "scIdentifier": "rsi_bengal_pu_ai_uee",
+   "massKg": 113000000,
+   "mainAccelMps2": 28.99,
+   "retroAccelMps2": 3.57,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 22
+  },
+  {
+   "name": "Blade",
+   "slug": "espr-blade",
+   "scIdentifier": "vncl_blade",
+   "massKg": 23219,
+   "mainAccelMps2": 167.78,
+   "retroAccelMps2": 57.75,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 227
+  },
+  {
+   "name": "Buccaneer",
+   "slug": "drak-buccaneer",
+   "scIdentifier": "drak_buccaneer",
+   "massKg": 36527,
+   "mainAccelMps2": 171.85,
+   "retroAccelMps2": 40.06,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 240
+  },
+  {
+   "name": "C1 Spirit",
+   "slug": "crus-c1-spirit",
+   "scIdentifier": "crus_spirit_c1",
+   "massKg": 259270.5,
+   "mainAccelMps2": 104.08,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 204
+  },
+  {
+   "name": "C2 Hercules",
+   "slug": "crus-c2-hercules",
+   "scIdentifier": "crus_starlifter_c2",
+   "massKg": 2339240.06,
+   "mainAccelMps2": 92.79,
+   "retroAccelMps2": 5.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 160
+  },
+  {
+   "name": "C8 Pisces",
+   "slug": "anvl-c8-pisces",
+   "scIdentifier": "anvl_c8_pisces",
+   "massKg": 45243,
+   "mainAccelMps2": 83.99,
+   "retroAccelMps2": 26.52,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "C8R Pisces",
+   "slug": "anvl-c8r-pisces",
+   "scIdentifier": "anvl_c8r_pisces",
+   "massKg": 45243,
+   "mainAccelMps2": 83.99,
+   "retroAccelMps2": 26.52,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "C8X Pisces Expedition",
+   "slug": "anvl-c8x-pisces-expedition",
+   "scIdentifier": "anvl_c8x_pisces_expedition",
+   "massKg": 45243,
+   "mainAccelMps2": 83.99,
+   "retroAccelMps2": 26.52,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "Carrack",
+   "slug": "anvl-carrack",
+   "scIdentifier": "anvl_carrack",
+   "massKg": 3275858,
+   "mainAccelMps2": 50.86,
+   "retroAccelMps2": 20.3,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 140
+  },
+  {
+   "name": "Caterpillar",
+   "slug": "drak-caterpillar",
+   "scIdentifier": "drak_caterpillar",
+   "massKg": 1508063,
+   "mainAccelMps2": 41.36,
+   "retroAccelMps2": 16.7,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 130
+  },
+  {
+   "name": "Clipper",
+   "slug": "drak-clipper",
+   "scIdentifier": "drak_clipper",
+   "massKg": 130562,
+   "mainAccelMps2": 96.99,
+   "retroAccelMps2": 37.68,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  },
+  {
+   "name": "Constellation Mk IV Andromeda",
+   "slug": "rsi-constellation-mk-iv-andromeda",
+   "scIdentifier": "rsi_constellation_andromeda_gs",
+   "massKg": 367247.34,
+   "mainAccelMps2": 58.67,
+   "retroAccelMps2": 29.39,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 190
+  },
+  {
+   "name": "Constellation Mk IV Aquila",
+   "slug": "rsi-constellation-mk-iv-aquila",
+   "scIdentifier": "rsi_constellation_aquila_gs",
+   "massKg": 385699.47,
+   "mainAccelMps2": 63.75,
+   "retroAccelMps2": 32.14,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 180
+  },
+  {
+   "name": "Constellation Mk IV Phoenix",
+   "slug": "rsi-constellation-mk-iv-phoenix",
+   "scIdentifier": "rsi_constellation_phoenix_gs",
+   "massKg": 363884.47,
+   "mainAccelMps2": 58.95,
+   "retroAccelMps2": 29.54,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 185
+  },
+  {
+   "name": "Constellation Mk IV Taurus",
+   "slug": "rsi-constellation-mk-iv-taurus",
+   "scIdentifier": "rsi_constellation_taurus_gs",
+   "massKg": 361677,
+   "mainAccelMps2": 56.59,
+   "retroAccelMps2": 28.36,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 180
+  },
+  {
+   "name": "Constellation Mk V Centaurus",
+   "slug": "rsi-constellation-mk-v-centaurus",
+   "scIdentifier": "rsi_constellation_mk5_centaurus",
+   "massKg": 1240000,
+   "mainAccelMps2": 63.71,
+   "retroAccelMps2": 25.57,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 170
+  },
+  {
+   "name": "Corsair",
+   "slug": "drak-corsair",
+   "scIdentifier": "drak_corsair",
+   "massKg": 380456,
+   "mainAccelMps2": 60.89,
+   "retroAccelMps2": 24.35,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 190
+  },
+  {
+   "name": "Cutlass Black",
+   "slug": "drak-cutlass-black",
+   "scIdentifier": "drak_cutlass_black",
+   "massKg": 242177,
+   "mainAccelMps2": 77.76,
+   "retroAccelMps2": 12.06,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 217
+  },
+  {
+   "name": "Cutlass Blue",
+   "slug": "drak-cutlass-blue",
+   "scIdentifier": "drak_cutlass_blue",
+   "massKg": 222300,
+   "mainAccelMps2": 76.47,
+   "retroAccelMps2": 9.99,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "Cutlass Red",
+   "slug": "drak-cutlass-red",
+   "scIdentifier": "drak_cutlass_red",
+   "massKg": 222300,
+   "mainAccelMps2": 74.94,
+   "retroAccelMps2": 9.54,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 212
+  },
+  {
+   "name": "Cutlass Steel",
+   "slug": "drak-cutlass-steel",
+   "scIdentifier": "drak_cutlass_steel",
+   "massKg": 242177,
+   "mainAccelMps2": 76.96,
+   "retroAccelMps2": 8.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Cutter",
+   "slug": "drak-cutter",
+   "scIdentifier": "drak_cutter",
+   "massKg": 81677,
+   "mainAccelMps2": 91.16,
+   "retroAccelMps2": 34.28,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 180
+  },
+  {
+   "name": "Cutter Rambler",
+   "slug": "drak-cutter-rambler",
+   "scIdentifier": "drak_cutter_rambler",
+   "massKg": 81677,
+   "mainAccelMps2": 91.16,
+   "retroAccelMps2": 34.28,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 180
+  },
+  {
+   "name": "Cutter Scout",
+   "slug": "drak-cutter-scout",
+   "scIdentifier": "drak_cutter_scout",
+   "massKg": 87677,
+   "mainAccelMps2": 86.07,
+   "retroAccelMps2": 31.94,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 180
+  },
+  {
+   "name": "Defender",
+   "slug": "banu-defender",
+   "scIdentifier": "banu_defender",
+   "massKg": 119930,
+   "mainAccelMps2": 122.04,
+   "retroAccelMps2": 43.19,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 222
+  },
+  {
+   "name": "Dragonfly Black",
+   "slug": "drak-dragonfly-black",
+   "scIdentifier": "drak_dragonfly",
+   "massKg": 5600,
+   "mainAccelMps2": 14.38,
+   "retroAccelMps2": 24.11,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 190
+  },
+  {
+   "name": "Dragonfly Starkitten Edition",
+   "slug": "drak-dragonfly-starkitten-edition",
+   "scIdentifier": "drak_dragonfly_pink",
+   "massKg": 5600,
+   "mainAccelMps2": 14.38,
+   "retroAccelMps2": 24.11,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 190
+  },
+  {
+   "name": "Dragonfly Yellowjacket",
+   "slug": "drak-dragonfly-yellowjacket",
+   "scIdentifier": "drak_dragonfly_yellow",
+   "massKg": 5600,
+   "mainAccelMps2": 14.38,
+   "retroAccelMps2": 24.11,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 190
+  },
+  {
+   "name": "Eclipse",
+   "slug": "aegs-eclipse",
+   "scIdentifier": "aegs_eclipse",
+   "massKg": 45720,
+   "mainAccelMps2": 78.71,
+   "retroAccelMps2": 4.37,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 210
+  },
+  {
+   "name": "F7A Hornet Mk I",
+   "slug": "anvl-f7a-hornet-mk-i",
+   "scIdentifier": "anvl_hornet_f7a_mk1",
+   "massKg": 72032,
+   "mainAccelMps2": 39.07,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F7A Hornet Mk II",
+   "slug": "anvl-f7a-hornet-mk-ii",
+   "scIdentifier": "anvl_hornet_f7a_mk2",
+   "massKg": 66117,
+   "mainAccelMps2": 136.44,
+   "retroAccelMps2": 49.13,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F7C Hornet Mk I",
+   "slug": "anvl-f7c-hornet-mk-i",
+   "scIdentifier": "anvl_hornet_f7c",
+   "massKg": 72032,
+   "mainAccelMps2": 77.48,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F7C Hornet Mk II",
+   "slug": "anvl-f7c-hornet-mk-ii",
+   "scIdentifier": "anvl_hornet_f7c_mk2",
+   "massKg": 62117,
+   "mainAccelMps2": 145.23,
+   "retroAccelMps2": 52.3,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F7C Hornet Wildfire Mk I",
+   "slug": "anvl-f7c-hornet-wildfire-mk-i",
+   "scIdentifier": "anvl_hornet_f7c_wildfire",
+   "massKg": 72032,
+   "mainAccelMps2": 77.48,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F7C-M Super Hornet Heartseeker Mk I",
+   "slug": "anvl-f7c-m-super-hornet-heartseeker-mk-i",
+   "scIdentifier": "anvl_hornet_f7cm_heartseeker",
+   "massKg": 76786,
+   "mainAccelMps2": 107.4,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 219
+  },
+  {
+   "name": "F7C-M Super Hornet Mk I",
+   "slug": "anvl-f7c-m-super-hornet-mk-i",
+   "scIdentifier": "anvl_hornet_f7cm",
+   "massKg": 72032,
+   "mainAccelMps2": 114.48,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 219
+  },
+  {
+   "name": "F7C-M Super Hornet Mk II",
+   "slug": "anvl-f7c-m-super-hornet-mk-ii",
+   "scIdentifier": "anvl_hornet_f7cm_mk2",
+   "massKg": 68317,
+   "mainAccelMps2": 117.1,
+   "retroAccelMps2": 38.05,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 215
+  },
+  {
+   "name": "F7C-R Hornet Tracker Mk I",
+   "slug": "anvl-f7c-r-hornet-tracker-mk-i",
+   "scIdentifier": "anvl_hornet_f7cr",
+   "massKg": 72097,
+   "mainAccelMps2": 77.41,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 219
+  },
+  {
+   "name": "F7C-R Hornet Tracker Mk II",
+   "slug": "anvl-f7c-r-hornet-tracker-mk-ii",
+   "scIdentifier": "anvl_hornet_f7cr_mk2",
+   "massKg": 66117,
+   "mainAccelMps2": 122.07,
+   "retroAccelMps2": 44.21,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F7C-S Hornet Ghost Mk I",
+   "slug": "anvl-f7c-s-hornet-ghost-mk-i",
+   "scIdentifier": "anvl_hornet_f7cs",
+   "massKg": 71624,
+   "mainAccelMps2": 77.92,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 219
+  },
+  {
+   "name": "F7C-S Hornet Ghost Mk II",
+   "slug": "anvl-f7c-s-hornet-ghost-mk-ii",
+   "scIdentifier": "anvl_hornet_f7cs_mk2",
+   "massKg": 66117,
+   "mainAccelMps2": 122.06,
+   "retroAccelMps2": 44.22,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "F8C Lightning",
+   "slug": "anvl-f8c-lightning",
+   "scIdentifier": "anvl_lightning_f8c",
+   "massKg": 153775,
+   "mainAccelMps2": 103.5,
+   "retroAccelMps2": 36.26,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 210
+  },
+  {
+   "name": "F8C Lightning Executive Edition",
+   "slug": "anvl-f8c-lightning-executive-edition",
+   "scIdentifier": "anvl_lightning_f8c_exec",
+   "massKg": 153775,
+   "mainAccelMps2": 103.5,
+   "retroAccelMps2": 36.26,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 210
+  },
+  {
+   "name": "Fortune",
+   "slug": "misc-fortune",
+   "scIdentifier": "misc_fortune",
+   "massKg": 137700,
+   "mainAccelMps2": 54.6,
+   "retroAccelMps2": 40.68,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 143
+  },
+  {
+   "name": "Freelancer",
+   "slug": "misc-freelancer",
+   "scIdentifier": "misc_freelancer",
+   "massKg": 219396,
+   "mainAccelMps2": 65.12,
+   "retroAccelMps2": 27.31,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 197
+  },
+  {
+   "name": "Freelancer DUR",
+   "slug": "misc-freelancer-dur",
+   "scIdentifier": "misc_freelancer_dur",
+   "massKg": 219396,
+   "mainAccelMps2": 70.62,
+   "retroAccelMps2": 27.31,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Freelancer MAX",
+   "slug": "misc-freelancer-max",
+   "scIdentifier": "misc_freelancer_max",
+   "massKg": 219396,
+   "mainAccelMps2": 130.25,
+   "retroAccelMps2": 41.93,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 195
+  },
+  {
+   "name": "Freelancer MIS",
+   "slug": "misc-freelancer-mis",
+   "scIdentifier": "misc_freelancer_mis",
+   "massKg": 219396,
+   "mainAccelMps2": 65.12,
+   "retroAccelMps2": 36.42,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 204
+  },
+  {
+   "name": "Fury",
+   "slug": "mrai-fury",
+   "scIdentifier": "misc_fury",
+   "massKg": 13939,
+   "mainAccelMps2": 173.35,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 230
+  },
+  {
+   "name": "Fury LX",
+   "slug": "mrai-fury-lx",
+   "scIdentifier": "misc_fury_lx",
+   "massKg": 12832,
+   "mainAccelMps2": 209.54,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 900
+  },
+  {
+   "name": "Fury MX",
+   "slug": "mrai-fury-mx",
+   "scIdentifier": "misc_fury_miru",
+   "massKg": 13939,
+   "mainAccelMps2": 183.29,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 230
+  },
+  {
+   "name": "Galaxy",
+   "slug": "rsi-galaxy",
+   "scIdentifier": "rsi_galaxy",
+   "massKg": 5435000,
+   "mainAccelMps2": 40.23,
+   "retroAccelMps2": 17.61,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 145
+  },
+  {
+   "name": "Gladiator",
+   "slug": "anvl-gladiator",
+   "scIdentifier": "anvl_gladiator",
+   "massKg": 86108,
+   "mainAccelMps2": 74.04,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 210
+  },
+  {
+   "name": "Gladius",
+   "slug": "aegs-gladius",
+   "scIdentifier": "aegs_gladius",
+   "massKg": 48552.06,
+   "mainAccelMps2": 95.73,
+   "retroAccelMps2": 3.95,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 226
+  },
+  {
+   "name": "Gladius Pirate Edition",
+   "slug": "aegs-gladius-pirate-edition",
+   "scIdentifier": "aegs_gladius_pir",
+   "massKg": 48552.06,
+   "mainAccelMps2": 95.73,
+   "retroAccelMps2": 3.95,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 226
+  },
+  {
+   "name": "Gladius Valiant",
+   "slug": "aegs-gladius-valiant",
+   "scIdentifier": "aegs_gladius_valiant",
+   "massKg": 501.51,
+   "mainAccelMps2": 9268.02,
+   "retroAccelMps2": 382.84,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 226
+  },
+  {
+   "name": "Glaive",
+   "slug": "espr-glaive",
+   "scIdentifier": "vncl_glaive",
+   "massKg": 68391,
+   "mainAccelMps2": 80.79,
+   "retroAccelMps2": 52.47,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 218
+  },
+  {
+   "name": "Golem",
+   "slug": "drak-golem",
+   "scIdentifier": "drak_golem",
+   "massKg": 69217,
+   "mainAccelMps2": 107.81,
+   "retroAccelMps2": 43.2,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 203
+  },
+  {
+   "name": "Golem OX",
+   "slug": "drak-golem-ox",
+   "scIdentifier": "drak_golem_ox",
+   "massKg": 76217,
+   "mainAccelMps2": 97.9,
+   "retroAccelMps2": 39.23,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Guardian",
+   "slug": "mrai-guardian",
+   "scIdentifier": "mrai_guardian",
+   "massKg": 37700,
+   "mainAccelMps2": 156.36,
+   "retroAccelMps2": 136.75,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 213
+  },
+  {
+   "name": "Guardian MX",
+   "slug": "mrai-guardian-mx",
+   "scIdentifier": "mrai_guardian_mx",
+   "massKg": 43540.37,
+   "mainAccelMps2": 229.67,
+   "retroAccelMps2": 109.78,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 208
+  },
+  {
+   "name": "Guardian QI",
+   "slug": "mrai-guardian-qi",
+   "scIdentifier": "mrai_guardian_qi",
+   "massKg": 37700,
+   "mainAccelMps2": 156.36,
+   "retroAccelMps2": 136.75,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 210
+  },
+  {
+   "name": "Hammerhead",
+   "slug": "aegs-hammerhead",
+   "scIdentifier": "aegs_hammerhead_gs",
+   "massKg": 4542311,
+   "mainAccelMps2": 55.25,
+   "retroAccelMps2": 20.1,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 160
+  },
+  {
+   "name": "Hawk",
+   "slug": "anvl-hawk",
+   "scIdentifier": "anvl_hawk",
+   "massKg": 64166,
+   "mainAccelMps2": 134.56,
+   "retroAccelMps2": 43.11,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Herald",
+   "slug": "drak-herald",
+   "scIdentifier": "drak_herald",
+   "massKg": 62205,
+   "mainAccelMps2": 150.73,
+   "retroAccelMps2": 46.49,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 245
+  },
+  {
+   "name": "Hermes",
+   "slug": "rsi-hermes",
+   "scIdentifier": "rsi_hermes",
+   "massKg": 630456,
+   "mainAccelMps2": 40.33,
+   "retroAccelMps2": 25.7,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 180
+  },
+  {
+   "name": "HoverQuad",
+   "slug": "cnou-hoverquad",
+   "scIdentifier": "cnou_hoverquad",
+   "massKg": 4850,
+   "mainAccelMps2": 27.84,
+   "retroAccelMps2": 23.3,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Hull A",
+   "slug": "misc-hull-a",
+   "scIdentifier": "misc_hull_a",
+   "massKg": 107050,
+   "mainAccelMps2": 85.52,
+   "retroAccelMps2": 78.34,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 185
+  },
+  {
+   "name": "Hull B",
+   "slug": "misc-hull-b",
+   "scIdentifier": "misc_hull_b",
+   "massKg": 472368,
+   "mainAccelMps2": 60.35,
+   "retroAccelMps2": 37,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 145
+  },
+  {
+   "name": "Hull C",
+   "slug": "misc-hull-c",
+   "scIdentifier": "misc_hull_c",
+   "massKg": 726530,
+   "mainAccelMps2": 37.99,
+   "retroAccelMps2": 27.67,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 110
+  },
+  {
+   "name": "Hurricane",
+   "slug": "anvl-hurricane",
+   "scIdentifier": "anvl_hurricane",
+   "massKg": 86745,
+   "mainAccelMps2": 106.06,
+   "retroAccelMps2": 38.5,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 214
+  },
+  {
+   "name": "Hyūn",
+   "slug": "gama-hyun",
+   "scIdentifier": "gama_hyun",
+   "massKg": 743959,
+   "mainAccelMps2": 47.25,
+   "retroAccelMps2": 29.84,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 160
+  },
+  {
+   "name": "Idris-M",
+   "slug": "aegs-idris-m",
+   "scIdentifier": "aegs_idris_m_pu",
+   "massKg": 37854373,
+   "mainAccelMps2": 19.92,
+   "retroAccelMps2": 14.95,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 110
+  },
+  {
+   "name": "Idris-P",
+   "slug": "aegs-idris-p",
+   "scIdentifier": "aegs_idris_p",
+   "massKg": 37854373,
+   "mainAccelMps2": 19.92,
+   "retroAccelMps2": 14.95,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 110
+  },
+  {
+   "name": "Intrepid",
+   "slug": "crus-intrepid",
+   "scIdentifier": "crus_intrepid",
+   "massKg": 66943,
+   "mainAccelMps2": 149.38,
+   "retroAccelMps2": 44.81,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 227
+  },
+  {
+   "name": "Ironclad",
+   "slug": "drak-ironclad",
+   "scIdentifier": "drak_ironclad",
+   "massKg": 720000,
+   "mainAccelMps2": 51.58,
+   "retroAccelMps2": 64.16,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 110
+  },
+  {
+   "name": "Ironclad Assault",
+   "slug": "drak-ironclad-assault",
+   "scIdentifier": "drak_ironclad_assault",
+   "massKg": 720000,
+   "mainAccelMps2": 54.39,
+   "retroAccelMps2": 67.49,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 130
+  },
+  {
+   "name": "Javelin",
+   "slug": "aegs-javelin",
+   "scIdentifier": "aegs_javelin",
+   "massKg": 111080494,
+   "mainAccelMps2": 22.81,
+   "retroAccelMps2": 7.02,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 50
+  },
+  {
+   "name": "Khartu-al",
+   "slug": "xnaa-khartu-al",
+   "scIdentifier": "xian_scout",
+   "massKg": 68311,
+   "mainAccelMps2": 43.21,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 224
+  },
+  {
+   "name": "L-21 Wolf",
+   "slug": "krig-l-21-wolf",
+   "scIdentifier": "krig_l21_wolf",
+   "massKg": 23350,
+   "mainAccelMps2": 228.03,
+   "retroAccelMps2": 72.05,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 230
+  },
+  {
+   "name": "L-22 Alpha Wolf",
+   "slug": "krig-l-22-alpha-wolf",
+   "scIdentifier": "krig_l22_alphawolf",
+   "massKg": 23350,
+   "mainAccelMps2": 213.82,
+   "retroAccelMps2": 72.31,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Liberator",
+   "slug": "anvl-liberator",
+   "scIdentifier": "anvl_liberator",
+   "massKg": 4151386,
+   "mainAccelMps2": 25.1,
+   "retroAccelMps2": 12.57,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 115
+  },
+  {
+   "name": "M2 Hercules",
+   "slug": "crus-m2-hercules",
+   "scIdentifier": "crus_starlifter_m2",
+   "massKg": 2339240.06,
+   "mainAccelMps2": 92.79,
+   "retroAccelMps2": 5.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 160
+  },
+  {
+   "name": "M50",
+   "slug": "orig-m50",
+   "scIdentifier": "orig_m50",
+   "massKg": 9772,
+   "mainAccelMps2": 198.85,
+   "retroAccelMps2": 43.98,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 280
+  },
+  {
+   "name": "M80",
+   "slug": "orig-m80",
+   "scIdentifier": "orig_m80",
+   "massKg": 135649,
+   "mainAccelMps2": 154.59,
+   "retroAccelMps2": 38.07,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Mantis",
+   "slug": "rsi-mantis",
+   "scIdentifier": "rsi_mantis",
+   "massKg": 224923,
+   "mainAccelMps2": 150.27,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 236
+  },
+  {
+   "name": "Marauder",
+   "slug": "drak-marauder",
+   "scIdentifier": "drak_marauder",
+   "massKg": 75649,
+   "mainAccelMps2": 142.56,
+   "retroAccelMps2": 46.41,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 223
+  },
+  {
+   "name": "Mauler Destroyer",
+   "slug": "vncl-mauler-destroyer",
+   "scIdentifier": "vncl_mauler",
+   "massKg": 70275858,
+   "mainAccelMps2": 29.98,
+   "retroAccelMps2": 20.47,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 140
+  },
+  {
+   "name": "Mercury Star Runner",
+   "slug": "crus-mercury-star-runner",
+   "scIdentifier": "crus_star_runner",
+   "massKg": 680575,
+   "mainAccelMps2": 65.75,
+   "retroAccelMps2": 32.84,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 217
+  },
+  {
+   "name": "Meteor",
+   "slug": "rsi-meteor",
+   "scIdentifier": "rsi_meteor",
+   "massKg": 238832,
+   "mainAccelMps2": 156.67,
+   "retroAccelMps2": 30.87,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 229
+  },
+  {
+   "name": "MOLE",
+   "slug": "argo-mole",
+   "scIdentifier": "argo_mole",
+   "massKg": 852686,
+   "mainAccelMps2": 50.19,
+   "retroAccelMps2": 35.18,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 140
+  },
+  {
+   "name": "MOTH",
+   "slug": "argo-moth",
+   "scIdentifier": "argo_moth",
+   "massKg": 852686,
+   "mainAccelMps2": 50.84,
+   "retroAccelMps2": 35.46,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 140
+  },
+  {
+   "name": "MPUV Cargo",
+   "slug": "argo-mpuv-cargo",
+   "scIdentifier": "argo_mpuv",
+   "massKg": 9210,
+   "mainAccelMps2": 41.8,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 170
+  },
+  {
+   "name": "MPUV Personnel",
+   "slug": "argo-mpuv-personnel",
+   "scIdentifier": "argo_mpuv_transport",
+   "massKg": 9210,
+   "mainAccelMps2": 41.8,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 170
+  },
+  {
+   "name": "MPUV Tractor",
+   "slug": "argo-mpuv-tractor",
+   "scIdentifier": "argo_mpuv_1t",
+   "massKg": 6195,
+   "mainAccelMps2": 54.19,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 175
+  },
+  {
+   "name": "Mustang Alpha",
+   "slug": "cnou-mustang-alpha",
+   "scIdentifier": "cnou_mustang_alpha",
+   "massKg": 31221,
+   "mainAccelMps2": 152.31,
+   "retroAccelMps2": 50.57,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 228
+  },
+  {
+   "name": "Mustang Beta",
+   "slug": "cnou-mustang-beta",
+   "scIdentifier": "cnou_mustang_beta",
+   "massKg": 38113,
+   "mainAccelMps2": 149.85,
+   "retroAccelMps2": 51.82,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 228
+  },
+  {
+   "name": "Mustang Delta",
+   "slug": "cnou-mustang-delta",
+   "scIdentifier": "cnou_mustang_delta",
+   "massKg": 35763,
+   "mainAccelMps2": 148.74,
+   "retroAccelMps2": 48.76,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 226
+  },
+  {
+   "name": "Mustang Gamma",
+   "slug": "cnou-mustang-gamma",
+   "scIdentifier": "cnou_mustang_gamma",
+   "massKg": 28565,
+   "mainAccelMps2": 155.2,
+   "retroAccelMps2": 52.6,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 244
+  },
+  {
+   "name": "Mustang Omega",
+   "slug": "cnou-mustang-omega",
+   "scIdentifier": "cnou_mustang_omega",
+   "massKg": 28565,
+   "mainAccelMps2": 155.2,
+   "retroAccelMps2": 52.6,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 244
+  },
+  {
+   "name": "Nomad",
+   "slug": "cnou-nomad",
+   "scIdentifier": "cnou_nomad",
+   "massKg": 216323,
+   "mainAccelMps2": 106.32,
+   "retroAccelMps2": 36.98,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  },
+  {
+   "name": "Nox",
+   "slug": "xnaa-nox",
+   "scIdentifier": "xian_nox",
+   "massKg": 4230,
+   "mainAccelMps2": 35.93,
+   "retroAccelMps2": 31.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Nox Kue",
+   "slug": "xnaa-nox-kue",
+   "scIdentifier": "xian_nox_kue",
+   "massKg": 4230,
+   "mainAccelMps2": 35.93,
+   "retroAccelMps2": 31.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "P-52 Merlin",
+   "slug": "krig-p-52-merlin",
+   "scIdentifier": "krig_p52_merlin",
+   "massKg": 7599,
+   "mainAccelMps2": 227.56,
+   "retroAccelMps2": 48.4,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 275
+  },
+  {
+   "name": "P-72 Archimedes",
+   "slug": "krig-p-72-archimedes",
+   "scIdentifier": "krig_p72_archimedes",
+   "massKg": 7599,
+   "mainAccelMps2": 190.21,
+   "retroAccelMps2": 42.68,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 270
+  },
+  {
+   "name": "Paladin",
+   "slug": "anvl-paladin",
+   "scIdentifier": "anvl_paladin",
+   "massKg": 500000,
+   "mainAccelMps2": 49.27,
+   "retroAccelMps2": 24.75,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 175
+  },
+  {
+   "name": "Perseus",
+   "slug": "rsi-perseus",
+   "scIdentifier": "rsi_perseus",
+   "massKg": 4037000,
+   "mainAccelMps2": 55.96,
+   "retroAccelMps2": 19.28,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 150
+  },
+  {
+   "name": "Pitbull",
+   "slug": "drak-pitbull",
+   "scIdentifier": "drak_pitbull",
+   "massKg": 10310,
+   "mainAccelMps2": 197.49,
+   "retroAccelMps2": 57.7,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 232
+  },
+  {
+   "name": "Polaris",
+   "slug": "rsi-polaris",
+   "scIdentifier": "rsi_polaris",
+   "massKg": 10427000,
+   "mainAccelMps2": 29.08,
+   "retroAccelMps2": 15.92,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 145
+  },
+  {
+   "name": "Prospector",
+   "slug": "misc-prospector",
+   "scIdentifier": "misc_prospector",
+   "massKg": 122096,
+   "mainAccelMps2": 56.51,
+   "retroAccelMps2": 43.41,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 156
+  },
+  {
+   "name": "Prowler",
+   "slug": "espr-prowler",
+   "scIdentifier": "espr_prowler",
+   "massKg": 148900,
+   "mainAccelMps2": 25.49,
+   "retroAccelMps2": 39.34,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 212
+  },
+  {
+   "name": "Prowler Utility",
+   "slug": "espr-prowler-utility",
+   "scIdentifier": "espr_prowler_utility",
+   "massKg": 171700,
+   "mainAccelMps2": 18.63,
+   "retroAccelMps2": 37.25,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 208
+  },
+  {
+   "name": "Pulse",
+   "slug": "mrai-pulse",
+   "scIdentifier": "mrai_pulse",
+   "massKg": 2140,
+   "mainAccelMps2": 32.15,
+   "retroAccelMps2": 27.85,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 204
+  },
+  {
+   "name": "Pulse LX",
+   "slug": "mrai-pulse-lx",
+   "scIdentifier": "mrai_pulse_lx",
+   "massKg": 2140,
+   "mainAccelMps2": 31.54,
+   "retroAccelMps2": 27.2,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 218
+  },
+  {
+   "name": "RAFT",
+   "slug": "argo-raft",
+   "scIdentifier": "argo_raft",
+   "massKg": 639886,
+   "mainAccelMps2": 40.93,
+   "retroAccelMps2": 22.03,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 140
+  },
+  {
+   "name": "Railen",
+   "slug": "gama-railen",
+   "scIdentifier": "gama_railen",
+   "massKg": 1476352,
+   "mainAccelMps2": 38.61,
+   "retroAccelMps2": 23.23,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 170
+  },
+  {
+   "name": "Razor",
+   "slug": "mrai-razor",
+   "scIdentifier": "misc_razor",
+   "massKg": 10861,
+   "mainAccelMps2": 187.75,
+   "retroAccelMps2": 41.05,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 265
+  },
+  {
+   "name": "Razor EX",
+   "slug": "mrai-razor-ex",
+   "scIdentifier": "misc_razor_ex",
+   "massKg": 10860,
+   "mainAccelMps2": 190.61,
+   "retroAccelMps2": 41.69,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 265
+  },
+  {
+   "name": "Razor LX",
+   "slug": "mrai-razor-lx",
+   "scIdentifier": "misc_razor_lx",
+   "massKg": 10861,
+   "mainAccelMps2": 204.5,
+   "retroAccelMps2": 50.62,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 275
+  },
+  {
+   "name": "Reclaimer",
+   "slug": "aegs-reclaimer",
+   "scIdentifier": "aegs_reclaimer",
+   "massKg": 9509853.5,
+   "mainAccelMps2": 20.51,
+   "retroAccelMps2": 15.41,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 110
+  },
+  {
+   "name": "Redeemer",
+   "slug": "aegs-redeemer",
+   "scIdentifier": "aegs_redeemer",
+   "massKg": 420870.26,
+   "mainAccelMps2": 73.63,
+   "retroAccelMps2": 37.97,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 203
+  },
+  {
+   "name": "Reliant Kore",
+   "slug": "misc-reliant-kore",
+   "scIdentifier": "misc_reliant",
+   "massKg": 35153,
+   "mainAccelMps2": 56.89,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 218
+  },
+  {
+   "name": "Reliant Mako",
+   "slug": "misc-reliant-mako",
+   "scIdentifier": "misc_reliant_mako",
+   "massKg": 35153,
+   "mainAccelMps2": 56.89,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "Reliant Sen",
+   "slug": "misc-reliant-sen",
+   "scIdentifier": "misc_reliant_sen",
+   "massKg": 35153,
+   "mainAccelMps2": 56.89,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 220
+  },
+  {
+   "name": "Reliant Tana",
+   "slug": "misc-reliant-tana",
+   "scIdentifier": "misc_reliant_tana",
+   "massKg": 34968,
+   "mainAccelMps2": 57.2,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 222
+  },
+  {
+   "name": "Retaliator",
+   "slug": "aegs-retaliator",
+   "scIdentifier": "aegs_retaliator",
+   "massKg": 317870.29,
+   "mainAccelMps2": 39.14,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  },
+  {
+   "name": "S-65 Stingray",
+   "slug": "krig-s-65-stingray",
+   "scIdentifier": "krig_s65_stingray",
+   "massKg": 25870,
+   "mainAccelMps2": 200.15,
+   "retroAccelMps2": 71.87,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 218
+  },
+  {
+   "name": "Sabre",
+   "slug": "aegs-sabre",
+   "scIdentifier": "aegs_sabre",
+   "massKg": 83092.72,
+   "mainAccelMps2": 105.91,
+   "retroAccelMps2": 21.66,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 223
+  },
+  {
+   "name": "Sabre Comet",
+   "slug": "aegs-sabre-comet",
+   "scIdentifier": "aegs_sabre_comet",
+   "massKg": 83092.72,
+   "mainAccelMps2": 105.91,
+   "retroAccelMps2": 21.66,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 223
+  },
+  {
+   "name": "Sabre Firebird",
+   "slug": "aegs-sabre-firebird",
+   "scIdentifier": "aegs_sabre_firebird",
+   "massKg": 73492.72,
+   "mainAccelMps2": 125.99,
+   "retroAccelMps2": 3.81,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 240
+  },
+  {
+   "name": "Sabre Peregrine",
+   "slug": "aegs-sabre-peregrine",
+   "scIdentifier": "aegs_sabre_peregrine",
+   "massKg": 73492.72,
+   "mainAccelMps2": 144.16,
+   "retroAccelMps2": 4.76,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 267
+  },
+  {
+   "name": "Sabre Raven",
+   "slug": "aegs-sabre-raven",
+   "scIdentifier": "aegs_sabre_raven",
+   "massKg": 68711.32,
+   "mainAccelMps2": 133.14,
+   "retroAccelMps2": 9.46,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 240
+  },
+  {
+   "name": "Sabre Raven EX",
+   "slug": "aegs-sabre-raven-ex",
+   "scIdentifier": "aegs_sabre_raven_ex",
+   "massKg": 68711.32,
+   "mainAccelMps2": 149.26,
+   "retroAccelMps2": 43.91,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 233
+  },
+  {
+   "name": "Salvation",
+   "slug": "rsi-salvation",
+   "scIdentifier": "rsi_salvation",
+   "massKg": 62245,
+   "mainAccelMps2": 85.69,
+   "retroAccelMps2": 43.36,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  },
+  {
+   "name": "San'tok.yāi",
+   "slug": "xnaa-san-tok-yai",
+   "scIdentifier": "xnaa_santokyai",
+   "massKg": 82224,
+   "mainAccelMps2": 47.31,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 227
+  },
+  {
+   "name": "Scorpius",
+   "slug": "rsi-scorpius",
+   "scIdentifier": "rsi_scorpius",
+   "massKg": 91461.54,
+   "mainAccelMps2": 166.19,
+   "retroAccelMps2": 43.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 230
+  },
+  {
+   "name": "Scorpius Antares",
+   "slug": "rsi-scorpius-antares",
+   "scIdentifier": "rsi_scorpius_antares",
+   "massKg": 91461.54,
+   "mainAccelMps2": 166.19,
+   "retroAccelMps2": 43.73,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 230
+  },
+  {
+   "name": "Scythe",
+   "slug": "vncl-scythe",
+   "scIdentifier": "vncl_scythe",
+   "massKg": 68391,
+   "mainAccelMps2": 62.12,
+   "retroAccelMps2": 46.04,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 222
+  },
+  {
+   "name": "Shiv",
+   "slug": "grey-shiv",
+   "scIdentifier": "glsn_shiv",
+   "massKg": 206577,
+   "mainAccelMps2": 109.58,
+   "retroAccelMps2": 39.12,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 219
+  },
+  {
+   "name": "Skylark",
+   "slug": "rsi-skylark",
+   "scIdentifier": "rsi_skylark",
+   "massKg": 14753,
+   "mainAccelMps2": 168.24,
+   "retroAccelMps2": 53.96,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 227
+  },
+  {
+   "name": "SRV",
+   "slug": "argo-srv",
+   "scIdentifier": "argo_srv",
+   "massKg": 449970,
+   "mainAccelMps2": 38.22,
+   "retroAccelMps2": 20.36,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Starfarer",
+   "slug": "misc-starfarer",
+   "scIdentifier": "misc_starfarer",
+   "massKg": 3466606,
+   "mainAccelMps2": 26.39,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 106
+  },
+  {
+   "name": "Starfarer Gemini",
+   "slug": "misc-starfarer-gemini",
+   "scIdentifier": "misc_starfarer_gemini",
+   "massKg": 3494690,
+   "mainAccelMps2": 26.04,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 106
+  },
+  {
+   "name": "Starlancer MAX",
+   "slug": "misc-starlancer-max",
+   "scIdentifier": "misc_starlancer_max",
+   "massKg": 498070.5,
+   "mainAccelMps2": 71.28,
+   "retroAccelMps2": 30.12,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 160
+  },
+  {
+   "name": "Starlancer TAC",
+   "slug": "misc-starlancer-tac",
+   "scIdentifier": "misc_starlancer_tac",
+   "massKg": 738070.5,
+   "mainAccelMps2": 44.03,
+   "retroAccelMps2": 20.32,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 150
+  },
+  {
+   "name": "Starlite",
+   "slug": "misc-starlite",
+   "scIdentifier": "misc_starlite",
+   "massKg": 346548,
+   "mainAccelMps2": 42.13,
+   "retroAccelMps2": 31.57,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 150
+  },
+  {
+   "name": "Stinger",
+   "slug": "espr-stinger",
+   "scIdentifier": "vncl_stinger",
+   "massKg": 247552,
+   "mainAccelMps2": 74.22,
+   "retroAccelMps2": 25.05,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 207
+  },
+  {
+   "name": "Syulen",
+   "slug": "gama-syulen",
+   "scIdentifier": "gama_syulen",
+   "massKg": 77877,
+   "mainAccelMps2": 108.56,
+   "retroAccelMps2": 48.27,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Talon",
+   "slug": "espr-talon",
+   "scIdentifier": "espr_talon",
+   "massKg": 46242.06,
+   "mainAccelMps2": 161.74,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Talon Shrike",
+   "slug": "espr-talon-shrike",
+   "scIdentifier": "espr_talon_shrike",
+   "massKg": 46242.06,
+   "mainAccelMps2": 161.74,
+   "retroAccelMps2": 0,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 225
+  },
+  {
+   "name": "Terrapin",
+   "slug": "anvl-terrapin",
+   "scIdentifier": "anvl_terrapin",
+   "massKg": 149850,
+   "mainAccelMps2": 28.29,
+   "retroAccelMps2": 27.85,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Terrapin Medic",
+   "slug": "anvl-terrapin-medic",
+   "scIdentifier": "anvl_terrapin_medic",
+   "massKg": 149850,
+   "mainAccelMps2": 28.29,
+   "retroAccelMps2": 27.85,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Tiburon",
+   "slug": "aegs-tiburon",
+   "scIdentifier": "aegs_tiburon",
+   "massKg": 5158975,
+   "mainAccelMps2": 51.74,
+   "retroAccelMps2": 20.71,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 150
+  },
+  {
+   "name": "Tyilui",
+   "slug": "gama-tyilui",
+   "scIdentifier": "gama_tyilui",
+   "massKg": 1348962,
+   "mainAccelMps2": 38.09,
+   "retroAccelMps2": 23.35,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 165
+  },
+  {
+   "name": "Valkyrie",
+   "slug": "anvl-valkyrie",
+   "scIdentifier": "anvl_valkyrie",
+   "massKg": 597246.06,
+   "mainAccelMps2": 58.27,
+   "retroAccelMps2": 26.45,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 207
+  },
+  {
+   "name": "Vanguard Harbinger",
+   "slug": "aegs-vanguard-harbinger",
+   "scIdentifier": "aegs_vanguard_harbinger",
+   "massKg": 230404,
+   "mainAccelMps2": 97.54,
+   "retroAccelMps2": 34.96,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 212
+  },
+  {
+   "name": "Vanguard Hoplite",
+   "slug": "aegs-vanguard-hoplite",
+   "scIdentifier": "aegs_vanguard_hoplite",
+   "massKg": 217870,
+   "mainAccelMps2": 99.1,
+   "retroAccelMps2": 27.36,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 209
+  },
+  {
+   "name": "Vanguard Sentinel",
+   "slug": "aegs-vanguard-sentinel",
+   "scIdentifier": "aegs_vanguard_sentinel",
+   "massKg": 225970,
+   "mainAccelMps2": 96.5,
+   "retroAccelMps2": 34.69,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 217
+  },
+  {
+   "name": "Vanguard Warden",
+   "slug": "aegs-vanguard-warden",
+   "scIdentifier": "aegs_vanguard",
+   "massKg": 238070.26,
+   "mainAccelMps2": 96.83,
+   "retroAccelMps2": 34.71,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 210
+  },
+  {
+   "name": "Vulture",
+   "slug": "drak-vulture",
+   "scIdentifier": "drak_vulture",
+   "massKg": 182983,
+   "mainAccelMps2": 57.27,
+   "retroAccelMps2": 31.21,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "X1",
+   "slug": "orig-x1",
+   "scIdentifier": "orig_x1",
+   "massKg": 4730,
+   "mainAccelMps2": 25.69,
+   "retroAccelMps2": 28.54,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 207
+  },
+  {
+   "name": "X1 Force",
+   "slug": "orig-x1-force",
+   "scIdentifier": "orig_x1_force",
+   "massKg": 4730,
+   "mainAccelMps2": 25.69,
+   "retroAccelMps2": 28.54,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 207
+  },
+  {
+   "name": "X1 Velocity",
+   "slug": "orig-x1-velocity",
+   "scIdentifier": "orig_x1_velocity",
+   "massKg": 4730,
+   "mainAccelMps2": 28.22,
+   "retroAccelMps2": 31.08,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 222
+  },
+  {
+   "name": "Zeus Mk II CL",
+   "slug": "rsi-zeus-mk-ii-cl",
+   "scIdentifier": "rsi_zeus_cl",
+   "massKg": 276600,
+   "mainAccelMps2": 84.56,
+   "retroAccelMps2": 28.19,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 200
+  },
+  {
+   "name": "Zeus Mk II ES",
+   "slug": "rsi-zeus-mk-ii-es",
+   "scIdentifier": "rsi_zeus_es",
+   "massKg": 276600,
+   "mainAccelMps2": 90.56,
+   "retroAccelMps2": 28.19,
+   "verticalAccelMps2": null,
+   "scmSpeedMps": 205
+  }
+ ]
+}

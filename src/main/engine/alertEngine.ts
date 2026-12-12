@@ -1,0 +1,242 @@
+import {
+  AlertEvent, AlertLevel, AppSettings, TelemetrySnapshot, VoiceCueKey,
+  VOICE_CUES, resolveThresholds,
+} from '../../shared/types';
+
+// 警報規則引擎：門檻（per-ship profile fallback）、debounce、cooldown、
+// INFO/CAUTION/CRITICAL 分級、戰鬥專注模式過濾、座艙狀態變化 callout。
+// 只輸出「本次新觸發」的警報；語音逐條開關在派發層（renderer）再檢查一次。
+
+const COMBAT_KEYS = new Set<VoiceCueKey>([
+  'shields_low', 'shields_critical', 'hull_critical', 'pull_up', 'terrain',
+  'sink_rate', 'missile_lock', 'high_g', 'oxygen_critical', 'health_low', 'brake_now',
+]);
+
+interface RuleState {
+  since: number | null; // 條件成立起始時間（debounce）
+  lastFired: number;
+}
+
+let seq = 0;
+function makeAlert(key: VoiceCueKey, level: AlertLevel, detail: string, value: number | null, now: number): AlertEvent {
+  const meta = VOICE_CUES.find((c) => c.key === key);
+  return {
+    id: `${now}-${seq++}-${key}`,
+    key, level,
+    titleEn: key.replace(/_/g, ' ').toUpperCase(),
+    titleZh: meta?.labelZh ?? key,
+    detail, value, timestamp: now,
+  };
+}
+
+export class AlertEngine {
+  private rules = new Map<VoiceCueKey, RuleState>();
+  private prev: {
+    gearDown: boolean | null; vtol: boolean | null;
+    masterMode: string | null; quantumReady: boolean | null; quantumActive: boolean | null;
+    missileLock: boolean | null;
+  } = { gearDown: null, vtol: null, masterMode: null, quantumReady: null, quantumActive: null, missileLock: null };
+  // shields_restored：曾低於警戒門檻後回復至近滿才播一次。
+  private shieldWasLow = false;
+  private shieldRestoredSince: number | null = null;
+  private shieldRestoredLastFired = Number.NEGATIVE_INFINITY;
+  // fuel_endurance_low：跨入低門檻的邊緣觸發；回升至門檻+5 分鐘才重新武裝（遲滯防估算抖動）。
+  private fuelEnduranceArmed: boolean | null = null; // null = 尚未觀測到估算值
+  private fuelEnduranceSince: number | null = null;
+
+  reset(): void {
+    this.rules.clear();
+    this.prev = { gearDown: null, vtol: null, masterMode: null, quantumReady: null, quantumActive: null, missileLock: null };
+    this.shieldWasLow = false;
+    this.shieldRestoredSince = null;
+    this.shieldRestoredLastFired = Number.NEGATIVE_INFINITY;
+    this.fuelEnduranceArmed = null;
+    this.fuelEnduranceSince = null;
+  }
+
+  /** 條件型警報：debounceMs 持續成立才觸發，cooldownMs 內不重複。 */
+  private check(
+    out: AlertEvent[], key: VoiceCueKey, level: AlertLevel, condition: boolean,
+    detail: string, value: number | null, now: number,
+    debounceMs = 800, cooldownMs = 30000,
+  ): void {
+    let st = this.rules.get(key);
+    if (!st) { st = { since: null, lastFired: Number.NEGATIVE_INFINITY }; this.rules.set(key, st); }
+    if (!condition) { st.since = null; return; }
+    if (st.since === null) st.since = now;
+    if (now - st.since < debounceMs) return;
+    if (now - st.lastFired < cooldownMs) return;
+    st.lastFired = now;
+    out.push(makeAlert(key, level, detail, value, now));
+  }
+
+  evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
+    const out: AlertEvent[] = [];
+    const t = resolveThresholds(settings, snapshot.shipName);
+    const s = snapshot.ship;
+    const c = snapshot.character;
+    const e = snapshot.environment;
+
+    if (snapshot.inShip) {
+      const minShield = s.shields.length ? Math.min(...s.shields) : null;
+      this.check(out, 'shields_critical', 'CRITICAL',
+        minShield !== null && minShield < t.shieldCriticalPercent,
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000);
+      this.check(out, 'shields_low', 'CAUTION',
+        minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000);
+      this.check(out, 'hull_critical', 'CRITICAL',
+        s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent,
+        `船體 ${s.hullPercent?.toFixed(0)}%`, s.hullPercent, now, 500, 30000);
+      this.check(out, 'fuel_low', 'CAUTION',
+        s.h2FuelPercent !== null && s.h2FuelPercent < t.fuelLowPercent,
+        `H2 燃料 ${s.h2FuelPercent?.toFixed(0)}%`, s.h2FuelPercent, now, 2000, 120000);
+      // 護盾回復：曾低於警戒（shieldLowPercent）後，最弱面回復至 >=95% 持續 2 秒播一次；
+      // 從未低過不播（開機滿盾不誤報），播後需再次跌破警戒才會再播。
+      if (minShield !== null) {
+        if (minShield < t.shieldLowPercent) {
+          this.shieldWasLow = true;
+          this.shieldRestoredSince = null;
+        } else if (this.shieldWasLow && minShield >= 95) {
+          if (this.shieldRestoredSince === null) this.shieldRestoredSince = now;
+          if (now - this.shieldRestoredSince >= 2000 && now - this.shieldRestoredLastFired >= 60000) {
+            this.shieldRestoredLastFired = now;
+            this.shieldWasLow = false;
+            this.shieldRestoredSince = null;
+            out.push(makeAlert('shields_restored', 'INFO', `最低護盾面 ${minShield.toFixed(0)}%`, null, now));
+          }
+        } else {
+          this.shieldRestoredSince = null;
+        }
+      }
+
+      // 燃料續航：估算跨入低門檻（持續 3 秒確認，防估算抖動）只播一次；
+      // 首次觀測已低於門檻不播（無跨越事件），回升至門檻+5 分鐘才重新武裝。
+      const fuelMin = snapshot.estimates.fuelMinutes;
+      if (fuelMin !== null) {
+        if (this.fuelEnduranceArmed === null) {
+          this.fuelEnduranceArmed = fuelMin >= t.fuelEnduranceLowMinutes;
+        } else if (!this.fuelEnduranceArmed && fuelMin >= t.fuelEnduranceLowMinutes + 5) {
+          this.fuelEnduranceArmed = true;
+          this.fuelEnduranceSince = null;
+        } else if (this.fuelEnduranceArmed && fuelMin < t.fuelEnduranceLowMinutes) {
+          if (this.fuelEnduranceSince === null) this.fuelEnduranceSince = now;
+          if (now - this.fuelEnduranceSince >= 3000) {
+            this.fuelEnduranceArmed = false;
+            this.fuelEnduranceSince = null;
+            out.push(makeAlert('fuel_endurance_low', 'CAUTION',
+              `燃料續航估算 ${fuelMin.toFixed(0)} 分鐘`, null, now));
+          }
+        } else {
+          this.fuelEnduranceSince = null;
+        }
+      }
+
+      // 4.10.3 QT 燃料恆 0 = 無資料，gRPC live 不語音；Simulator 的 0 為真值照常警告。
+      this.check(out, 'quantum_fuel_low', 'CAUTION',
+        s.qtFuelPercent !== null && s.qtFuelPercent < t.qtFuelLowPercent
+          && !(snapshot.source === 'grpc' && s.qtFuelPercent === 0),
+        `QT 燃料 ${s.qtFuelPercent?.toFixed(0)}%`, s.qtFuelPercent, now, 2000, 120000);
+      this.check(out, 'high_g', 'CAUTION',
+        s.gForce !== null && Math.abs(s.gForce) > t.highG,
+        `${s.gForce?.toFixed(1)} G`, s.gForce, now, 1500, 30000);
+      this.check(out, 'missile_lock', 'CRITICAL', s.missileLock === true,
+        '飛彈鎖定', null, now, 0, 15000);
+
+      // GPWS：低雷達高度 + 高下墜率 → PULL UP；高速逼近 → TERRAIN；一般下墜率 → SINK RATE
+      const ra = s.radarAltitudeM, vs = s.verticalSpeedMps, spd = s.speedMps;
+      const gpwsData = ra !== null && vs !== null && snapshot.inShip === true;
+      // 降落意圖抑制（v0.1.25 實機）：gear down = 降落意圖，retro proxy 不適用垂直降落，
+      // braking/sink_rate 完全不觸發；pull_up/terrain 僅極端下墜（vs<-25 且 ra<300）保留。
+      const landingIntent = s.gearDown === true;
+      const extremeSink = gpwsData && vs < -25 && ra < 300;
+      const pullUp = landingIntent ? extremeSink
+        : gpwsData && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps;
+      const terrain = landingIntent ? (extremeSink && !pullUp && spd !== null && spd > 150)
+        : gpwsData && !pullUp && ra < t.gpwsRadarAltitudeM * 2 && vs < t.gpwsSinkRateMps / 2
+          && spd !== null && spd > 150;
+      const sink = !landingIntent && gpwsData && !pullUp && !terrain
+        && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps / 2
+        && ((spd !== null && spd > 30) || ra > 30); // v0.1.26 落地低速低空不觸發
+      this.check(out, 'pull_up', 'CRITICAL', pullUp,
+        `雷達高度 ${ra?.toFixed(0)} m · V/S ${vs?.toFixed(0)} m/s`, ra, now, 0, 8000);
+      this.check(out, 'terrain', 'CRITICAL', terrain,
+        `雷達高度 ${ra?.toFixed(0)} m · 速度 ${spd?.toFixed(0)} m/s`, ra, now, 0, 10000);
+      this.check(out, 'sink_rate', 'CAUTION', sink,
+        `V/S ${vs?.toFixed(0)} m/s`, vs, now, 500, 15000);
+
+      // 煞車餘裕：僅下降率明顯超過安全觸地剖面才警告，避免正常降落誤報。
+      // 允許下降率 = 5 + ra/40（ra 0→5、200→10、1000→30 m/s）；
+      // 最終進場（gear down、speed<40、ra<150）再放寬 x1.5。
+      const margin = snapshot.estimates.brakingMarginSec;
+      let allowedSinkMps = ra !== null ? 5 + ra / 40 : 0;
+      if (s.gearDown === true && spd !== null && spd < 40 && ra !== null && ra < 150) {
+        allowedSinkMps *= 1.5;
+      }
+      // v0.1.26 實機：已落地 ra=3m spd=0 仍 BRAKE NOW，低速/低空進場一律不警告。
+      const brakingContext = !landingIntent && margin !== null && ra !== null && ra > 50 && ra < 1500
+        && spd !== null && spd > 50
+        && vs !== null && vs < -10 && vs < -allowedSinkMps;
+      this.check(out, 'brake_now', 'CRITICAL',
+        brakingContext && margin <= 5,
+        `煞車餘裕 ${margin?.toFixed(0)} 秒 · 雷達高度 ${ra?.toFixed(0)} m`, null, now, 0, 8000);
+      this.check(out, 'braking_margin_low', 'CAUTION',
+        brakingContext && margin > 5 && margin <= 15,
+        `煞車餘裕 ${margin?.toFixed(0)} 秒`, null, now, 0, 20000);
+
+      // 座艙狀態變化 callout（欄位存在才觸發，首次觀測不播報）
+      const p = this.prev;
+      if (s.gearDown !== null && p.gearDown !== null && s.gearDown !== p.gearDown) {
+        out.push(makeAlert(s.gearDown ? 'landing_gear_deployed' : 'landing_gear_retracted', 'INFO', '', null, now));
+      }
+      if (s.vtol !== null && p.vtol !== null && s.vtol !== p.vtol) {
+        out.push(makeAlert(s.vtol ? 'vtol_engaged' : 'vtol_disengaged', 'INFO', '', null, now));
+      }
+      if (s.masterMode && p.masterMode && s.masterMode !== p.masterMode) {
+        const m = s.masterMode.toUpperCase();
+        if (m.includes('NAV')) out.push(makeAlert('mode_nav', 'INFO', s.masterMode, null, now));
+        else if (m.includes('SCM')) out.push(makeAlert('mode_scm', 'INFO', s.masterMode, null, now));
+      }
+      if (s.quantumReady === true && p.quantumReady === false) {
+        out.push(makeAlert('quantum_ready', 'INFO', '', null, now));
+      }
+      if (s.quantumActive === true && p.quantumActive === false) {
+        out.push(makeAlert('quantum_active', 'INFO', '', null, now));
+      }
+      p.gearDown = s.gearDown ?? p.gearDown;
+      p.vtol = s.vtol ?? p.vtol;
+      p.masterMode = s.masterMode ?? p.masterMode;
+      p.quantumReady = s.quantumReady ?? p.quantumReady;
+      p.quantumActive = s.quantumActive ?? p.quantumActive;
+      p.missileLock = s.missileLock ?? p.missileLock;
+    }
+
+    // 徒步生存與環境（在船上也監測氧氣等，欄位存在才判斷）
+    this.check(out, 'oxygen_critical', 'CRITICAL',
+      c.oxygenPercent !== null && c.oxygenPercent < t.oxygenCriticalPercent,
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 1000, 30000);
+    this.check(out, 'oxygen_low', 'CAUTION',
+      c.oxygenPercent !== null && c.oxygenPercent >= t.oxygenCriticalPercent && c.oxygenPercent < t.oxygenLowPercent,
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000);
+    this.check(out, 'hydration_low', 'CAUTION',
+      c.hydrationPercent !== null && c.hydrationPercent < t.hydrationLowPercent,
+      `水分 ${c.hydrationPercent?.toFixed(0)}%`, c.hydrationPercent, now, 3000, 180000);
+    this.check(out, 'nutrition_low', 'CAUTION',
+      c.nutritionPercent !== null && c.nutritionPercent < t.nutritionLowPercent,
+      `食物 ${c.nutritionPercent?.toFixed(0)}%`, c.nutritionPercent, now, 3000, 180000);
+    this.check(out, 'health_low', 'CRITICAL',
+      c.healthPercent !== null && c.healthPercent < t.healthLowPercent,
+      `血量 ${c.healthPercent?.toFixed(0)}%`, c.healthPercent, now, 1000, 30000);
+    this.check(out, 'radiation_warning', 'CAUTION',
+      e.radiation !== null && e.radiation > t.radiationHigh,
+      `輻射 ${e.radiation?.toFixed(0)}`, e.radiation, now, 2000, 60000);
+    const temp = e.ambientTempC;
+    this.check(out, 'extreme_temperature', 'CAUTION',
+      temp !== null && (temp < t.tempLowC || temp > t.tempHighC),
+      `環境溫度 ${temp?.toFixed(0)} °C`, temp, now, 3000, 120000);
+
+    if (!settings.combatFocus) return out;
+    // 戰鬥專注：過濾 INFO 與非戰鬥 CAUTION，保留 CRITICAL 與戰鬥相關。
+    return out.filter((a) => a.level === 'CRITICAL' || COMBAT_KEYS.has(a.key));
+  }
+}
