@@ -33,9 +33,6 @@ const fallbackState = (): AppState => ({
     enabled: false, running: false, port: 2943, apiBase: 'http://127.0.0.1:2943',
     lastRequestAt: null, lastImportAt: null, message: '瀏覽器預覽模式',
   },
-  websiteLoad: {
-    state: 'idle', message: '瀏覽器預覽模式', errorCode: null, attempts: 0, updatedAt: 0,
-  },
   websiteImport: null,
   localization: {
     state: 'not-found', lang: null, mappedContracts: 0, message: '瀏覽器預覽模式',
@@ -92,18 +89,7 @@ export function App() {
     { id: 'settings', label: '設定', icon: <SettingsIcon size={14} /> },
   ], []);
 
-  // Esc 強制隱藏網站 view 並回 AUTO（黑屏逃生）；切換分頁先 hide。
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { void window.mfdApi?.websiteHide(); setTab('auto'); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  const switchTab = (id: Tab) => {
-    if (id !== 'website') void window.mfdApi?.websiteHide();
-    setTab(id);
-  };
+  const switchTab = (id: Tab) => setTab(id);
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
   return (
     <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>

@@ -1,0 +1,6 @@
+Wolf MFD v0.1.42 patch
+Extract over the project root, fully quit the old version first, then restart.
+Delete these obsolete files manually (website embedding removed):
+  src\main\websiteView.ts
+  src\shared\websiteLoad.ts
+  tests\websiteLoad.test.ts

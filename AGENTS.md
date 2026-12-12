@@ -10,7 +10,7 @@ Avoid any personal data and information in it (names, account names, local paths
 
 ## Segment: Muse Spark
 
-Last updated: 2026-12-13. Current version: v0.1.41.
+Last updated: 2026-12-13. Current version: v0.1.42.
 
 ### Project goal
 
@@ -34,47 +34,25 @@ voice lines, or docs; use `<user>` in example paths.
 
 ### Current state
 
-- v0.1.41: website tab whole-window black screen + debug log tool.
-  Bounds that (nearly) cover the whole content area are rejected and the
-  view is force-hidden (placeholder cannot legitimately touch all window
-  edges; top bar + padding always exist); 10s load timeout shows an error
-  instead of black; Esc force-hides the view and returns to AUTO; tab
-  switches hide first. Settings gains a debug log export
-  (`userData/exports/wolf-mfd-debug-<timestamp>.log`: version,
-  window/content bounds, raw/applied website bounds, load status, website
-  console ring buffer, bridge/gRPC state, dev-server port note; token and
-  personal paths redacted to `<user>`) plus open-folder and copy-summary.
-  `scripts/dev.mjs` auto-selects a free port 5173-5183 and never connects
-  to an old dev server holding 5173 (clear error if all busy). Startup
-  cleans simulated history (`cleanSimulatedHistory`: backup
-  `sessions.backup-<ts>.json` first, drop all-simulator sessions, strip
-  simulator events from real sessions). Tests 238/238, typecheck, build
-  passed. Pending real-machine check: website tab renders or shows the
-  timeout/error placeholder; export a debug log and send it if still black.
-- v0.1.40: website tab black-screen fix. Root cause was not the unmerged
-  web branch (the main site exists); the WebContentsView was shown before
-  load finished with no failure handling, covering the placeholder with a
-  black surface. Now the view stays hidden until `did-finish-load`
-  (renderer placeholder shows loading/error), `did-fail-load` auto-retries
-  once then reports the error in the placeholder with a reload button,
-  background color matches the MFD (`#070B12`), bounds are zoom-corrected
-  and clamped to the window content area (DIP already absorbs
-  devicePixelRatio; never multiply by DPR), and web console
-  warning/error messages are logged (truncated, token-redacted). Load
-  state machine + bounds normalization are pure helpers in
-  `src/shared/websiteLoad.ts` with unit tests. Also: startup never loads
-  simulator data — `simulatorScenario` defaults to null, old settings are
-  force-migrated off once (`simulatorDefaultsVersion`), main clears any
-  persisted scenario at launch (manual selection is session-only), the
-  recorder ignores simulator snapshots, and the bridge never sends
-  simulator data (`source=simulator` -> `simulated: true` with empty
-  session/hourly/aUEC/contract events/stats and empty `/api/sessions`;
-  simulator-marked events are excluded from contract stats and sanitized
-  sessions even on a real source). The simulator selector moved from the
-  top bar into settings; simulator event buttons show only while the
-  simulator is enabled. Tests 233/233, typecheck, build passed.
-  Pending real-machine check: website tab loads or shows a readable error
-  instead of black, and startup shows no simulator data.
+- v0.1.42: website embedding removed at the user's request. The website
+  tab is now only a link button (system browser opens
+  https://cyrus227.github.io/WolfSCTool/) plus bridge status / summary
+  chips (top measured-rate contract, blueprint reminder). Deleted
+  `src/main/websiteView.ts`, `src/shared/websiteLoad.ts`, their tests and
+  the `website:setBounds/reload/hide` IPC; `website:openExternal` stays.
+  Debug log tool kept, website field is `n/a (link only)`. Bridge config
+  is no longer injected; web uses `WolfScBridge.configure` once
+  (sessionStorage). Tests 230/230, typecheck, build passed.
+- v0.1.41: debug log export in settings (token/paths redacted), dev-server
+  free-port selection 5173-5183 (never connects to an old server),
+  simulated-history cleanup with backup. (Website-view black-screen
+  work superseded by v0.1.42.)
+- v0.1.40: startup never loads simulator data (default null, old settings
+  force-migrated off once, persisted scenario cleared at launch, manual
+  selection session-only); recorder ignores simulator snapshots; bridge
+  never sends simulator data (`simulated: true` + empty payloads);
+  simulator selector moved into settings, simulator buttons only while
+  enabled.
 - v0.1.39: this file renamed from the former handoff file, rewritten in
   English, segment rules added at the top. No functional change.
 - v0.1.38: blueprint drop reminder (phase 2). web `pushSummary` sends
@@ -218,8 +196,6 @@ src/main/settingsStore.ts          settings persistence (userData JSON)
 src/main/localization.ts           language-pack contract-name normalization
 src/main/bridge.ts                 website bridge API: loopback HTTP, CORS
                                    limited to web origin, token, sanitization
-src/main/websiteView.ts            website tab WebContentsView: web origin
-                                   only, external links to system browser
 src/main/externalUrl.ts            http/https-only external URL guard
 src/main/shipDataStore.ts          ship dataset: built-in + cache + SCMDB
                                    patch check + remote JSON update
@@ -251,7 +227,6 @@ src/shared/shipData.ts/.json       dataset schema/validation, ship matching;
                                    patch 4.10.3)
 src/shared/contractStats.ts        measured contract hourly-rate computation
 src/shared/blueprintReminder.ts    blueprint drop reminder logic
-src/shared/websiteLoad.ts          website load state machine + bounds fix
 src/shared/contractLocKeys.json    317 contract locKeys (web catalog/scmdb)
 src/shared/shard.ts                shard/region parsing and display
 src/shared/ecg.ts                  heart-rate ECG waveform (bpm-synced)
@@ -345,9 +320,9 @@ real-machine confirmation when it is genuinely needed.
 ### Website bridge (web / mfd)
 
 - Division of labour: mfd = summary, web = detail; avoid duplicate display.
-- mfd website tab embeds `https://cyrus227.github.io/WolfSCTool/`
-  (WebContentsView, no preload, sandbox, navigation limited to that origin,
-  external links open in the system browser, http/https only).
+- mfd website tab is link-only (v0.1.42): a button opens
+  `https://cyrus227.github.io/WolfSCTool/` in the system browser; no
+  embedded view. Summary chips stay on the tab.
 - Bridge API (`src/main/bridge.ts`): **off by default**; when enabled in
   settings it listens on `127.0.0.1:2943` (loopback only, port adjustable),
   CORS only for the web origin, every endpoint needs a token
@@ -359,10 +334,9 @@ real-machine confirmation when it is genuinely needed.
   summary, whitelist-sanitized, stored in `userData/website-import.json`).
   Responses never contain proto paths, file paths, personal info, or the
   token; nothing is uploaded externally.
-- `wolfsc-bridge.js` is the web-side snippet; the mfd tab injects
-  apiBase/token automatically, disabling the bridge or rotating the token
-  injects a clear-config event. Token is kept in sessionStorage on the web
-  side, never localStorage.
+- `wolfsc-bridge.js` is the web-side snippet; since v0.1.42 there is no
+  injection, web calls `WolfScBridge.configure({apiBase, token})` once.
+  Token is kept in sessionStorage on the web side, never localStorage.
 - web changes go on branch `wolf-mfd-bridge` (PR #1) and are **never merged
   without the user's permission**.
 
@@ -383,14 +357,13 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run: tests 238/238, typecheck, build passed (v0.1.41).
+- Latest full run: tests 230/230, typecheck, build passed (v0.1.42).
 
 ### Unverified / TODO
 
 - [ ] Real language-pack hit rate for contract-name normalization.
-- [ ] Website tab on the real machine after v0.1.41: page renders, or the
-      timeout/error placeholder replaces the black screen; if still black,
-      user exports the debug log from settings for diagnosis.
+- [ ] Website tab link button opens web in the system browser (v0.1.42);
+      bridge configure-once flow in a real browser.
 - [ ] web ranking and blueprint reminder after PR #1 merge + deploy;
       real-browser Private Network Access behaviour.
 - [ ] Accept a contract known to drop an unobtained blueprint on the real
@@ -437,13 +410,12 @@ real-machine confirmation when it is genuinely needed.
 
 ### Changelog (condensed; older detail trimmed)
 
-- v0.1.41 (2026-12-13): whole-window bounds rejection, 10s load timeout,
-  Esc force-hide, debug log export, dev-server free-port selection,
+- v0.1.42 (2026-12-13): website embedding removed; link button + summary
+  chips only; websiteView/websiteLoad deleted.
+- v0.1.41 (2026-12-13): debug log export, dev-server free-port selection,
   simulated-history cleanup with backup.
-- v0.1.40 (2026-12-13): website tab black-screen fix (hidden until
-  loaded, one auto-retry, error placeholder, zoom-corrected bounds,
-  console logging); startup loads no simulator data and the bridge never
-  sends simulator data; see Current state.
+- v0.1.40 (2026-12-13): startup loads no simulator data and the bridge
+  never sends simulator data; see Current state.
 - v0.1.39 (2026-12-13): handoff file renamed to `AGENTS.md`, rewritten in
   English with segment rules; references updated. Delete the old handoff
   file after applying this patch.

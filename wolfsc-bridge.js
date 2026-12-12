@@ -15,7 +15,7 @@
  *   });
  *
  * 設定來源（優先序）：
- *   1. Wolf MFD「網站」分頁嵌入時自動注入 window.__WOLF_MFD_BRIDGE__（apiBase + token）。
+ *   1. （舊版 MFD 嵌入注入已移除；現行以 configure 為準。）
  *   2. 手動：window.WolfScBridge.configure({ apiBase, token })，只存 sessionStorage
  *      （關閉分頁即消失；localStorage 以 origin 共享，同 origin 其他 Pages 專案
  *      也讀得到 token，故不用）。apiBase/token 在 Wolf MFD 設定頁查看/複製。
@@ -61,7 +61,7 @@
 
   function requireConfig() {
     if (!config || !config.apiBase || !config.token) {
-      throw new Error('WolfScBridge 未設定：請在 Wolf MFD 設定頁開啟橋接，並 configure({ apiBase, token })，或由 MFD 網站分頁開啟本頁。');
+      throw new Error('WolfScBridge 未設定：請在 Wolf MFD 設定頁開啟橋接，並 configure({ apiBase, token })，');
     }
     return config;
   }

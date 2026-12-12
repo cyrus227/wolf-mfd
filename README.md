@@ -102,15 +102,15 @@ Telemetry 啟用方式依版本不同（未文件化，可能變動）：
 
 ## 網站橋接（WolfSCTool 雙向共享）
 
-MFD 新增「網站」分頁，嵌入 https://cyrus227.github.io/WolfSCTool/（僅允許該 origin 導航，外連開系統瀏覽器）。
+MFD「網站」分頁只放連結按鈕（系統瀏覽器開啟 https://cyrus227.github.io/WolfSCTool/，不嵌入）＋橋接狀態/摘要小卡。
 
 雙向共享資料需兩步：
 
 1. Wolf MFD 設定頁「網站橋接」開啟橋接（預設關）。開啟後僅在本機 `127.0.0.1:2943` 監聽，CORS 只允許該網站 origin，所有請求需 token（設定頁可複製 API 位址/token、重生 token、換埠）。
-2. 把專案根目錄 `wolfsc-bridge.js` 複製進網站 repo，於 `index.html` 以 `<script src="wolfsc-bridge.js"></script>` 載入。網站程式即可呼叫 `WolfScBridge.getState()` / `getSessions()` 讀取 shard/region、session、每小時收益、aUEC、合約事件與飛行摘要，並以 `WolfScBridge.pushSummary({...})` 回傳藍圖/追蹤物品摘要，MFD 網站分頁上方小卡即顯示。由 MFD 網站分頁開啟時 apiBase/token 會自動注入；一般瀏覽器開啟網站時需先 `WolfScBridge.configure({ apiBase, token })` 一次（存 localStorage）。
+2. 把專案根目錄 `wolfsc-bridge.js` 複製進網站 repo，於 `index.html` 以 `<script src="wolfsc-bridge.js"></script>` 載入。網站程式即可呼叫 `WolfScBridge.getState()` / `getSessions()` 讀取 shard/region、session、每小時收益、aUEC、合約事件與飛行摘要，並以 `WolfScBridge.pushSummary({...})` 回傳藍圖/追蹤物品摘要，MFD 網站分頁上方小卡即顯示。瀏覽器開啟網站後需先 `WolfScBridge.configure({ apiBase, token })` 一次（存 sessionStorage）。
 
 端點：`GET /api/state`、`GET /api/sessions`、`POST /api/import`（皆需 `Authorization: Bearer <token>`）。
-回應不含 .proto 路徑、檔案路徑或個人資訊；不上傳任何資料到外部。網站未加入片段前，網站分頁可正常瀏覽、MFD 端 API 已就緒。
+回應不含 .proto 路徑、檔案路徑或個人資訊；不上傳任何資料到外部。網站未加入片段前，連結照常開啟、MFD 端 API 已就緒。
 
 ## 自訂語音包
 

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {
   ActivityEvent, AlertEvent, AppSettings, AppState, BridgeStatus, ConnectionStatus,
   BlueprintReminder, ContractStat, FlightSession, LocalizationStatus, SimulatorScenario,
-  TelemetrySnapshot, WebsiteImportSummary, WebsiteLoadStatus,
+  TelemetrySnapshot, WebsiteImportSummary,
   WOLFSC_SITE_URL, emptySnapshot,
 } from '../shared/types';
 import { Simulator } from '../shared/simulator';
@@ -27,7 +27,6 @@ import { buildWizardReport, probeTcp, validateProto } from './telemetry/connecti
 import { isGameRunning, writeDisplayInfoToUserCfg } from './userCfg';
 import { GreetingGate } from './greeting';
 import { BridgeServer, generateBridgeToken, sanitizeWebsiteImport } from './bridge';
-import { WebsiteView, WebsiteBounds } from './websiteView';
 import { loadLocalization } from './localization';
 import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
 import { APP_VERSION } from '../shared/version';
@@ -70,10 +69,6 @@ let localizationStatus: LocalizationStatus = {
 let blueprintReminder: BlueprintReminder | null = null;
 let topContractCache: { key: string; value: ContractStat | null } = { key: '', value: null };
 let bridgeServer: BridgeServer | null = null;
-let websiteView: WebsiteView | null = null;
-let websiteLoadStatus: WebsiteLoadStatus = {
-  state: 'idle', message: '尚未載入', errorCode: null, attempts: 0, updatedAt: 0,
-};
 let websiteImport: WebsiteImportSummary | null = null;
 
 const userData = () => app.getPath('userData');
@@ -151,9 +146,7 @@ function syncBridge(): void {
         websiteImport: () => websiteImport,
         onImport: (summary) => saveWebsiteImport(summary),
       },
-      // listen 成功/失敗、每次請求後：廣播狀態並重新注入（running 轉 true 後
-      // 才注入得到真 config；關閉/token 重生注入 null 清除網站舊 config）。
-      () => { broadcast(true); websiteView?.refreshBridgeInjection(); },
+      () => { broadcast(true); },
     );
   }
   if (settingsStore.settings.bridgeEnabled) {
@@ -162,7 +155,6 @@ function syncBridge(): void {
     bridgeServer.stop();
     bridgeServer.message = '橋接關閉（設定頁開啟；預設關）';
   }
-  websiteView?.refreshBridgeInjection();
 }
 
 function currentSnapshot(now: number): TelemetrySnapshot {
@@ -201,7 +193,6 @@ function buildState(newAlerts: AlertEvent[]): AppState {
     sessions: history,
     activeRun: recorder.activeRun,
     bridge: bridgeStatus(),
-    websiteLoad: websiteLoadStatus,
     websiteImport,
     localization: localizationStatus,
     topContract: currentTopContract(),
@@ -498,16 +489,6 @@ function registerIpc(): void {
     saveWebsiteImport(clean);
     return true;
   });
-  ipcMain.handle('website:setBounds', (_e, bounds: WebsiteBounds) => {
-    if (!bounds || typeof bounds !== 'object') return;
-    websiteView?.setBounds({
-      x: Number(bounds.x) || 0, y: Number(bounds.y) || 0,
-      width: Number(bounds.width) || 0, height: Number(bounds.height) || 0,
-      visible: bounds.visible === true,
-    });
-  });
-  ipcMain.handle('website:reload', () => { websiteView?.reload(); });
-  ipcMain.handle('website:hide', () => { websiteView?.hide(); });
   // 除錯 log：匯出至 userData/exports，遮蔽 token/個人路徑；可開資料夾/複製摘要。
   const collectDebug = (): DebugLogInput => ({
     version: APP_VERSION,
@@ -515,8 +496,8 @@ function registerIpc(): void {
     platform: `${process.platform} ${process.arch} electron=${process.versions.electron ?? ''} node=${process.versions.node}`,
     windowBounds: windows && !windows.mfd.isDestroyed() ? windows.mfd.getBounds() : null,
     contentBounds: windows && !windows.mfd.isDestroyed() ? windows.mfd.getContentBounds() : null,
-    website: websiteView?.debugInfo() ?? { loadStatus: websiteLoadStatus },
-    consoleMessages: websiteView?.consoleLog ?? [],
+    website: 'n/a (link only, no embedded view)',
+    consoleMessages: [],
     bridge: { ...bridgeStatus(), token: '<redacted>' },
     grpc: grpcStatus,
     devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
@@ -643,13 +624,6 @@ app.whenReady().then(() => {
     },
   });
 
-  websiteView = new WebsiteView(
-    () => windows?.mfd ?? null,
-    () => settingsStore.settings.bridgeEnabled && bridgeServer?.running
-      ? { apiBase: bridgeStatus().apiBase, token: settingsStore.settings.bridgeToken }
-      : null,
-    (status) => { websiteLoadStatus = status; broadcast(true); },
-  );
   registerIpc();
   syncBridge();
   const failed = registerShortcuts({

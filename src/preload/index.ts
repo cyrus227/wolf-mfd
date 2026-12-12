@@ -31,10 +31,7 @@ export interface MfdApi {
   windowClose(): Promise<void>;
   bridgeRegenToken(): Promise<BridgeStatus>;
   bridgeImport(summary: unknown): Promise<boolean>;
-  websiteSetBounds(bounds: { x: number; y: number; width: number; height: number; visible: boolean }): Promise<void>;
-  websiteReload(): Promise<void>;
   websiteOpenExternal(): Promise<void>;
-  websiteHide(): Promise<void>;
   exportDebugLog(): Promise<{ file: string; summary: string }>;
   openExportsDir(): Promise<string>;
   copyDebugSummary(): Promise<string>;
@@ -71,10 +68,7 @@ const api: MfdApi = {
   windowClose: () => ipcRenderer.invoke('window:close'),
   bridgeRegenToken: () => ipcRenderer.invoke('bridge:regenToken'),
   bridgeImport: (summary) => ipcRenderer.invoke('bridge:import', summary),
-  websiteSetBounds: (bounds) => ipcRenderer.invoke('website:setBounds', bounds),
-  websiteReload: () => ipcRenderer.invoke('website:reload'),
   websiteOpenExternal: () => ipcRenderer.invoke('website:openExternal'),
-  websiteHide: () => ipcRenderer.invoke('website:hide'),
   exportDebugLog: () => ipcRenderer.invoke('debug:exportLog'),
   openExportsDir: () => ipcRenderer.invoke('debug:openExportsDir'),
   copyDebugSummary: () => ipcRenderer.invoke('debug:copySummary'),
