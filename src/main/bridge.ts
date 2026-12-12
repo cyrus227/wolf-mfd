@@ -308,7 +308,7 @@ export class BridgeServer {
   private server: http.Server | null = null;
   running = false;
   port = 0;
-  message = '橋接未啟用（設定頁開啟）';
+  message = '橋接未啟用（網站分頁開啟）';
   lastRequestAt: Nullable<number> = null;
   lastImportAt: Nullable<number> = null;
 

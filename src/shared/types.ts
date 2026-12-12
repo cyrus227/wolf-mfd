@@ -298,7 +298,7 @@ export interface AppSettings {
   shipOverrideName: string;
   /** 艦船資料集遠端更新 URL（JSON）；空字串 = 只提示有新 patch、沿用內建。 */
   shipDataUpdateUrl: string;
-  /** 網站橋接 API 開關；預設關，使用者於設定頁開啟才監聽 loopback。 */
+  /** 網站橋接 API 開關；預設關，使用者於網站分頁開啟才監聽 loopback。 */
   bridgeEnabled: boolean;
   /** 橋接 API 埠（僅 127.0.0.1）。 */
   bridgePort: number;

@@ -100,7 +100,7 @@ function bridgeStatus(): BridgeStatus {
     lastImportAt: bridgeServer?.lastImportAt ?? null,
     message: s?.bridgeEnabled
       ? (bridgeServer?.message ?? '橋接啟動中…')
-      : '橋接關閉（設定頁開啟；預設關）',
+      : '橋接關閉（網站分頁開啟；預設關）',
   };
 }
 
@@ -153,7 +153,7 @@ function syncBridge(): void {
     bridgeServer.start(settingsStore.settings.bridgePort);
   } else {
     bridgeServer.stop();
-    bridgeServer.message = '橋接關閉（設定頁開啟；預設關）';
+    bridgeServer.message = '橋接關閉（網站分頁開啟；預設關）';
   }
 }
 

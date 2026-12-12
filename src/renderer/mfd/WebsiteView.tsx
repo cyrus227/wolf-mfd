@@ -1,11 +1,20 @@
-import React from 'react';
-import { ExternalLink, Globe } from 'lucide-react';
-import { AppState, WOLFSC_SITE_URL, fmtAuec } from '../../shared/types';
+import React, { useState } from 'react';
+import { Copy, ExternalLink, Globe, RotateCcw } from 'lucide-react';
+import { AppSettings, AppState, WOLFSC_SITE_URL, fmtAuec } from '../../shared/types';
 
 // 網站分頁：不嵌入 web，只放連結按鈕（系統瀏覽器開啟）＋橋接狀態/摘要小卡。
 // 明細在 web，mfd 只顯示摘要（最高時薪/藍圖提醒），避免重複顯示。
-export function WebsiteView({ state }: { state: AppState }) {
+export function WebsiteView({ state, update }: {
+  state: AppState;
+  update: (partial: Partial<AppSettings>) => void;
+}) {
+  const s = state.settings;
   const bridge = state.bridge;
+  const [bridgeCopied, setBridgeCopied] = useState('');
+  const copyText = async (label: string, text: string) => {
+    try { await navigator.clipboard.writeText(text); setBridgeCopied(label); }
+    catch { setBridgeCopied(''); }
+  };
   const imp = state.websiteImport;
   return (
     <div className="website-page">
@@ -16,7 +25,7 @@ export function WebsiteView({ state }: { state: AppState }) {
             <ExternalLink size={13} /> 開啟網站
           </button>
           <span className="status-chip">
-            橋接 <b>{bridge.enabled ? (bridge.running ? `執行中 ${bridge.apiBase}` : '啟動中/失敗') : '關閉（設定頁開啟）'}</b>
+            橋接 <b>{bridge.enabled ? (bridge.running ? `執行中 ${bridge.apiBase}` : '啟動中/失敗') : '關閉（下方開啟）'}</b>
           </span>
           {imp ? (
             <>
@@ -42,9 +51,58 @@ export function WebsiteView({ state }: { state: AppState }) {
         </div>
         <p className="note">
           {WOLFSC_SITE_URL}（系統瀏覽器開啟，不嵌入 mfd）。
-          雙向共享：設定頁開啟橋接後，於 web 以 <code>WolfScBridge.configure</code> 設定 API 位址與 token 一次。
+          雙向共享：下方開啟橋接後，於 web 以 <code>WolfScBridge.configure</code> 設定 API 位址與 token 一次。
         </p>
       </section>
+
+      <section className="panel">
+        <h2>網站橋接 WOLFSC TOOL BRIDGE</h2>
+        <p className="note">
+          與 https://cyrus227.github.io/WolfSCTool/ 雙向共享資料。預設關閉；開啟後僅監聽
+          本機 127.0.0.1，CORS 只允許該網站 origin，所有請求需 token。
+          不上傳資料到外部、不暴露 .proto 路徑/檔案路徑/個人資訊。
+          網站端需把專案根目錄 <code>wolfsc-bridge.js</code> 加入網站 repo 才完成雙向；
+          未加入前 API 已就緒，開啟網站按鈕可正常瀏覽。
+        </p>
+        <div className="setting-row">
+          <label>啟用橋接 API<small>{state.bridge.message}</small></label>
+          <input type="checkbox" checked={s.bridgeEnabled}
+            onChange={(e) => update({ bridgeEnabled: e.target.checked })} />
+        </div>
+        <div className="setting-row">
+          <label>API 位址<small>端點 GET /api/state、GET /api/sessions、POST /api/import（皆需 token）</small></label>
+          <code>{state.bridge.apiBase}</code>
+          <button className="btn" onClick={() => void copyText('api', state.bridge.apiBase)}>
+            <Copy size={13} /> {bridgeCopied === 'api' ? '已複製' : '複製位址'}
+          </button>
+        </div>
+        <div className="setting-row">
+          <label>橋接埠<small>僅綁 127.0.0.1；被占用時換埠（1024–65535）</small></label>
+          <input type="number" min={1024} max={65535} value={s.bridgePort} style={{ width: 110 }}
+            onChange={(e) => update({ bridgePort: Number(e.target.value) })} />
+        </div>
+        <div className="setting-row">
+          <label>Token<small>{s.bridgeToken ? `${s.bridgeToken.slice(0, 4)}••••••••（於 web 以 WolfScBridge.configure 設定一次）` : '尚未產生，開啟橋接或按重生'}</small></label>
+          <button className="btn" disabled={!s.bridgeToken}
+            onClick={() => void copyText('token', s.bridgeToken)}>
+            <Copy size={13} /> {bridgeCopied === 'token' ? '已複製' : '複製 token'}
+          </button>
+          <button className="btn" onClick={() => void window.mfdApi?.bridgeRegenToken()}>
+            <RotateCcw size={13} /> 重生 token
+          </button>
+        </div>
+        <p className="note">
+          連線狀態：{state.bridge.enabled
+            ? state.bridge.running ? '執行中' : '未執行（見上方訊息）'
+            : '關閉'}
+          {' '}· 最近請求 {state.bridge.lastRequestAt ? new Date(state.bridge.lastRequestAt).toLocaleTimeString() : '--'}
+          {' '}· 最近網站回傳 {state.bridge.lastImportAt ? new Date(state.bridge.lastImportAt).toLocaleTimeString() : '--'}
+          {state.websiteImport
+            ? ` · 已存網站摘要（藍圖 ${state.websiteImport.blueprintsObtained ?? '--'}/${state.websiteImport.blueprintsTotal ?? '--'}、追蹤物品 ${state.websiteImport.trackedItems ?? '--'}）`
+            : ' · 尚無網站回傳摘要'}
+        </p>
+      </section>
+
     </div>
   );
 }

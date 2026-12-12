@@ -61,7 +61,7 @@
 
   function requireConfig() {
     if (!config || !config.apiBase || !config.token) {
-      throw new Error('WolfScBridge 未設定：請在 Wolf MFD 設定頁開啟橋接，並 configure({ apiBase, token })，');
+      throw new Error('WolfScBridge 未設定：請在 Wolf MFD 網站分頁開啟橋接，並 configure({ apiBase, token })，');
     }
     return config;
   }

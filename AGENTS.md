@@ -10,7 +10,7 @@ Avoid any personal data and information in it (names, account names, local paths
 
 ## Segment: Muse Spark
 
-Last updated: 2026-12-13. Current version: v0.1.42.
+Last updated: 2026-12-13. Current version: v0.1.43.
 
 ### Project goal
 
@@ -34,6 +34,9 @@ voice lines, or docs; use `<user>` in example paths.
 
 ### Current state
 
+- v0.1.43: website bridge panel moved from settings to the website tab
+  (enable switch, API address, port, token copy/regenerate, status);
+  settings no longer shows it. Tests 230/230, typecheck, build passed.
 - v0.1.42: website embedding removed at the user's request. The website
   tab is now only a link button (system browser opens
   https://cyrus227.github.io/WolfSCTool/) plus bridge status / summary
@@ -323,8 +326,8 @@ real-machine confirmation when it is genuinely needed.
 - mfd website tab is link-only (v0.1.42): a button opens
   `https://cyrus227.github.io/WolfSCTool/` in the system browser; no
   embedded view. Summary chips stay on the tab.
-- Bridge API (`src/main/bridge.ts`): **off by default**; when enabled in
-  settings it listens on `127.0.0.1:2943` (loopback only, port adjustable),
+- Bridge API (`src/main/bridge.ts`): **off by default**; when enabled on
+  the website tab it listens on `127.0.0.1:2943` (loopback only, port adjustable),
   CORS only for the web origin, every endpoint needs a token
   (Bearer / `X-Wolf-Token`, timingSafeEqual), preflight returns
   `Access-Control-Allow-Private-Network: true` for the allowlisted origin.
@@ -357,7 +360,7 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run: tests 230/230, typecheck, build passed (v0.1.42).
+- Latest full run: tests 230/230, typecheck, build passed (v0.1.43).
 
 ### Unverified / TODO
 
@@ -410,6 +413,7 @@ real-machine confirmation when it is genuinely needed.
 
 ### Changelog (condensed; older detail trimmed)
 
+- v0.1.43 (2026-12-13): bridge panel moved settings -> website tab.
 - v0.1.42 (2026-12-13): website embedding removed; link button + summary
   chips only; websiteView/websiteLoad deleted.
 - v0.1.41 (2026-12-13): debug log export, dev-server free-port selection,

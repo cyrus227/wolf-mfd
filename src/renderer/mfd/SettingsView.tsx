@@ -79,11 +79,6 @@ export function SettingsView({ state, update }: {
     finally { setCfgBusy(false); }
   };
   const [profileShip, setProfileShip] = useState(state.snapshot.shipName ?? '');
-  const [bridgeCopied, setBridgeCopied] = useState('');
-  const copyText = async (label: string, text: string) => {
-    try { await navigator.clipboard.writeText(text); setBridgeCopied(label); }
-    catch { setBridgeCopied(''); }
-  };
   const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceTotal, setVoiceTotal] = useState(0);
   const [voicesLoaded, setVoicesLoaded] = useState(false);
@@ -339,54 +334,6 @@ export function SettingsView({ state, update }: {
         <p className="note">副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。</p>
       </section>
 
-
-      <section className="panel">
-        <h2>網站橋接 WOLFSC TOOL BRIDGE</h2>
-        <p className="note">
-          與 https://cyrus227.github.io/WolfSCTool/ 雙向共享資料。預設關閉；開啟後僅監聽
-          本機 127.0.0.1，CORS 只允許該網站 origin，所有請求需 token。
-          不上傳資料到外部、不暴露 .proto 路徑/檔案路徑/個人資訊。
-          網站端需把專案根目錄 <code>wolfsc-bridge.js</code> 加入網站 repo 才完成雙向；
-          未加入前「網站」分頁可瀏覽、API 已就緒。
-        </p>
-        <div className="setting-row">
-          <label>啟用橋接 API<small>{state.bridge.message}</small></label>
-          <input type="checkbox" checked={s.bridgeEnabled}
-            onChange={(e) => update({ bridgeEnabled: e.target.checked })} />
-        </div>
-        <div className="setting-row">
-          <label>API 位址<small>端點 GET /api/state、GET /api/sessions、POST /api/import（皆需 token）</small></label>
-          <code>{state.bridge.apiBase}</code>
-          <button className="btn" onClick={() => void copyText('api', state.bridge.apiBase)}>
-            <Copy size={13} /> {bridgeCopied === 'api' ? '已複製' : '複製位址'}
-          </button>
-        </div>
-        <div className="setting-row">
-          <label>橋接埠<small>僅綁 127.0.0.1；被占用時換埠（1024–65535）</small></label>
-          <input type="number" min={1024} max={65535} value={s.bridgePort} style={{ width: 110 }}
-            onChange={(e) => update({ bridgePort: Number(e.target.value) })} />
-        </div>
-        <div className="setting-row">
-          <label>Token<small>{s.bridgeToken ? `${s.bridgeToken.slice(0, 4)}••••••••（網站端 wolfsc-bridge.js 需填入或由 MFD 網站分頁自動注入）` : '尚未產生，開啟橋接或按重生'}</small></label>
-          <button className="btn" disabled={!s.bridgeToken}
-            onClick={() => void copyText('token', s.bridgeToken)}>
-            <Copy size={13} /> {bridgeCopied === 'token' ? '已複製' : '複製 token'}
-          </button>
-          <button className="btn" onClick={() => void window.mfdApi?.bridgeRegenToken()}>
-            <RotateCcw size={13} /> 重生 token
-          </button>
-        </div>
-        <p className="note">
-          連線狀態：{state.bridge.enabled
-            ? state.bridge.running ? '執行中' : '未執行（見上方訊息）'
-            : '關閉'}
-          {' '}· 最近請求 {state.bridge.lastRequestAt ? new Date(state.bridge.lastRequestAt).toLocaleTimeString() : '--'}
-          {' '}· 最近網站回傳 {state.bridge.lastImportAt ? new Date(state.bridge.lastImportAt).toLocaleTimeString() : '--'}
-          {state.websiteImport
-            ? ` · 已存網站摘要（藍圖 ${state.websiteImport.blueprintsObtained ?? '--'}/${state.websiteImport.blueprintsTotal ?? '--'}、追蹤物品 ${state.websiteImport.trackedItems ?? '--'}）`
-            : ' · 尚無網站回傳摘要'}
-        </p>
-      </section>
 
       <section className="panel">
         <h2>連線與日誌 CONNECTION</h2>

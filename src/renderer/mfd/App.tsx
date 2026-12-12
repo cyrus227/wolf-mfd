@@ -151,7 +151,7 @@ export function App() {
         {effectiveTab === 'ship' && <ShipMfdView state={state} />}
         {effectiveTab === 'suit' && <SuitHudView state={state} />}
         {effectiveTab === 'recorder' && <RecorderView state={state} />}
-        {effectiveTab === 'website' && <WebsiteView state={state} />}
+        {effectiveTab === 'website' && <WebsiteView state={state} update={update} />}
         {effectiveTab === 'settings' && <SettingsView state={state} update={update} />}
       </main>
     </div>
