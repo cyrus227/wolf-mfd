@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, FolderOpen, Play, RotateCcw } from 'lucide-react';
 import {
-  AppSettings, AppState, DEFAULT_OFF_CUES, DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES, Thresholds, VOICE_CUES,
+  AppSettings, AppState, DEFAULT_OFF_CUES, DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES,
+  SIMULATOR_SCENARIOS, SimulatorScenario, Thresholds, VOICE_CUES,
   UserCfgWriteResult, WizardReport,
 } from '../../shared/types';
 import { voiceEngine } from '../audio/wolfVoiceEngine';
@@ -107,6 +108,29 @@ export function SettingsView({ state, update }: {
 
   return (
     <div>
+      <section className="panel">
+        <h2>模擬器 SIMULATOR</h2>
+        <div className="setting-row">
+          <label>模擬情境<small>啟動預設關閉、不自動恢復；手動啟用僅本次執行有效，模擬資料不寫入紀錄、不經橋接外送</small></label>
+          <select
+            value={s.simulatorScenario ?? ''}
+            onChange={(e) => {
+              const v = e.target.value as SimulatorScenario | '';
+              void window.mfdApi?.setSimulator(v === '' ? null : v);
+              update({ simulatorScenario: v === '' ? null : v });
+            }}
+          >
+            <option value="">關閉（僅 live）</option>
+            {SIMULATOR_SCENARIOS.map((sc) => (
+              <option key={sc.id} value={sc.id}>{sc.labelZh}</option>
+            ))}
+          </select>
+        </div>
+        {s.simulatorScenario && (
+          <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
+        )}
+      </section>
+
       <section className="panel">
         <h2>語音警告 VOICE</h2>
         <div className="setting-row">

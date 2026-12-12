@@ -3,7 +3,7 @@ import { APP_TITLE, APP_VERSION } from '../../shared/version';
 import { parseShardDisplay } from '../../shared/shard';
 import { Crosshair, Globe, History, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
-  AppSettings, AppState, SIMULATOR_SCENARIOS, SimulatorScenario,
+  AppSettings, AppState,
   defaultSettings, emptySnapshot,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
@@ -125,22 +125,6 @@ export function App() {
             <span className="status-chip shard-chip" title={shardTitle}><b>{shard.shardLabel}</b></span>
           </>);
         })()}
-        <label className="status-chip">
-          模擬器{' '}
-          <select
-            value={state.settings.simulatorScenario ?? ''}
-            onChange={(e) => {
-              const v = e.target.value as SimulatorScenario | '';
-              void window.mfdApi?.setSimulator(v === '' ? null : v);
-              update({ simulatorScenario: v === '' ? null : v });
-            }}
-          >
-            <option value="">關閉（僅 live）</option>
-            {SIMULATOR_SCENARIOS.map((sc) => (
-              <option key={sc.id} value={sc.id}>{sc.labelZh}</option>
-            ))}
-          </select>
-        </label>
         <button className="btn" title="戰鬥專注模式 Ctrl+Shift+F"
           style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
           onClick={() => update({ combatFocus: !state.settings.combatFocus })}>

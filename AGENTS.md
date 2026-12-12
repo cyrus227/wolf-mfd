@@ -53,7 +53,9 @@ voice lines, or docs; use `<user>` in example paths.
   simulator data (`source=simulator` -> `simulated: true` with empty
   session/hourly/aUEC/contract events/stats and empty `/api/sessions`;
   simulator-marked events are excluded from contract stats and sanitized
-  sessions even on a real source). Tests 231/231, typecheck, build passed.
+  sessions even on a real source). The simulator selector moved from the
+  top bar into settings; simulator event buttons show only while the
+  simulator is enabled. Tests 233/233, typecheck, build passed.
   Pending real-machine check: website tab loads or shows a readable error
   instead of black, and startup shows no simulator data.
 - v0.1.39: this file renamed from the former handoff file, rewritten in
@@ -364,7 +366,7 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run: tests 231/231, typecheck, build passed (v0.1.40).
+- Latest full run: tests 233/233, typecheck, build passed (v0.1.40).
 
 ### Unverified / TODO
 

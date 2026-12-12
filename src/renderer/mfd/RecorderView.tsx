@@ -94,6 +94,7 @@ export function RecorderView({ state }: { state: AppState }) {
           <span className="note">每 {state.settings.autoFlushSeconds} 秒自動存檔（atomic write），30K／當機後啟動自動恢復。</span>
           {exportMsg && <span className="note">{exportMsg}</span>}
         </div>
+        {state.settings.simulatorScenario !== null && (
         <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
           <span className="label" style={{ paddingTop: 8 }}>模擬事件：</span>
           <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('mission-complete')}>模擬任務完成</button>
@@ -102,6 +103,7 @@ export function RecorderView({ state }: { state: AppState }) {
           <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('kill')}>模擬擊殺</button>
           <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('vehicle-destroy')}>模擬軟死</button>
         </div>
+        )}
       </section>
 
 
@@ -156,7 +158,7 @@ export function RecorderView({ state }: { state: AppState }) {
                   {e.label ? <span className="note"> · [{e.label}]</span> : null}
                   {e.detail ? <span className="note"> · {e.detail}</span> : null}</span>
               </div>
-            )) : <p className="note">尚無事件。切換模擬情境或觸發上方模擬事件即可驗收。</p>}
+            )) : <p className="note">{state.settings.simulatorScenario !== null ? '尚無事件。觸發上方模擬事件即可驗收。' : '尚無事件。'}</p>}
           </div>
         </section>
 
