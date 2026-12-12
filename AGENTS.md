@@ -10,7 +10,7 @@ Avoid any personal data and information in it (names, account names, local paths
 
 ## Segment: Muse Spark
 
-Last updated: 2026-12-13. Current version: v0.1.40.
+Last updated: 2026-12-13. Current version: v0.1.41.
 
 ### Project goal
 
@@ -34,6 +34,23 @@ voice lines, or docs; use `<user>` in example paths.
 
 ### Current state
 
+- v0.1.41: website tab whole-window black screen + debug log tool.
+  Bounds that (nearly) cover the whole content area are rejected and the
+  view is force-hidden (placeholder cannot legitimately touch all window
+  edges; top bar + padding always exist); 10s load timeout shows an error
+  instead of black; Esc force-hides the view and returns to AUTO; tab
+  switches hide first. Settings gains a debug log export
+  (`userData/exports/wolf-mfd-debug-<timestamp>.log`: version,
+  window/content bounds, raw/applied website bounds, load status, website
+  console ring buffer, bridge/gRPC state, dev-server port note; token and
+  personal paths redacted to `<user>`) plus open-folder and copy-summary.
+  `scripts/dev.mjs` auto-selects a free port 5173-5183 and never connects
+  to an old dev server holding 5173 (clear error if all busy). Startup
+  cleans simulated history (`cleanSimulatedHistory`: backup
+  `sessions.backup-<ts>.json` first, drop all-simulator sessions, strip
+  simulator events from real sessions). Tests 238/238, typecheck, build
+  passed. Pending real-machine check: website tab renders or shows the
+  timeout/error placeholder; export a debug log and send it if still black.
 - v0.1.40: website tab black-screen fix. Root cause was not the unmerged
   web branch (the main site exists); the WebContentsView was shown before
   load finished with no failure handling, covering the placeholder with a
@@ -366,13 +383,14 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run: tests 233/233, typecheck, build passed (v0.1.40).
+- Latest full run: tests 238/238, typecheck, build passed (v0.1.41).
 
 ### Unverified / TODO
 
 - [ ] Real language-pack hit rate for contract-name normalization.
-- [ ] Website tab on the real machine after v0.1.40: page renders, or a
-      readable load error replaces the black screen.
+- [ ] Website tab on the real machine after v0.1.41: page renders, or the
+      timeout/error placeholder replaces the black screen; if still black,
+      user exports the debug log from settings for diagnosis.
 - [ ] web ranking and blueprint reminder after PR #1 merge + deploy;
       real-browser Private Network Access behaviour.
 - [ ] Accept a contract known to drop an unobtained blueprint on the real
@@ -419,6 +437,9 @@ real-machine confirmation when it is genuinely needed.
 
 ### Changelog (condensed; older detail trimmed)
 
+- v0.1.41 (2026-12-13): whole-window bounds rejection, 10s load timeout,
+  Esc force-hide, debug log export, dev-server free-port selection,
+  simulated-history cleanup with backup.
 - v0.1.40 (2026-12-13): website tab black-screen fix (hidden until
   loaded, one auto-retry, error placeholder, zoom-corrected bounds,
   console logging); startup loads no simulator data and the bridge never

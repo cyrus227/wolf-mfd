@@ -83,6 +83,35 @@ export function normalizeSession(session: FlightSession): FlightSession {
   };
 }
 
+/** 模擬事件標記（Simulator 按鈕產生）：歷史清理與統計一律排除。 */
+export function isSimulatedEvent(e: ActivityEvent): boolean {
+  return e.id.startsWith('sim-') || e.missionId === 'sim-mission'
+    || /[（(]SIM[）)]/.test(e.title ?? '') || /[（(]SIM[）)]/.test(e.missionName ?? '')
+    || /[（(]SIM[）)]/.test(e.label ?? '') || e.detail === 'SIM'
+    || /模擬/.test(e.title ?? '');
+}
+
+/**
+ * 歷史模擬資料清理：移除模擬事件；事件全為模擬（或無實機 aUEC 依據）的
+ * session 整筆移除。實機 session 只剝除模擬事件並重算 alertCount。
+ */
+export function cleanSimulatedSessions(
+  sessions: FlightSession[],
+): { sessions: FlightSession[]; removedSessions: number; removedEvents: number } {
+  let removedSessions = 0; let removedEvents = 0;
+  const out: FlightSession[] = [];
+  for (const s of sessions) {
+    const simEvents = s.events.filter(isSimulatedEvent);
+    if (!simEvents.length) { out.push(s); continue; }
+    removedEvents += simEvents.length;
+    const kept = s.events.filter((e) => !isSimulatedEvent(e));
+    const hasRealBasis = s.startAuec !== null || kept.some((e) => e.type === 'AUEC_CHANGE');
+    if (!kept.length && !hasRealBasis) { removedSessions += 1; continue; }
+    out.push({ ...s, events: kept, alertCount: kept.filter((e) => e.type === 'ALERT').length });
+  }
+  return { sessions: out, removedSessions, removedEvents };
+}
+
 export class SessionRecorder {
   current: FlightSession | null = null;
   activeRun: RunSegment | null = null;
@@ -334,6 +363,19 @@ export class SessionFileStore {
       const parsed = JSON.parse(fs.readFileSync(this.historyPath, 'utf8')) as FlightSession[];
       return Array.isArray(parsed) ? parsed.map(normalizeSession) : [];
     } catch { return []; }
+  }
+
+  /** 清理歷史模擬資料：有變更時先備份原檔，再寫回清理後內容。 */
+  cleanSimulatedHistory(): { sessions: FlightSession[]; removedSessions: number; removedEvents: number; backupPath: string | null } {
+    const before = this.loadHistory();
+    const result = cleanSimulatedSessions(before);
+    let backupPath: string | null = null;
+    if (result.removedSessions || result.removedEvents) {
+      backupPath = path.join(this.dir, `sessions.backup-${Date.now()}.json`);
+      try { fs.copyFileSync(this.historyPath, backupPath); } catch { backupPath = null; }
+      this.saveHistory(result.sessions);
+    }
+    return { ...result, backupPath };
   }
 
   saveHistory(sessions: FlightSession[]): void {

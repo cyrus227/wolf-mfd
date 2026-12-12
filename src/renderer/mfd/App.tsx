@@ -92,6 +92,18 @@ export function App() {
     { id: 'settings', label: '設定', icon: <SettingsIcon size={14} /> },
   ], []);
 
+  // Esc 強制隱藏網站 view 並回 AUTO（黑屏逃生）；切換分頁先 hide。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { void window.mfdApi?.websiteHide(); setTab('auto'); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const switchTab = (id: Tab) => {
+    if (id !== 'website') void window.mfdApi?.websiteHide();
+    setTab(id);
+  };
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
   return (
     <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>
@@ -142,7 +154,7 @@ export function App() {
         <nav className="tabs">
           {tabs.map((t) => (
             <button key={t.id} className={`tab-btn ${tab === t.id ? 'active' : ''}`}
-              onClick={() => setTab(t.id)}>
+              onClick={() => switchTab(t.id)}>
               {t.icon} {t.label}
             </button>
           ))}

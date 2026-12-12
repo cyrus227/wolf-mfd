@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, shell } from 'electron';
+import { app, clipboard, dialog, ipcMain, shell } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -10,7 +10,7 @@ import {
 import { Simulator } from '../shared/simulator';
 import { AlertEngine } from './engine/alertEngine';
 import { VitalsEstimator } from './engine/vitalsEstimator';
-import { SessionFileStore, SessionRecorder, sessionsToCsv, sessionsToJson } from './recorder/sessionStore';
+import { SessionFileStore, SessionRecorder, cleanSimulatedSessions, sessionsToCsv, sessionsToJson } from './recorder/sessionStore';
 import { GameLogWatcher, detectGameLogPath } from './telemetry/gameLogWatcher';
 import { GrpcStatus, GrpcTelemetryClient } from './telemetry/grpcClient';
 import { SettingsStore } from './settingsStore';
@@ -29,6 +29,8 @@ import { GreetingGate } from './greeting';
 import { BridgeServer, generateBridgeToken, sanitizeWebsiteImport } from './bridge';
 import { WebsiteView, WebsiteBounds } from './websiteView';
 import { loadLocalization } from './localization';
+import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
+import { APP_VERSION } from '../shared/version';
 import { computeContractStats, topContractStat } from '../shared/contractStats';
 import { findBlueprintReminder } from '../shared/blueprintReminder';
 
@@ -505,6 +507,42 @@ function registerIpc(): void {
     });
   });
   ipcMain.handle('website:reload', () => { websiteView?.reload(); });
+  ipcMain.handle('website:hide', () => { websiteView?.hide(); });
+  // 除錯 log：匯出至 userData/exports，遮蔽 token/個人路徑；可開資料夾/複製摘要。
+  const collectDebug = (): DebugLogInput => ({
+    version: APP_VERSION,
+    generatedAt: new Date().toISOString(),
+    platform: `${process.platform} ${process.arch} electron=${process.versions.electron ?? ''} node=${process.versions.node}`,
+    windowBounds: windows && !windows.mfd.isDestroyed() ? windows.mfd.getBounds() : null,
+    contentBounds: windows && !windows.mfd.isDestroyed() ? windows.mfd.getContentBounds() : null,
+    website: websiteView?.debugInfo() ?? { loadStatus: websiteLoadStatus },
+    consoleMessages: websiteView?.consoleLog ?? [],
+    bridge: { ...bridgeStatus(), token: '<redacted>' },
+    grpc: grpcStatus,
+    devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
+    port5173Note: process.env.VITE_DEV_SERVER_URL
+      ? `dev server at ${process.env.VITE_DEV_SERVER_URL} (auto-selected free port; 5173 held by an old process would be skipped, never connected)`
+      : 'packaged build or VITE_DEV_SERVER_URL unset; if the UI looks stale, quit old processes holding port 5173',
+  });
+  ipcMain.handle('debug:exportLog', () => {
+    const dir = path.join(userData(), 'exports');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `wolf-mfd-debug-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
+    const input = collectDebug();
+    fs.writeFileSync(file, formatDebugLog(input), 'utf8');
+    return { file, summary: debugSummary(input) };
+  });
+  ipcMain.handle('debug:openExportsDir', async () => {
+    const dir = path.join(userData(), 'exports');
+    fs.mkdirSync(dir, { recursive: true });
+    await shell.openPath(dir);
+    return dir;
+  });
+  ipcMain.handle('debug:copySummary', () => {
+    const summary = debugSummary(collectDebug());
+    clipboard.writeText(summary);
+    return summary;
+  });
   ipcMain.handle('website:openExternal', async () => { await shell.openExternal(WOLFSC_SITE_URL); });
 
   // 合規版連線精靈：唯讀檢查（環境變數/TCP/.proto 格式/gRPC 狀態），
@@ -551,8 +589,15 @@ app.whenReady().then(() => {
   }
   shipDataStore = new ShipDataStore(path.join(userData(), 'ship-data.json'));
   fileStore = new SessionFileStore(path.join(userData(), 'sessions'));
-  history = fileStore.loadHistory();
-  const unfinished = fileStore.loadUnfinished();
+  // 歷史模擬資料清理（備份原檔後移除模擬 sessions/事件）。
+  const cleaned = fileStore.cleanSimulatedHistory();
+  history = cleaned.sessions;
+  if (cleaned.removedSessions || cleaned.removedEvents) {
+    console.warn(`[recorder] removed simulated history: ${cleaned.removedSessions} sessions, ${cleaned.removedEvents} events (backup: ${cleaned.backupPath ?? 'none'})`);
+  }
+  const unfinishedRaw = fileStore.loadUnfinished();
+  const unfinished = unfinishedRaw
+    ? cleanSimulatedSessions([unfinishedRaw]).sessions[0] ?? null : null;
   if (unfinished) {
     recorder.restore(unfinished); // 啟動恢復未正常結束的 session（30K/當機防遺失）
   } else {

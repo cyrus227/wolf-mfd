@@ -56,3 +56,17 @@ describe('WebsiteLoadTracker（失敗自動重試一次）', () => {
     expect(t.current.state).toBe('loading');
   });
 });
+
+describe('整窗覆蓋防護與逾時', () => {
+  it('bounds 幾乎覆蓋整窗時強制隱藏', () => {
+    const r = normalizeWebsiteBounds(
+      { x: 0, y: 0, width: 768, height: 1336, visible: true }, { width: 768, height: 1336 }, 1);
+    expect(r.visible).toBe(false);
+  });
+  it('markTimeout 停在 error', () => {
+    const t = new WebsiteLoadTracker();
+    t.beginLoad(false, 1);
+    expect(t.markTimeout(2).state).toBe('error');
+    expect(t.current.message).toContain('逾時');
+  });
+});

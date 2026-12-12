@@ -106,8 +106,28 @@ export function SettingsView({ state, update }: {
     update({ shipProfiles: { ...s.shipProfiles, [profileShip]: { ...profile, [key]: value } } });
   };
 
+  const [debugMsg, setDebugMsg] = useState('');
+  const exportDebug = async () => {
+    const r = await window.mfdApi?.exportDebugLog();
+    setDebugMsg(r ? `已匯出：${r.file}` : '匯出失敗（非 Electron 環境）');
+  };
   return (
     <div>
+      <section className="panel">
+        <h2>除錯 DEBUG LOG</h2>
+        <p className="note">匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn primary" onClick={() => void exportDebug()}>匯出除錯 log</button>
+          <button className="btn" onClick={() => void window.mfdApi?.openExportsDir()}>
+            <FolderOpen size={13} /> 開啟資料夾
+          </button>
+          <button className="btn" onClick={() => void window.mfdApi?.copyDebugSummary().then(() => setDebugMsg('摘要已複製'))}>
+            <Copy size={13} /> 複製摘要
+          </button>
+        </div>
+        {debugMsg && <p className="note">{debugMsg}</p>}
+      </section>
+
       <section className="panel">
         <h2>模擬器 SIMULATOR</h2>
         <div className="setting-row">

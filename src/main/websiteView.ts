@@ -1,6 +1,6 @@
 import { BrowserWindow, WebContentsView, shell } from 'electron';
 import { WOLFSC_SITE_ORIGIN, WOLFSC_SITE_URL, WebsiteLoadStatus } from '../shared/types';
-import { WebsiteLoadTracker, normalizeWebsiteBounds } from '../shared/websiteLoad';
+import { WEBSITE_LOAD_TIMEOUT_MS, WebsiteLoadTracker, normalizeWebsiteBounds } from '../shared/websiteLoad';
 import { isSafeExternalUrl } from './externalUrl';
 
 // MFD「網站」分頁：WebContentsView 嵌入 WolfSCTool。
@@ -26,6 +26,9 @@ export class WebsiteView {
   private attemptSeq = 0;
   private failureHandledAttempt = 0;
   private retryTimer: NodeJS.Timeout | null = null;
+  private loadTimer: NodeJS.Timeout | null = null;
+  private consoleMessages: string[] = [];
+  private lastRawBounds: WebsiteBounds | null = null;
 
   constructor(
     private parent: () => BrowserWindow | null,
@@ -77,6 +80,7 @@ export class WebsiteView {
       }
     });
     wc.on('did-finish-load', () => {
+      this.clearLoadTimer();
       this.loaded = true;
       this.lastInjectedPayload = null;
       this.tracker.markLoaded();
@@ -93,6 +97,8 @@ export class WebsiteView {
       const msg = String(details.message ?? '')
         .replace(/(token\s*[=:]\s*)\S+/gi, '$1<redacted>')
         .slice(0, 500);
+      this.consoleMessages = [...this.consoleMessages.slice(-49),
+        `${details.level}: ${msg} (${details.sourceId}:${details.lineNumber})`];
       console.warn(`[website:${details.level}] ${msg} (${details.sourceId}:${details.lineNumber})`);
     });
     wc.on('render-process-gone', (_e, details) => {
@@ -106,6 +112,10 @@ export class WebsiteView {
     return view;
   }
 
+  private clearLoadTimer(): void {
+    if (this.loadTimer) { clearTimeout(this.loadTimer); this.loadTimer = null; }
+  }
+
   private startLoad(manual: boolean): void {
     const view = this.view;
     if (!view) return;
@@ -116,6 +126,16 @@ export class WebsiteView {
     this.tracker.beginLoad(manual);
     this.emitStatus();
     this.applyVisibility();
+    this.clearLoadTimer();
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = null;
+      if (attempt !== this.attemptSeq || this.loaded) return;
+      this.failureHandledAttempt = attempt;
+      this.tracker.markTimeout();
+      this.emitStatus();
+      this.applyVisibility();
+      console.warn('[website] load timeout (10s)');
+    }, WEBSITE_LOAD_TIMEOUT_MS);
     view.webContents.loadURL(WOLFSC_SITE_URL).catch((err: unknown) => {
       // did-fail-load 通常也會觸發；handleFailure 以 attempt 去重，只處理一次。
       const code = (err as { code?: unknown })?.code;
@@ -133,6 +153,7 @@ export class WebsiteView {
   ): void {
     if (attempt !== this.attemptSeq || this.failureHandledAttempt === attempt) return;
     const result = this.tracker.markFailed(errorCode, errorDescription, isMainFrame);
+    if (result) this.clearLoadTimer();
     if (!result) return; // 子 frame / ERR_ABORTED 不算失敗
     this.failureHandledAttempt = attempt;
     this.loaded = false;
@@ -163,6 +184,7 @@ export class WebsiteView {
   }
 
   setBounds(bounds: WebsiteBounds): void {
+    this.lastRawBounds = bounds;
     const view = this.ensure();
     if (!view) return;
     const win = this.parent();
@@ -177,6 +199,22 @@ export class WebsiteView {
     this.applyVisibility();
     if (this.desired.visible) this.injectBridge();
   }
+
+  /** 除錯 log 用：原始/校正後 bounds、載入狀態、console 訊息。 */
+  debugInfo(): Record<string, unknown> {
+    const win = this.parent();
+    return {
+      rawBounds: this.lastRawBounds,
+      appliedBounds: this.desired,
+      loaded: this.loaded,
+      loadStatus: this.tracker.current,
+      contentBounds: win && !win.isDestroyed() ? win.getContentBounds() : null,
+      zoomFactor: win && !win.isDestroyed() ? win.webContents.getZoomFactor() : null,
+      consoleMessages: this.consoleMessages,
+    };
+  }
+
+  get consoleLog(): string[] { return this.consoleMessages; }
 
   hide(): void {
     this.desired = { ...this.desired, visible: false };

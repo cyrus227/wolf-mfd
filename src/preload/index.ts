@@ -34,6 +34,10 @@ export interface MfdApi {
   websiteSetBounds(bounds: { x: number; y: number; width: number; height: number; visible: boolean }): Promise<void>;
   websiteReload(): Promise<void>;
   websiteOpenExternal(): Promise<void>;
+  websiteHide(): Promise<void>;
+  exportDebugLog(): Promise<{ file: string; summary: string }>;
+  openExportsDir(): Promise<string>;
+  copyDebugSummary(): Promise<string>;
 }
 
 const api: MfdApi = {
@@ -70,6 +74,10 @@ const api: MfdApi = {
   websiteSetBounds: (bounds) => ipcRenderer.invoke('website:setBounds', bounds),
   websiteReload: () => ipcRenderer.invoke('website:reload'),
   websiteOpenExternal: () => ipcRenderer.invoke('website:openExternal'),
+  websiteHide: () => ipcRenderer.invoke('website:hide'),
+  exportDebugLog: () => ipcRenderer.invoke('debug:exportLog'),
+  openExportsDir: () => ipcRenderer.invoke('debug:openExportsDir'),
+  copyDebugSummary: () => ipcRenderer.invoke('debug:copySummary'),
 };
 
 contextBridge.exposeInMainWorld('mfdApi', api);

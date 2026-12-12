@@ -35,10 +35,15 @@ export function normalizeWebsiteBounds(
   } else {
     y = Math.max(0, y);
   }
-  return { x, y, width, height, visible: input.visible === true };
+  // 整窗覆蓋防護：佔位區不可能貼齊視窗四邊（頂欄+內容 padding 必然存在）。
+  // 若 bounds 幾乎覆蓋整個 content 區，視為量測錯誤（整窗黑屏成因），強制隱藏。
+  const coversWholeWindow = cw > 0 && ch > 0 && x <= 2 && y <= 2
+    && width >= cw - 4 && height >= ch - 4;
+  return { x, y, width, height, visible: input.visible === true && !coversWholeWindow };
 }
 
 export const WEBSITE_MAX_ATTEMPTS = 2; // 首次載入 + 自動重試一次
+export const WEBSITE_LOAD_TIMEOUT_MS = 10000; // 載入逾時顯示錯誤，不黑屏等待
 
 /** 載入狀態機：手動重新載入重置次數；主 frame 失敗自動重試一次，之後停在 error。 */
 export class WebsiteLoadTracker {
@@ -56,6 +61,16 @@ export class WebsiteLoadTracker {
       state: this.attempts > 1 ? 'retrying' : 'loading',
       message: this.attempts > 1 ? '載入失敗，自動重試中…' : '網站載入中…',
       errorCode: null, attempts: this.attempts, updatedAt: now,
+    };
+    return this.status;
+  }
+
+  /** 載入逾時（10 秒未 did-finish-load）：停在 error 顯示訊息，不黑屏。 */
+  markTimeout(now = Date.now()): WebsiteLoadStatus {
+    this.status = {
+      state: 'error',
+      message: '網站載入逾時（10 秒）。可按重新載入，或以系統瀏覽器開啟；除錯 log 在設定頁匯出。',
+      errorCode: -1000, attempts: this.attempts, updatedAt: now,
     };
     return this.status;
   }
