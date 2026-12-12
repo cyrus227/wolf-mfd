@@ -4,6 +4,7 @@ Write AGENTS.md in English unless it is necessary to use other language.
 Each AI Agent can create it's own segment, and only able to rewrite their own segment (Unless user says otherwise).
 AI(a) can read other AI's(b) segment and act accordingly, can comment what changed if AI(a) worked on AI(b) instruction; After AI(b) read the comment, AI(b) need to check those work, and change(or delete) their segment's instruction and allow to remove related comment in their segment.
 Add important change to this .md and trim outdate information from the AI's own segment.
+Avoid any personal data and information in it (names, account names, local paths, tokens, game/user data). User's data must store locally. Use .gitignore when needed to keep personal/local data out of the repository.
 
 ---
 

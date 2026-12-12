@@ -7,3 +7,12 @@ release/
 /.env
 voice-pack-src/
 *.proto
+.env.*
+!.env.example
+*.local
+Game.log
+logbackups/
+exports/
+sessions/
+website-import.json
+/custom-audio/
