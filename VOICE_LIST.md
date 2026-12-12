@@ -1,6 +1,6 @@
 # VOICE_LIST — Wolf MFD custom voice pack spec
 
-Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 52 files (22 cues + 29 number fragments + 1 percent). Cues the game already announces or sounds itself (systems online, missile lock, landing gear, VTOL, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 53 files (23 cues + 29 number fragments + 1 percent). Cues the game already announces or sounds itself (systems online, missile lock, landing gear, VTOL, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
 
 ## Output rules
 
@@ -10,7 +10,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 52 
 - Format: mono, 44100 Hz or 48000 Hz, consistent loudness across all files (about -16 LUFS), no clipping.
 - Trim leading/trailing silence to 0.05-0.10 s. Number fragments especially need short silence so stitching sounds natural.
 - No reverb, no background music, no chime. The app adds its own chime and cockpit bandpass filter at playback.
-- Same voice, same speed, same tone for all 52 files. Calm ship-announcement delivery.
+- Same voice, same speed, same tone for all 53 files. Calm ship-announcement delivery.
 
 ## Playback / stitching logic (for reference)
 
@@ -20,7 +20,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 52 
 - Record tens fragments (`num_20` to `num_90`) with continuing, non-final intonation, as if another word follows immediately. Trim silence tightly so tens + ones sounds like one number, not two separate announcements.
 - `pull_up` never gets a number suffix. Missing fragments are skipped silently.
 
-## Cue files (22)
+## Cue files (23)
 
 | file | text |
 |---|---|
@@ -46,6 +46,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 52 
 | `radiation_warning.mp3` | Radiation warning. |
 | `extreme_temperature.mp3` | Extreme temperature. |
 | `health_low.mp3` | Health low. |
+| `blueprint_drop_reminder.mp3` | Blueprint drop reminder. This contract can drop a blueprint you do not have. |
 
 ## Number fragments (29) + percent (1)
 

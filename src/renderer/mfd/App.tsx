@@ -34,6 +34,11 @@ const fallbackState = (): AppState => ({
     lastRequestAt: null, lastImportAt: null, message: '瀏覽器預覽模式',
   },
   websiteImport: null,
+  localization: {
+    state: 'not-found', lang: null, mappedContracts: 0, message: '瀏覽器預覽模式',
+  },
+  topContract: null,
+  blueprintReminder: null,
   readonlyMode: true,
 });
 

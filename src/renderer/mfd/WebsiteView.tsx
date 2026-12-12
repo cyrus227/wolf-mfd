@@ -59,6 +59,16 @@ export function WebsiteView({ state }: { state: AppState }) {
           ) : (
             <span className="status-chip">網站摘要 <b>尚未回傳</b></span>
           )}
+          {state.blueprintReminder && (
+            <span className="status-chip">
+              藍圖提醒 <b>{state.blueprintReminder.contract} · 未取得 {state.blueprintReminder.missingCount} 張</b>
+            </span>
+          )}
+          {state.topContract && (
+            <span className="status-chip">
+              最高實測時薪 <b>{state.topContract.name} · {fmtAuec(state.topContract.perHourAuec)} aUEC/hr</b>
+            </span>
+          )}
           <button className="btn" onClick={() => void window.mfdApi?.websiteReload()}>
             <RefreshCw size={13} /> 重新載入
           </button>

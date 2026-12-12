@@ -104,7 +104,7 @@ export const BRAKING_SAFETY_FACTOR = 0.7;
 const G0 = 9.80665;
 
 /**
- * 煞車模型（假設見 AI_HANDOFF）：
+ * 煞車模型（假設見 AGENTS.md）：
  * - 有效減速度 = 資料集加速度 × 70% 安全係數（涵蓋貨物質量、資料誤差、反應延遲）。
  * - 有 verticalAccel 資料時，淨垂直減速度再扣環境重力（gravityG × 9.80665）。
  * - 無 vertical 資料時以 retro 加速度保守估算（多數船 up 加速度高於 retro，

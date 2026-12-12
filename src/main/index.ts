@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   ActivityEvent, AlertEvent, AppSettings, AppState, BridgeStatus, ConnectionStatus,
-  FlightSession, SimulatorScenario, TelemetrySnapshot, WebsiteImportSummary,
+  BlueprintReminder, ContractStat, FlightSession, LocalizationStatus, SimulatorScenario,
+  TelemetrySnapshot, WebsiteImportSummary,
   WOLFSC_SITE_URL, emptySnapshot,
 } from '../shared/types';
 import { Simulator } from '../shared/simulator';
@@ -27,6 +28,9 @@ import { isGameRunning, writeDisplayInfoToUserCfg } from './userCfg';
 import { GreetingGate } from './greeting';
 import { BridgeServer, generateBridgeToken, sanitizeWebsiteImport } from './bridge';
 import { WebsiteView, WebsiteBounds } from './websiteView';
+import { loadLocalization } from './localization';
+import { computeContractStats, topContractStat } from '../shared/contractStats';
+import { findBlueprintReminder } from '../shared/blueprintReminder';
 
 // 主程序 State Hub：Telemetry（gRPC 唯讀 / Simulator 降級）+ Game.log →
 // 警報引擎 + 紀錄器 → IPC 推送雙 renderer。第一版不啟用任何雙向控制。
@@ -57,6 +61,12 @@ let flushTimer: NodeJS.Timeout | null = null;
 let tickTimer: NodeJS.Timeout | null = null;
 let wasGrpcConnected = false;
 const greetingGate = new GreetingGate();
+let localizationStatus: LocalizationStatus = {
+  state: 'not-found', lang: null, mappedContracts: 0,
+  message: '語言包尚未載入',
+};
+let blueprintReminder: BlueprintReminder | null = null;
+let topContractCache: { key: string; value: ContractStat | null } = { key: '', value: null };
 let bridgeServer: BridgeServer | null = null;
 let websiteView: WebsiteView | null = null;
 let websiteImport: WebsiteImportSummary | null = null;
@@ -162,6 +172,17 @@ function currentSnapshot(now: number): TelemetrySnapshot {
   return empty;
 }
 
+/** 最高實測時薪合約一行摘要（快取：事件總數/最後事件不變不重算）。 */
+function currentTopContract(): ContractStat | null {
+  const all = recorder.current ? [recorder.current, ...history] : history;
+  const lastEvent = recorder.current?.events[recorder.current.events.length - 1];
+  const key = `${all.length}:${all.reduce((s, x) => s + x.events.length, 0)}:${lastEvent?.id ?? ''}:${recorder.current?.netAuec ?? ''}`;
+  if (topContractCache.key !== key) {
+    topContractCache = { key, value: topContractStat(computeContractStats(all)) };
+  }
+  return topContractCache.value;
+}
+
 function buildState(newAlerts: AlertEvent[]): AppState {
   const now = Date.now();
   return {
@@ -176,6 +197,9 @@ function buildState(newAlerts: AlertEvent[]): AppState {
     activeRun: recorder.activeRun,
     bridge: bridgeStatus(),
     websiteImport,
+    localization: localizationStatus,
+    topContract: currentTopContract(),
+    blueprintReminder,
     readonlyMode: true,
   };
 }
@@ -205,6 +229,20 @@ function pushAlert(alert: AlertEvent): void {
 
 function addActivity(event: ActivityEvent): void {
   recorder.addEvent(event);
+  // 藍圖掉落提醒：接取合約時查 web 回傳對照，未取得藍圖才提醒一行＋語音。
+  if (event.type === 'MISSION_ACCEPTED' && event.missionName) {
+    const reminder = findBlueprintReminder(
+      websiteImport?.contractBlueprintDrops, event.missionName, event.timestamp);
+    if (reminder) {
+      blueprintReminder = reminder;
+      pushAlert({
+        id: `bp-${event.timestamp}`, key: 'blueprint_drop_reminder', level: 'INFO',
+        titleEn: 'BLUEPRINT DROP', titleZh: '藍圖掉落提醒',
+        detail: `${reminder.contract} 可掉未取得藍圖 ${reminder.missingCount} 張：${reminder.missingNames.join('、')}`,
+        value: reminder.missingCount, timestamp: event.timestamp,
+      });
+    }
+  }
   broadcast(true);
 }
 
@@ -268,6 +306,10 @@ function startConnections(): void {
   const s = settingsStore.settings;
   grpc.start(s.grpcHost, s.grpcPort, s.protoPath);
   gameLogPath = detectGameLogPath(s.gameLogPath);
+  // 語言包唯讀載入：翻譯合約名正規化為英文 canonical；找不到降級原文。
+  const loaded = loadLocalization(gameLogPath);
+  localizationStatus = loaded.status;
+  gameLog.setLocalization(loaded.index);
   gameLogWatching = gameLog.start(gameLogPath);
 }
 

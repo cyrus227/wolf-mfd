@@ -1,10 +1,12 @@
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import {
-  ActivityEvent, FlightSession, Nullable, TelemetrySnapshot, WebsiteImportSummary,
+  ActivityEvent, ContractBlueprintDrop, FlightSession, Nullable, TelemetrySnapshot,
+  WebsiteImportSummary,
   WOLFSC_SITE_ORIGIN,
 } from '../shared/types';
 import { parseShardDisplay } from '../shared/shard';
+import { computeContractStats } from '../shared/contractStats';
 import { APP_VERSION } from '../shared/version';
 
 // 網站橋接 API（WolfSCTool 雙向共享資料）。
@@ -62,6 +64,28 @@ function nameList(v: unknown): string[] {
   return out;
 }
 
+function contractBlueprintDrops(v: unknown): ContractBlueprintDrop[] {
+  if (!Array.isArray(v)) return [];
+  const out: ContractBlueprintDrop[] = [];
+  for (const item of v) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const contract = String(o.contract ?? '').trim().slice(0, 160);
+    if (!contract || !Array.isArray(o.blueprints)) continue;
+    const blueprints: { name: string; found: boolean }[] = [];
+    for (const bp of o.blueprints) {
+      if (!bp || typeof bp !== 'object') continue;
+      const b = bp as Record<string, unknown>;
+      const name = String(b.name ?? '').trim().slice(0, 120);
+      if (name) blueprints.push({ name, found: b.found === true });
+      if (blueprints.length >= 50) break;
+    }
+    if (blueprints.length) out.push({ contract, blueprints });
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
 /** 網站 POST /api/import 淨化：只留白名單欄位，型別/長度全夾限，未知欄位丟棄。 */
 export function sanitizeWebsiteImport(input: unknown, now = Date.now()): WebsiteImportSummary | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -80,6 +104,7 @@ export function sanitizeWebsiteImport(input: unknown, now = Date.now()): Website
     playtimeHours: numOrNull(src.playtimeHours, 1e6, false),
     blueprintNames: nameList(src.blueprintNames ?? src.blueprints),
     trackedItemNames: nameList(src.trackedItemNames ?? src.trackedItemsList),
+    contractBlueprintDrops: contractBlueprintDrops(src.contractBlueprintDrops),
     updatedAt: now,
   };
 }
@@ -151,6 +176,10 @@ export function buildBridgeState(src: BridgeDataSource, now = Date.now()): Recor
       lastFullHourPerHour: current?.auecPerHour ?? null,
     },
     contractEvents,
+    // 合約實測時薪明細（web 排行用；mfd 只顯示最高一行摘要，避免重複）。
+    // 全部正收入計入：已標記歸該合約，未標記依完成次數比例平攤
+    // （allocatedUntaggedAuec）；web 標記排除後自行重算。
+    contractStats: computeContractStats(allSessions, now),
     flightSummary: {
       sessionCount: allSessions.length,
       totalPlayMs,

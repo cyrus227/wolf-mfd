@@ -254,7 +254,7 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
   snap.character = {
     healthPercent: ratioPct(getPath(vitals, 'health')) ?? pct(pickNumber(actor ?? msg, ['health_percent', 'healthPercent', 'player_health'])),
     heartRateBpm: asNum(getPath(vitals, 'heart_rate')) ?? pickNumber(actor ?? msg, ['heart_rate', 'heartRate', 'heart_rate_bpm', 'bpm']),
-    // body_temperature {current,max}：顯示 current；單位假設 °C，未實機驗證（見 AI_HANDOFF）。
+    // body_temperature {current,max}：顯示 current；單位假設 °C，未實機驗證（見 AGENTS.md）。
     bodyTempC: asNum(getPath(vitals, 'body_temperature')) ?? pickNumber(actor ?? msg, ['body_temp', 'bodyTemp', 'body_temperature']),
     oxygenPercent: ratioPct(getPath(vitals, 'oxygen')) ?? pct(pickNumber(actor ?? msg, ['oxygen_percent', 'oxygenPercent', 'o2_percent'])),
     hydrationPercent: ratioPct(getPath(vitals, 'thirst')) ?? pct(pickNumber(actor ?? msg, ['hydration_percent', 'hydrationPercent', 'hydration', 'water_percent'])),

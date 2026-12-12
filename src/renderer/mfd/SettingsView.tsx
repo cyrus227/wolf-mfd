@@ -390,6 +390,9 @@ export function SettingsView({ state, update }: {
           目前 gRPC 狀態：{state.connection.grpcState} — {state.connection.grpcMessage}
         </p>
         <p className="note">
+          語言包：{state.localization.message}
+        </p>
+        <p className="note">
           Shard 診斷：shardName={state.snapshot.shardName ?? '（無）'} · shardId={state.snapshot.shardId ?? '（無）'}
           {' '}· 來源={state.snapshot.shardSource === 'telemetry' ? 'Telemetry' : state.snapshot.shardSource === 'gamelog' ? 'Game.log' : '無'}
         </p>

@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import { ActivityEvent } from '../../shared/types';
+import { ContractLocalization, MissionStatusKind } from '../localization';
 
 // Game.log 增量解析：byte offset 讀新行、保守 regex。
 // 注意：Game.log 格式未文件化、隨版本變動；解析不到就忽略，不猜測。
@@ -36,7 +37,7 @@ function cleanMissionTitle(raw: string): string | undefined {
   const title = raw
     .replace(/^TITLE\s*:\s*/i, '')
     .replace(/\s+/g, ' ')
-    .replace(/[\s.。]+$/, '')
+    .replace(/[\s.。:：]+$/, '')
     .trim();
   // 通知範例中標題可能為空（"Contract Accepted:  TITLE: "），空值不編造。
   return title.length >= 2 ? title.slice(0, 160) : undefined;
@@ -48,8 +49,19 @@ const MISSION_PATTERNS: { type: ActivityEvent['type']; labelZh: string; re: RegE
   { type: 'MISSION_FAILED', labelZh: '任務失敗', re: /(?:^|[\s>\]])(?:Contract|Mission)\s+(?:Failed|Abandoned|Expired)\s*[.:]\s*(.+)$/i },
 ];
 
-/** 純函數：任務相關行 → ActivityEvent（無法辨識回傳 null）。 */
-export function parseMissionLogLine(line: string, now = Date.now()): ActivityEvent | null {
+const STATUS_EVENT: Record<MissionStatusKind, { type: ActivityEvent['type']; labelZh: string }> = {
+  ACCEPTED: { type: 'MISSION_ACCEPTED', labelZh: '接取任務' },
+  COMPLETED: { type: 'MISSION_COMPLETED', labelZh: '任務完成' },
+  FAILED: { type: 'MISSION_FAILED', labelZh: '任務失敗' },
+};
+
+/** 純函數：任務相關行 → ActivityEvent（無法辨識回傳 null）。
+ *  loc 有值時：翻譯 HUD 前綴亦可辨識，合約名先正規化為英文 canonical 再比對/標記。 */
+export function parseMissionLogLine(
+  line: string,
+  now = Date.now(),
+  loc?: ContractLocalization | null,
+): ActivityEvent | null {
   if (!line) return null;
   const missionId = extractMissionId(line);
 
@@ -70,13 +82,35 @@ export function parseMissionLogLine(line: string, now = Date.now()): ActivityEve
     }
   }
 
+  // 合約名正規化：翻譯名 → 英文 canonical（對不到保留原文，不編造）。
+  const canonical = (raw: string | undefined): string | undefined => {
+    if (!raw) return undefined;
+    return loc?.resolveTitle(raw) ?? raw;
+  };
+
   for (const pat of MISSION_PATTERNS) {
     const m = text.match(pat.re);
     if (m) {
-      const missionName = cleanMissionTitle(m[1]);
+      const missionName = canonical(cleanMissionTitle(m[1]));
       return {
         id: uid(now), timestamp: now, type: pat.type,
         title: missionName ? `${pat.labelZh}：${missionName}` : pat.labelZh,
+        detail: missionId ? `MissionId: ${missionId}` : undefined,
+        missionName, missionId,
+      };
+    }
+  }
+
+  // 翻譯 HUD 前綴：「<翻譯前綴>[:：] <翻譯合約名>」
+  if (loc && loc.statusPrefixes.size) {
+    const sep = text.match(/^(.{1,48}?)\s*[:：]\s*(.+)$/);
+    const kind = sep ? loc.statusPrefixes.get(sep[1].trim().toLowerCase()) : undefined;
+    if (sep && kind) {
+      const { type, labelZh } = STATUS_EVENT[kind];
+      const missionName = canonical(cleanMissionTitle(sep[2]));
+      return {
+        id: uid(now), timestamp: now, type,
+        title: missionName ? `${labelZh}：${missionName}` : labelZh,
         detail: missionId ? `MissionId: ${missionId}` : undefined,
         missionName, missionId,
       };
@@ -102,10 +136,14 @@ export function parseMissionLogLine(line: string, now = Date.now()): ActivityEve
 }
 
 /** 純函數：單行 Game.log → ActivityEvent（無法辨識回傳 null）。 */
-export function parseGameLogLine(line: string, now = Date.now()): ActivityEvent | null {
+export function parseGameLogLine(
+  line: string,
+  now = Date.now(),
+  loc?: ContractLocalization | null,
+): ActivityEvent | null {
   if (!line) return null;
 
-  const mission = parseMissionLogLine(line, now);
+  const mission = parseMissionLogLine(line, now, loc);
   if (mission) return mission;
 
   // 擊殺 / 被擊殺：CActor::Kill（欄位格式隨版本不同，保守擷取引號內名稱）
@@ -189,9 +227,15 @@ export class GameLogWatcher {
   private offset = 0;
   private timer: NodeJS.Timeout | null = null;
   private remainder = '';
+  private localization: ContractLocalization | null = null;
   path = '';
 
   constructor(private onEvent: (e: ActivityEvent) => void, private onShipName?: (name: string) => void, private onShard?: (s: ShardInfo) => void) {}
+
+  /** 語言包索引（null = 原文比對降級）。 */
+  setLocalization(loc: ContractLocalization | null): void {
+    this.localization = loc;
+  }
 
   start(filePath: string): boolean {
     this.stop();
@@ -242,7 +286,7 @@ export class GameLogWatcher {
       const lines = text.split(/\r?\n/);
       this.remainder = lines.pop() ?? '';
       for (const line of lines) {
-        const ev = parseGameLogLine(line);
+        const ev = parseGameLogLine(line, Date.now(), this.localization);
         if (ev) this.onEvent(ev);
         const shipName = extractShipNameFromLogLine(line);
         if (shipName) this.onShipName?.(shipName);

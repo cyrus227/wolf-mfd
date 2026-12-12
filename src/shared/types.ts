@@ -147,7 +147,8 @@ export type VoiceCueKey =
   | 'landing_gear_deployed' | 'landing_gear_retracted' | 'vtol_engaged' | 'vtol_disengaged'
   | 'mode_scm' | 'mode_nav' | 'quantum_ready' | 'quantum_active'
   | 'oxygen_low' | 'oxygen_critical' | 'hydration_low' | 'nutrition_low'
-  | 'radiation_warning' | 'extreme_temperature' | 'health_low';
+  | 'radiation_warning' | 'extreme_temperature' | 'health_low'
+  | 'blueprint_drop_reminder';
 
 /** 遊戲本身已有明確音效／播報的 cue：預設關閉，避免與遊戲雙聲；設定頁可手動重開。 */
 export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
@@ -203,6 +204,7 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'radiation_warning', labelZh: '輻射警告', categoryZh: '徒步生存與環境', speechEn: 'Radiation warning.' },
   { key: 'extreme_temperature', labelZh: '極端溫度', categoryZh: '徒步生存與環境', speechEn: 'Extreme temperature.' },
   { key: 'health_low', labelZh: '血量偏低', categoryZh: '徒步生存與環境', speechEn: 'Health low.' },
+  { key: 'blueprint_drop_reminder', labelZh: '藍圖掉落提醒', categoryZh: '合約', speechEn: 'Blueprint drop reminder. This contract can drop a blueprint you do not have.' },
 ];
 
 export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';
@@ -522,7 +524,67 @@ export interface WebsiteImportSummary {
   playtimeHours: Nullable<number>;
   blueprintNames: string[];
   trackedItemNames: string[];
+  /** 合約→歷史掉落藍圖對照（web 明細；mfd 接取時查未取得者提醒）。 */
+  contractBlueprintDrops: ContractBlueprintDrop[];
   updatedAt: number;
+}
+
+export interface ContractBlueprintDrop {
+  contract: string;
+  blueprints: { name: string; found: boolean }[];
+}
+
+/** mfd 藍圖掉落提醒一行摘要（明細在 web）。 */
+export interface BlueprintReminder {
+  contract: string;
+  missingCount: number;
+  /** 未取得藍圖名（最多 3 個摘要顯示）。 */
+  missingNames: string[];
+  at: number;
+}
+
+/** 語言包載入狀態（設定頁顯示；找不到降級原文比對）。 */
+export interface LocalizationStatus {
+  state: 'loaded' | 'not-found';
+  lang: Nullable<string>;
+  mappedContracts: number;
+  message: string;
+}
+
+/** 單一合約實測統計（橋接 /api/state contractStats.contracts 元素）。 */
+export interface ContractStat {
+  /** 英文 canonical 合約名（語言包正規化後；無語言包為原文）。 */
+  name: string;
+  accepted: number;
+  completions: number;
+  failed: number;
+  /** 已標記到此合約的正收入合計。 */
+  taggedIncomeAuec: number;
+  /** 未標記收入依完成次數比例平攤到此合約的金額。 */
+  allocatedUntaggedAuec: number;
+  /** tagged + allocated。 */
+  totalIncomeAuec: number;
+  /** 成功配對接取→完成的筆數（耗時估計依據）。 */
+  pairedDurations: number;
+  avgDurationMs: Nullable<number>;
+  /** avgDuration × completions 估計總耗時；無配對為 null。 */
+  estimatedTotalDurationMs: Nullable<number>;
+  /** totalIncome / 估計總耗時（小時）；無耗時依據為 null，不編造。 */
+  perHourAuec: Nullable<number>;
+  lastCompletedAt: Nullable<number>;
+}
+
+export interface ContractStatsSummary {
+  generatedAt: number;
+  totals: {
+    completions: number;
+    taggedIncomeAuec: number;
+    untaggedIncomeAuec: number;
+    /** 未標記收入是否已平攤（無完成合約時為 false，金額保留未分配）。 */
+    untaggedAllocated: boolean;
+  };
+  /** 依 perHourAuec 降冪（null 在後），上限 200。明細排行在 web 顯示。 */
+  contracts: ContractStat[];
 }
 
 export interface AppState {
@@ -538,6 +600,10 @@ export interface AppState {
   activeRun: Nullable<RunSegment>;
   bridge: BridgeStatus;
   websiteImport: Nullable<WebsiteImportSummary>;
+  localization: LocalizationStatus;
+  /** 最高實測時薪合約一行摘要（明細排行在 web，避免重複顯示）。 */
+  topContract: Nullable<ContractStat>;
+  blueprintReminder: Nullable<BlueprintReminder>;
   readonlyMode: true;
 }
 
