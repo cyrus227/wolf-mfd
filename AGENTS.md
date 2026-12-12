@@ -45,9 +45,17 @@ voice lines, or docs; use `<user>` in example paths.
   devicePixelRatio; never multiply by DPR), and web console
   warning/error messages are logged (truncated, token-redacted). Load
   state machine + bounds normalization are pure helpers in
-  `src/shared/websiteLoad.ts` with unit tests. Tests 225/225, typecheck,
-  build passed. Pending real-machine check: website tab loads or shows a
-  readable error instead of black.
+  `src/shared/websiteLoad.ts` with unit tests. Also: startup never loads
+  simulator data — `simulatorScenario` defaults to null, old settings are
+  force-migrated off once (`simulatorDefaultsVersion`), main clears any
+  persisted scenario at launch (manual selection is session-only), the
+  recorder ignores simulator snapshots, and the bridge never sends
+  simulator data (`source=simulator` -> `simulated: true` with empty
+  session/hourly/aUEC/contract events/stats and empty `/api/sessions`;
+  simulator-marked events are excluded from contract stats and sanitized
+  sessions even on a real source). Tests 231/231, typecheck, build passed.
+  Pending real-machine check: website tab loads or shows a readable error
+  instead of black, and startup shows no simulator data.
 - v0.1.39: this file renamed from the former handoff file, rewritten in
   English, segment rules added at the top. No functional change.
 - v0.1.38: blueprint drop reminder (phase 2). web `pushSummary` sends
@@ -356,7 +364,7 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run: tests 225/225, typecheck, build passed (v0.1.40).
+- Latest full run: tests 231/231, typecheck, build passed (v0.1.40).
 
 ### Unverified / TODO
 
@@ -411,7 +419,8 @@ real-machine confirmation when it is genuinely needed.
 
 - v0.1.40 (2026-12-13): website tab black-screen fix (hidden until
   loaded, one auto-retry, error placeholder, zoom-corrected bounds,
-  console logging); see Current state.
+  console logging); startup loads no simulator data and the bridge never
+  sends simulator data; see Current state.
 - v0.1.39 (2026-12-13): handoff file renamed to `AGENTS.md`, rewritten in
   English with segment rules; references updated. Delete the old handoff
   file after applying this patch.

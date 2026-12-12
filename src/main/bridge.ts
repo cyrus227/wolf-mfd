@@ -6,7 +6,7 @@ import {
   WOLFSC_SITE_ORIGIN,
 } from '../shared/types';
 import { parseShardDisplay } from '../shared/shard';
-import { computeContractStats } from '../shared/contractStats';
+import { computeContractStats, isSimulatorEvent } from '../shared/contractStats';
 import { APP_VERSION } from '../shared/version';
 
 // 網站橋接 API（WolfSCTool 雙向共享資料）。
@@ -128,7 +128,9 @@ export function sanitizeSession(s: FlightSession): Record<string, unknown> {
     auecPerHour: s.auecPerHour,
     hourlyEarnings: s.hourlyEarnings.slice(-BRIDGE_MAX_HOURLY_PER_SESSION),
     maxSpeedMps: s.maxSpeedMps, maxG: s.maxG, alertCount: s.alertCount,
-    events: s.events.slice(-BRIDGE_MAX_EVENTS_PER_SESSION).map(sanitizeEvent),
+    // 模擬事件絕不外送。
+    events: s.events.filter((e) => !isSimulatorEvent(e))
+      .slice(-BRIDGE_MAX_EVENTS_PER_SESSION).map(sanitizeEvent),
     runs: s.runs.slice(-BRIDGE_MAX_RUNS_PER_SESSION),
   };
 }
@@ -144,13 +146,34 @@ export interface BridgeDataSource {
 /** GET /api/state 內容：shard/region、session、hourly、aUEC、合約事件、飛行摘要。 */
 export function buildBridgeState(src: BridgeDataSource, now = Date.now()): Record<string, unknown> {
   const snap = src.snapshot();
+  if (snap.source === 'simulator') {
+    // 模擬資料絕不外送：只回標記與空值，合約統計為空。
+    return {
+      app: 'Wolf MFD',
+      version: APP_VERSION,
+      generatedAt: now,
+      simulated: true,
+      shard: { shardId: null, shardName: null, source: null, region: null, label: 'Shard --' },
+      telemetry: {
+        connected: false, source: 'simulator', simulated: true, hz: 0,
+        inShip: false, shipName: null, walletAuec: null,
+      },
+      session: null,
+      hourlyEarnings: [],
+      auec: { balance: null, sessionNet: null, lastFullHourPerHour: null },
+      contractEvents: [],
+      contractStats: computeContractStats([], now),
+      flightSummary: { sessionCount: 0, totalPlayMs: 0, totalNetAuec: 0 },
+      websiteImport: src.websiteImport(),
+    };
+  }
   const current = src.currentSession();
   const history = src.history();
   const shard = parseShardDisplay(snap.shardName, snap.shardId);
   const allSessions = current ? [current, ...history] : history;
   const contractEvents = allSessions
     .flatMap((s) => s.events)
-    .filter((e) => CONTRACT_TYPES.has(e.type))
+    .filter((e) => CONTRACT_TYPES.has(e.type) && !isSimulatorEvent(e))
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, 200)
     .map(sanitizeEvent);
@@ -160,6 +183,7 @@ export function buildBridgeState(src: BridgeDataSource, now = Date.now()): Recor
     app: 'Wolf MFD',
     version: APP_VERSION,
     generatedAt: now,
+    simulated: false,
     shard: {
       shardId: snap.shardId, shardName: snap.shardName, source: snap.shardSource,
       region: shard.regionLabel, label: shard.shardLabel,
@@ -257,11 +281,15 @@ export function handleBridgeRequest(
     return json(200, { ok: true, state: buildBridgeState(ctx.data, now) }, cors);
   }
   if (req.method === 'GET' && pathName === '/api/sessions') {
+    if (ctx.data.snapshot().source === 'simulator') {
+      // 模擬中絕不外送 sessions（避免模擬資料混入 web 明細）。
+      return json(200, { ok: true, simulated: true, sessions: [] }, cors);
+    }
     const current = ctx.data.currentSession();
     const sessions = (current ? [current, ...ctx.data.history()] : ctx.data.history())
       .slice(0, BRIDGE_MAX_SESSIONS)
       .map(sanitizeSession);
-    return json(200, { ok: true, sessions }, cors);
+    return json(200, { ok: true, simulated: false, sessions }, cors);
   }
   if (req.method === 'POST' && pathName === '/api/import') {
     let parsed: unknown;

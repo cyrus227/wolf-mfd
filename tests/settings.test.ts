@@ -63,3 +63,19 @@ describe('氧氣警告門檻 95/50', () => {
     expect(reverted.thresholds.oxygenCriticalPercent).toBe(10);
   });
 });
+
+describe('Simulator 啟動不載入模擬資料', () => {
+  it('預設關閉', () => {
+    expect(defaultSettings().simulatorScenario).toBeNull();
+    expect(mergeSettings(null).simulatorScenario).toBeNull();
+  });
+  it('舊設定（無版本）強制關閉一次', () => {
+    const s = mergeSettings({ simulatorScenario: 'ship_cruise' });
+    expect(s.simulatorScenario).toBeNull();
+    expect(s.simulatorDefaultsVersion).toBe(1);
+  });
+  it('遷移後手動啟用於本次執行保留（main 啟動時另行清除）', () => {
+    const s = mergeSettings({ simulatorDefaultsVersion: 1, simulatorScenario: 'ship_gpws' });
+    expect(s.simulatorScenario).toBe('ship_gpws');
+  });
+});

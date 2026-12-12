@@ -292,6 +292,8 @@ export interface AppSettings {
   gameLogPath: string;
   autoFlushSeconds: number;
   simulatorScenario: Nullable<SimulatorScenario>;
+  /** Simulator 預設值版本；<1 時舊設定強制關閉 Simulator 一次（啟動不載入模擬資料）。 */
+  simulatorDefaultsVersion: number;
   /** 煞車模型船型手動覆寫（資料集船名）；空字串 = 自動偵測。 */
   shipOverrideName: string;
   /** 艦船資料集遠端更新 URL（JSON）；空字串 = 只提示有新 patch、沿用內建。 */
@@ -330,7 +332,8 @@ export function defaultSettings(): AppSettings {
     protoPath: '',
     gameLogPath: '',
     autoFlushSeconds: 30,
-    simulatorScenario: 'ship_cruise',
+    simulatorScenario: null, // 啟動不載入模擬資料；使用者手動選情境才啟用
+    simulatorDefaultsVersion: 1,
     shipOverrideName: '',
     shipDataUpdateUrl: '',
     bridgeEnabled: false,
@@ -362,6 +365,12 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
   return {
     ...base,
     ...partial,
+    // 舊設定（無版本）強制關閉 Simulator 一次；遷移後手動啟用保留於本次執行，
+    // 但 main 啟動時一律清除，不自動恢復模擬。
+    simulatorScenario: (partial.simulatorDefaultsVersion ?? 0) < 1
+      ? null
+      : (partial.simulatorScenario ?? null),
+    simulatorDefaultsVersion: 1,
     bridgeEnabled: partial.bridgeEnabled === true,
     bridgePort,
     bridgeToken: typeof partial.bridgeToken === 'string' ? partial.bridgeToken.slice(0, 128) : '',

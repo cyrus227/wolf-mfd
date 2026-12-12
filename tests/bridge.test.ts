@@ -235,3 +235,70 @@ describe('v0.1.35 橋接 bug 修復', () => {
     expect(isSafeExternalUrl('not a url')).toBe(false);
   });
 });
+
+describe('模擬資料絕不外送', () => {
+  function simulatorDataSource(): BridgeDataSource {
+    const ds = dataSource();
+    const snap = emptySnapshot(5000);
+    snap.connected = true; snap.source = 'simulator'; snap.hz = 20;
+    snap.inShip = true; snap.shipName = '模擬船'; snap.walletAuec = 999999;
+    return { ...ds, snapshot: () => snap };
+  }
+
+  it('source=simulator 時 /api/state 回標記與空值，合約統計為空', () => {
+    const state = buildBridgeState(simulatorDataSource(), 10000) as {
+      simulated: boolean; session: unknown; hourlyEarnings: unknown[];
+      contractEvents: unknown[];
+      auec: { balance: unknown };
+      telemetry: { source: string; walletAuec: unknown; shipName: unknown };
+      contractStats: { contracts: unknown[]; totals: { completions: number } };
+      flightSummary: { sessionCount: number; totalNetAuec: number };
+    };
+    expect(state.simulated).toBe(true);
+    expect(state.session).toBeNull();
+    expect(state.hourlyEarnings).toEqual([]);
+    expect(state.contractEvents).toEqual([]);
+    expect(state.auec.balance).toBeNull();
+    expect(state.telemetry).toMatchObject({ source: 'simulator', walletAuec: null, shipName: null });
+    expect(state.contractStats.contracts).toEqual([]);
+    expect(state.contractStats.totals.completions).toBe(0);
+    expect(state.flightSummary).toMatchObject({ sessionCount: 0, totalNetAuec: 0 });
+  });
+
+  it('source=simulator 時 /api/sessions 回空並標記', () => {
+    const out = handleBridgeRequest(
+      { method: 'GET', url: '/api/sessions', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: simulatorDataSource() },
+    );
+    const body = JSON.parse(out.body) as { simulated: boolean; sessions: unknown[] };
+    expect(body.simulated).toBe(true);
+    expect(body.sessions).toEqual([]);
+  });
+
+  it('實機來源時模擬事件仍排除於 state/統計/session', () => {
+    const ds = dataSource();
+    const s = session();
+    s.events.push(
+      {
+        id: 'sim-1', timestamp: 4000, type: 'MISSION_COMPLETED',
+        title: '任務完成：模擬合約（SIM）', missionName: '模擬合約（SIM）',
+        missionId: 'sim-mission', rewardAuec: 45000,
+      },
+      {
+        id: 'e3', timestamp: 4500, type: 'AUEC_CHANGE', title: '收入',
+        auecDelta: 45000, label: '模擬合約（SIM）', missionName: '模擬合約（SIM）',
+      },
+    );
+    ds.currentSession = () => s;
+    const state = buildBridgeState(ds, 10000) as {
+      simulated: boolean;
+      contractEvents: { id: string }[];
+      contractStats: { contracts: { name: string }[] };
+      session: { events: { id: string }[] };
+    };
+    expect(state.simulated).toBe(false);
+    expect(state.contractEvents.map((e) => e.id)).not.toContain('sim-1');
+    expect(state.contractStats.contracts.map((c) => c.name)).not.toContain('模擬合約（SIM）');
+    expect(state.session.events.map((e) => e.id)).not.toContain('sim-1');
+  });
+});

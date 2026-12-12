@@ -291,7 +291,8 @@ function tick(): void {
     brakingVerticalIsProxy: braking.verticalIsProxy,
   };
   lastSnapshot = snap;
-  recorder.update(snap);
+  // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
+  if (snap.source !== 'simulator') recorder.update(snap);
   const alerts = alertEngine.evaluate(snap, settingsStore.settings, now);
   for (const a of alerts) pushAlert(a);
   if (greetingGate.poll(now)) {
@@ -544,6 +545,10 @@ function registerIpc(): void {
 
 app.whenReady().then(() => {
   settingsStore = new SettingsStore(path.join(userData(), 'settings.json'));
+  // 啟動不載入模擬資料：不自動恢復上次 Simulator 情境（手動選取僅本次執行有效）。
+  if (settingsStore.settings.simulatorScenario !== null) {
+    settingsStore.update({ simulatorScenario: null });
+  }
   shipDataStore = new ShipDataStore(path.join(userData(), 'ship-data.json'));
   fileStore = new SessionFileStore(path.join(userData(), 'sessions'));
   history = fileStore.loadHistory();

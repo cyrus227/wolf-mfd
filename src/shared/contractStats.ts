@@ -9,6 +9,15 @@ import {
 // 無配對依據的合約 perHourAuec 為 null，不編造。
 
 export const CONTRACT_STATS_MAX = 200;
+
+/** 模擬事件標記（Simulator 按鈕產生）：統計與橋接一律排除，絕不混入實測資料。 */
+export function isSimulatorEvent(e: ActivityEvent): boolean {
+  return e.id.startsWith('sim-')
+    || (e.missionId?.startsWith('sim-') ?? false)
+    || /[（(]SIM[）)]/.test(e.missionName ?? '')
+    || /[（(]SIM[）)]/.test(e.label ?? '')
+    || e.detail === 'SIM';
+}
 const UNLABELED = '未分類';
 
 interface Acc {
@@ -28,6 +37,7 @@ export function computeContractStats(
 ): ContractStatsSummary {
   const events: ActivityEvent[] = sessions
     .flatMap((s) => s.events)
+    .filter((e) => !isSimulatorEvent(e))
     .sort((a, b) => a.timestamp - b.timestamp);
 
   const byName = new Map<string, Acc>();
