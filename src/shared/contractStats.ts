@@ -1,6 +1,7 @@
 import {
   ActivityEvent, ContractStat, ContractStatsSummary, FlightSession,
 } from './types';
+import { classifyContract } from './playstyle';
 
 // 合約實測時薪統計（第一期：web 明細排行、mfd 一行摘要）。
 // 規則（agreed spec）：全部正收入計入——已標記收入歸該合約，
@@ -31,10 +32,17 @@ interface Acc {
   lastCompletedAt: number | null;
 }
 
+/**
+ * @param windowDays 時間窗（天）：null = 全部（預設，既有呼叫相容）；
+ * 30 / 7 = 只計窗內完成/收入/接取/失敗。窗前接取仍入配對佇列，
+ * 可配對窗內完成（耗時依據不因窗界遺失）；窗前完成/失敗照常消耗佇列。
+ */
 export function computeContractStats(
   sessions: Pick<FlightSession, 'events'>[],
   now = Date.now(),
+  windowDays: null | 30 | 7 = null,
 ): ContractStatsSummary {
+  const cutoff = windowDays === null ? Number.NEGATIVE_INFINITY : now - windowDays * 86400000;
   const events: ActivityEvent[] = sessions
     .flatMap((s) => s.events)
     .filter((e) => !isSimulatorEvent(e))
@@ -74,25 +82,28 @@ export function computeContractStats(
 
   for (const e of events) {
     const name = e.missionName?.trim() || null;
+    const inWindow = e.timestamp >= cutoff;
     if (e.type === 'MISSION_ACCEPTED') {
-      if (name) { acc(name).accepted++; pushQueue(acceptByName, name, e.timestamp); }
+      // 接取一律入佇列（窗前接取可配對窗內完成）；計數只計窗內。
+      if (name) { if (inWindow) acc(name).accepted++; pushQueue(acceptByName, name, e.timestamp); }
       if (e.missionId) pushQueue(acceptById, e.missionId, e.timestamp);
     } else if (e.type === 'MISSION_COMPLETED') {
-      if (!name) continue; // 無合約名的完成不建列、不猜測
+      // 先消耗配對佇列（窗前完成也要消耗，免得舊接取誤配窗內完成）。
+      const startedAt = (e.missionId ? shiftQueue(acceptById, e.missionId) : null)
+        ?? (name ? shiftQueue(acceptByName, name) : null);
+      if (!name || !inWindow) continue; // 無合約名的完成不建列、不猜測
       const a = acc(name);
       a.completions++;
       a.lastCompletedAt = e.timestamp;
-      const startedAt = (e.missionId ? shiftQueue(acceptById, e.missionId) : null)
-        ?? shiftQueue(acceptByName, name);
       if (startedAt !== null && e.timestamp > startedAt) {
         a.pairedDurations++;
         a.pairedDurationMs += e.timestamp - startedAt;
       }
     } else if (e.type === 'MISSION_FAILED') {
-      if (name) acc(name).failed++;
+      if (name && inWindow) acc(name).failed++;
       if (e.missionId) shiftQueue(acceptById, e.missionId);
       if (name) shiftQueue(acceptByName, name);
-    } else if (e.type === 'AUEC_CHANGE' && (e.auecDelta ?? 0) > 0) {
+    } else if (e.type === 'AUEC_CHANGE' && (e.auecDelta ?? 0) > 0 && inWindow) {
       const label = (e.label ?? '').trim();
       const target = name && name !== UNLABELED
         ? name
@@ -127,6 +138,7 @@ export function computeContractStats(
         : null;
       return {
         name: a.name,
+        category: classifyContract(a.name),
         accepted: a.accepted,
         completions: a.completions,
         failed: a.failed,

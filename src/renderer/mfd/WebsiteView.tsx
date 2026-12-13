@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
-import { Copy, ExternalLink, Globe, RotateCcw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, Coins, Copy, ExternalLink, Globe, RotateCcw } from 'lucide-react';
 import { AppSettings, AppState, WOLFSC_SITE_URL, fmtAuec } from '../../shared/types';
+import {
+  BridgePanelState, estimateIncome, initBridgePanel, isBridgeConnected,
+  syncBridgePanel, toggleBridgePanel,
+} from '../../shared/websitePanel';
 
-// 網站分頁：不嵌入 web，只放連結按鈕（系統瀏覽器開啟）＋橋接狀態/摘要小卡。
-// 明細在 web，mfd 只顯示摘要（最高時薪/藍圖提醒），避免重複顯示。
+// 網站分頁：收入卡（預估收入/最高實測時薪/最高玩法時薪）置頂，其次網站連結＋摘要小卡，
+// 最後橋接面板（連線成功自動摺疊）。不嵌入 web；明細在 web，mfd 只顯示摘要，避免重複。
 export function WebsiteView({ state, update }: {
   state: AppState;
   update: (partial: Partial<AppSettings>) => void;
@@ -16,8 +20,50 @@ export function WebsiteView({ state, update }: {
     catch { setBridgeCopied(''); }
   };
   const imp = state.websiteImport;
+  const connected = isBridgeConnected(bridge);
+  const [bridgePanel, setBridgePanel] = useState<BridgePanelState>(() => initBridgePanel(connected));
+  // 只在連線狀態變化時自動摺疊/展開；手動展開後 web 輪詢不會立即收起。
+  useEffect(() => { setBridgePanel((prev) => syncBridgePanel(prev, connected)); }, [connected]);
+  const income = estimateIncome({
+    lastFullHourPerHour: state.currentSession?.auecPerHour ?? null,
+    lastFullHourIndex: state.currentSession?.hourlyEarnings.length ?? null,
+    websiteEstimatedIncomeAuec: imp?.estimatedIncomeAuec ?? null,
+    topPlaystylePerHourAuec: state.topPlaystyle?.perHourAuec ?? null,
+    topPlaystyleLabelZh: state.topPlaystyle?.labelZh ?? null,
+    topContractPerHourAuec: state.topContract?.perHourAuec ?? null,
+    topContractName: state.topContract?.name ?? null,
+  });
   return (
     <div className="website-page">
+      <section className="panel income-card">
+        <h2><Coins size={14} /> 收入 INCOME</h2>
+        <div className="income-grid">
+          <div className="income-tile">
+            <div className="label">預估收入</div>
+            <div className="income-value">{income.amountAuec === null ? '--' : fmtAuec(income.amountAuec)} <small>aUEC</small></div>
+            <div className="note">{income.basisZh}</div>
+          </div>
+          <div className="income-tile">
+            <div className="label">最高實測時薪</div>
+            <div className="income-value">
+              {state.topContract?.perHourAuec == null ? '--' : fmtAuec(state.topContract.perHourAuec)} <small>aUEC/hr</small>
+            </div>
+            <div className="note">{state.topContract ? state.topContract.name : '尚無實測時薪合約'}</div>
+          </div>
+          <div className="income-tile">
+            <div className="label">最高玩法時薪</div>
+            <div className="income-value">
+              {state.topPlaystyle?.perHourAuec == null ? '--' : fmtAuec(state.topPlaystyle.perHourAuec)} <small>aUEC/hr</small>
+            </div>
+            <div className="note">
+              {state.topPlaystyle
+                ? `${state.topPlaystyle.labelZh} · 完成 ${state.topPlaystyle.completions} 次`
+                : '尚無玩法時薪資料'}
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="panel website-summary">
         <h2><Globe size={14} /> 網站 WOLFSC TOOL</h2>
         <div className="website-summary-row">
@@ -25,14 +71,13 @@ export function WebsiteView({ state, update }: {
             <ExternalLink size={13} /> 開啟網站
           </button>
           <span className="status-chip">
-            橋接 <b>{bridge.enabled ? (bridge.running ? `執行中 ${bridge.apiBase}` : '啟動中/失敗') : '關閉（下方開啟）'}</b>
+            橋接 <b>{bridge.enabled ? (bridge.running ? `執行中 ${bridge.apiBase}` : '啟動中/失敗') : '關閉（下方橋接面板開啟）'}</b>
           </span>
           {imp ? (
             <>
               <span className="status-chip">藍圖 <b>{imp.blueprintsObtained ?? '--'} / {imp.blueprintsTotal ?? '--'}</b></span>
               <span className="status-chip">追蹤物品 <b>{imp.trackedItems ?? '--'}</b></span>
               <span className="status-chip">合約完成 <b>{imp.contractsCompleted ?? '--'}</b></span>
-              <span className="status-chip">預估收入 <b>{fmtAuec(imp.estimatedIncomeAuec)} aUEC</b></span>
               <span className="status-chip">網站回傳 <b>{new Date(imp.updatedAt).toLocaleTimeString()}</b></span>
             </>
           ) : (
@@ -43,20 +88,33 @@ export function WebsiteView({ state, update }: {
               藍圖提醒 <b>{state.blueprintReminder.contract} · 未取得 {state.blueprintReminder.missingCount} 張</b>
             </span>
           )}
-          {state.topContract && (
+          {state.blackboxSummary.latest && (
             <span className="status-chip">
-              最高實測時薪 <b>{state.topContract.name} · {fmtAuec(state.topContract.perHourAuec)} aUEC/hr</b>
+              黑盒子 <b>{state.blackboxSummary.latest.title} · {new Date(state.blackboxSummary.latest.triggeredAt).toLocaleString()}（共 {state.blackboxSummary.count} 筆）</b>
             </span>
           )}
         </div>
         <p className="note">
           {WOLFSC_SITE_URL}（系統瀏覽器開啟，不嵌入 mfd）。
-          雙向共享：下方開啟橋接後，於 web 以 <code>WolfScBridge.configure</code> 設定 API 位址與 token 一次。
+          雙向共享：下方橋接面板開啟後，於 web 以 <code>WolfScBridge.configure</code> 設定 API 位址與 token 一次。
         </p>
       </section>
 
       <section className="panel">
-        <h2>網站橋接 WOLFSC TOOL BRIDGE</h2>
+        <div className="bridge-panel-head">
+          <h2>網站橋接 WOLFSC TOOL BRIDGE</h2>
+          <span className="status-chip">
+            {connected
+              ? <>已連線 <b>最近成功 {new Date(Math.max(bridge.lastRequestAt ?? 0, bridge.lastImportAt ?? 0)).toLocaleTimeString()}</b></>
+              : <b>{bridge.enabled ? (bridge.running ? '等待網站連線' : '未執行') : '關閉'}</b>}
+          </span>
+          <button className="btn" aria-expanded={bridgePanel.expanded}
+            onClick={() => setBridgePanel((prev) => toggleBridgePanel(prev))}>
+            {bridgePanel.expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            {bridgePanel.expanded ? '摺疊' : '展開設定'}
+          </button>
+        </div>
+        {bridgePanel.expanded && (<>
         <p className="note">
           與 https://cyrus227.github.io/WolfSCTool/ 雙向共享資料。預設關閉；開啟後僅監聽
           本機 127.0.0.1，CORS 只允許該網站 origin，所有請求需 token。
@@ -70,7 +128,7 @@ export function WebsiteView({ state, update }: {
             onChange={(e) => update({ bridgeEnabled: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>API 位址<small>端點 GET /api/state、GET /api/sessions、POST /api/import（皆需 token）</small></label>
+          <label>API 位址<small>端點 GET /api/state、GET /api/sessions、GET /api/blackbox、POST /api/import（皆需 token）</small></label>
           <code>{state.bridge.apiBase}</code>
           <button className="btn" onClick={() => void copyText('api', state.bridge.apiBase)}>
             <Copy size={13} /> {bridgeCopied === 'api' ? '已複製' : '複製位址'}
@@ -95,12 +153,13 @@ export function WebsiteView({ state, update }: {
           連線狀態：{state.bridge.enabled
             ? state.bridge.running ? '執行中' : '未執行（見上方訊息）'
             : '關閉'}
-          {' '}· 最近請求 {state.bridge.lastRequestAt ? new Date(state.bridge.lastRequestAt).toLocaleTimeString() : '--'}
+          {' '}· 最近成功請求 {state.bridge.lastRequestAt ? new Date(state.bridge.lastRequestAt).toLocaleTimeString() : '--'}
           {' '}· 最近網站回傳 {state.bridge.lastImportAt ? new Date(state.bridge.lastImportAt).toLocaleTimeString() : '--'}
           {state.websiteImport
             ? ` · 已存網站摘要（藍圖 ${state.websiteImport.blueprintsObtained ?? '--'}/${state.websiteImport.blueprintsTotal ?? '--'}、追蹤物品 ${state.websiteImport.trackedItems ?? '--'}）`
             : ' · 尚無網站回傳摘要'}
         </p>
+        </>)}
       </section>
 
     </div>

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
-import { AppState, fmtNum, resolveThresholds } from '../../shared/types';
+import { AppState, CockpitButtonId, fmtNum, resolveThresholds } from '../../shared/types';
 import { Bar } from './components';
 
 export function ShipMfdView({ state }: { state: AppState }) {
@@ -19,6 +19,27 @@ export function ShipMfdView({ state }: { state: AppState }) {
   // 4.10 LIVE 無護盾/船體/Master Mode 等 5.0 欄位；live 缺值時註明，避免誤認故障
   const liveMissing = snap.source === 'grpc';
   const liveNote = <span className="unsupported-badge">4.10.3 不支援</span>;
+  const [pressBusy, setPressBusy] = useState<CockpitButtonId | null>(null);
+  const [pressFeedback, setPressFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
+  const keySendEnabled = state.settings.keySendEnabled;
+  const press = async (button: CockpitButtonId) => {
+    if (pressBusy) return;
+    setPressBusy(button);
+    try {
+      const r = await window.mfdApi?.cockpitPress(button);
+      setPressFeedback(r
+        ? { ok: r.ok, message: r.message }
+        : { ok: false, message: '非 Electron 環境，無法送鍵' });
+    } catch {
+      setPressFeedback({ ok: false, message: '送鍵失敗（IPC 錯誤）' });
+    } finally {
+      setPressBusy(null);
+      if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+      feedbackTimer.current = setTimeout(() => setPressFeedback(null), 3000);
+    }
+  };
 
   return (
     <div className="grid-3 fit-page ship-fit">
@@ -107,20 +128,43 @@ export function ShipMfdView({ state }: { state: AppState }) {
       </section>
 
       <section className="panel cockpit-panel">
-        <h2><SlidersHorizontal size={15} /> 座艙狀態（唯讀模式）</h2>
-        <p className="note">第一版唯讀：不啟用 TriggerAction 雙向控制，以下僅顯示狀態、不可點擊控制飛船。</p>
+        <h2><SlidersHorizontal size={15} /> 座艙狀態{keySendEnabled ? '（一按一鍵）' : '（唯讀模式）'}</h2>
+        <p className="note cockpit-note" title={pressFeedback?.message ?? undefined}
+          style={pressFeedback ? { color: pressFeedback.ok ? '#3ddc84' : '#ff3b30' } : undefined}>
+          {pressFeedback
+            ? pressFeedback.message
+            : keySendEnabled
+              ? '一按一鍵已啟用：點擊送出對應鍵盤綁定（無序列/自動觸發）；Simulator 中禁用。'
+              : '唯讀模式：僅顯示狀態與綁定鍵，不可點擊控制飛船（設定頁可 opt-in 一按一鍵）。'}
+        </p>
         <div className="button-box">
           {([
-            ['起落架 GEAR', boolText(s.gearDown, 'DOWN', 'UP'), s.gearDown === true, false],
-            ['VTOL', boolText(s.vtol, 'ENGAGED', 'OFF'), s.vtol === true, liveMissing && s.vtol === null],
-            ['MASTER MODE', s.masterMode ?? '--', !!s.masterMode, liveMissing && s.masterMode === null],
-            ['量子 QT', s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'), s.quantumReady === true || s.quantumActive === true, liveMissing && s.quantumReady === null && !s.quantumActive],
-          ] as [string, string, boolean, boolean][]).map(([label, value, on, na]) => (
-            <div className={`bb-btn ${on ? 'on' : ''}${na ? ' unsupported-cell' : ''}`} key={label} aria-disabled="true">
-              {label}<span className="bb-state">{value}</span>
-              {na && liveNote}
-            </div>
-          ))}
+            ['gear', '起落架 GEAR', boolText(s.gearDown, 'DOWN', 'UP'), s.gearDown === true, false],
+            ['vtol', 'VTOL', boolText(s.vtol, 'ENGAGED', 'OFF'), s.vtol === true, liveMissing && s.vtol === null],
+            ['masterMode', 'MASTER MODE', s.masterMode ?? '--', !!s.masterMode, liveMissing && s.masterMode === null],
+            ['qt', '量子 QT', s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'), s.quantumReady === true || s.quantumActive === true, liveMissing && s.quantumReady === null && !s.quantumActive],
+          ] as [CockpitButtonId, string, string, boolean, boolean][]).map(([id, label, value, on, na]) => {
+            const binding = state.keyBindings.buttons[id];
+            const disabled = !keySendEnabled || !binding.available
+              || snap.source === 'simulator' || pressBusy !== null;
+            const title = !keySendEnabled
+              ? `唯讀模式（綁定 ${binding.label}）；設定頁 opt-in 後可點擊`
+              : snap.source === 'simulator'
+                ? 'Simulator 啟用中，不送鍵'
+                : binding.available
+                  ? `送出 ${binding.label}（${binding.action}）`
+                  : (binding.reason ?? '無可用綁定');
+            return (
+              <button type="button"
+                className={`bb-btn ${on ? 'on' : ''}${na ? ' unsupported-cell' : ''}${pressBusy === id ? ' pressing' : ''}`}
+                key={id} disabled={disabled} title={title}
+                onClick={() => void press(id)}>
+                {label}<span className="bb-state">{value}</span>
+                <span className="bb-bind">[{binding.label}]</span>
+                {na && liveNote}
+              </button>
+            );
+          })}
         </div>
         <div className="subsystem-list">
           <div className="label fit-mb">子系統 SUBSYSTEMS（唯讀狀態）</div>

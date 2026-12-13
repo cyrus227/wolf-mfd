@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, FolderOpen, Play, RotateCcw } from 'lucide-react';
+import { Copy, Download, FolderOpen, Play, RefreshCw, RotateCcw } from 'lucide-react';
 import {
-  AppSettings, AppState, DEFAULT_OFF_CUES, DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES,
-  SIMULATOR_SCENARIOS, SimulatorScenario, Thresholds, VOICE_CUES,
+  AppSettings, AppState, CockpitButtonId, DEFAULT_OFF_CUES, DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES,
+  KeySendMode, SIMULATOR_SCENARIOS, SimulatorScenario, Thresholds, VOICE_CUES,
   UserCfgWriteResult, WizardReport,
 } from '../../shared/types';
 import { voiceEngine } from '../audio/wolfVoiceEngine';
@@ -20,7 +20,7 @@ server.game.telemetry.debug.displayinfo = 1
 # 無此 cvar 時改由 Game.log 解析 shard，解析不到顯示 Shard --。
 
 # 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。
-# 本程式第一版唯讀，不會送出任何控制指令到遊戲。`;
+# 本程式預設唯讀；座艙一按一鍵為 opt-in（預設關），啟用後點擊座艙磚送出鍵盤綁定。`;
 
 const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[] = [
   { key: 'shieldLowPercent', label: '護盾偏低門檻 %' },
@@ -102,12 +102,59 @@ export function SettingsView({ state, update }: {
   };
 
   const [debugMsg, setDebugMsg] = useState('');
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [confirmDeps, setConfirmDeps] = useState(false);
+  const runUpdate = async (fn: (() => Promise<unknown>) | undefined) => {
+    if (!fn) return;
+    setUpdateBusy(true);
+    try { await fn(); } finally { setUpdateBusy(false); }
+  };
   const exportDebug = async () => {
     const r = await window.mfdApi?.exportDebugLog();
     setDebugMsg(r ? `已匯出：${r.file}` : '匯出失敗（非 Electron 環境）');
   };
   return (
     <div>
+      <section className="panel">
+        <h2>更新 UPDATER</h2>
+        <p className="note">
+          公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校验、
+          備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。
+          相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。
+        </p>
+        <div className="setting-row">
+          <label>版本<small>
+            目前 v{state.updater.currentVersion}
+            {state.updater.latestVersion ? ` · 最新 v${state.updater.latestVersion}` : ''}
+            {state.updater.backupVersion ? ` · 可回復 v${state.updater.backupVersion}` : ''}
+          </small></label>
+          <span>{state.updater.message}</span>
+        </div>
+        {state.updater.notes && <p className="note">{state.updater.notes}</p>}
+        {state.updater.dependenciesChanged && state.updater.state !== 'up-to-date' && (
+          <div className="setting-row">
+            <label>相依變更確認<small>勾選後按更新將執行 npm install（含 install scripts）；未勾選不會下載或覆寫</small></label>
+            <input type="checkbox" checked={confirmDeps}
+              onChange={(e) => setConfirmDeps(e.target.checked)} />
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" disabled={updateBusy}
+            onClick={() => void runUpdate(() => window.mfdApi!.updateCheck())}>
+            <RefreshCw size={13} /> 檢查更新
+          </button>
+          <button className="btn primary" disabled={updateBusy
+            || (state.updater.state !== 'available' && state.updater.state !== 'needs-dependency-confirm')}
+            onClick={() => void runUpdate(() => window.mfdApi!.updateInstall(confirmDeps))}>
+            <Download size={13} /> 更新並重啟
+          </button>
+          <button className="btn" disabled={updateBusy || !state.updater.backupVersion}
+            onClick={() => void runUpdate(() => window.mfdApi!.updateRollback())}>
+            <RotateCcw size={13} /> 回復上一版
+          </button>
+        </div>
+      </section>
+
       <section className="panel">
         <h2>除錯 DEBUG LOG</h2>
         <p className="note">匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。</p>
@@ -144,6 +191,54 @@ export function SettingsView({ state, update }: {
         {s.simulatorScenario && (
           <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
         )}
+      </section>
+
+
+      <section className="panel">
+        <h2>座艙一按一鍵 COCKPIT KEY SEND（opt-in）</h2>
+        <p className="note" style={{ color: '#ffb020' }}>
+          風險警告：啟用後點擊座艙磚會向遊戲送出模擬鍵盤輸入，屬 macro／simulated input 灰區；
+          官方 ToS 禁止 “auto”／“macro” software，可能導致帳號處罰直至終止。預設關閉（唯讀），
+          僅在你接受風險後開啟。限制：一按一鍵、無序列、無自動觸發、Simulator 中禁用，
+          不使用 TriggerAction／驅動注入／程序注入。
+        </p>
+        <div className="setting-row">
+          <label>啟用一按一鍵<small>關閉即回復唯讀模式；座艙磚僅顯示狀態與綁定鍵</small></label>
+          <input type="checkbox" checked={s.keySendEnabled}
+            onChange={(e) => update({ keySendEnabled: e.target.checked })} />
+        </div>
+        <div className="setting-row">
+          <label>送鍵模式<small>PostMessage 未聚焦優先（只回報已投遞，遊戲是否接受未確認）；切前景模式會先把遊戲切至前景再送鍵</small></label>
+          <select value={s.keySendMode} style={{ maxWidth: 300 }}
+            onChange={(e) => update({ keySendMode: e.target.value as KeySendMode })}>
+            <option value="postmessage">PostMessage（未聚焦優先）</option>
+            <option value="focus-sendinput">切前景後送鍵（focus-sendinput）</option>
+          </select>
+        </div>
+        <p className="note">
+          綁定來源：{state.keyBindings.message}
+          {state.keyBindings.path ? <><br />{state.keyBindings.path}</> : null}
+          {state.keyBindings.checkedAt
+            ? <><br />上次讀取 {new Date(state.keyBindings.checkedAt).toLocaleTimeString()}（重新連線或變更設定後重讀）</>
+            : null}
+        </p>
+        {([
+          ['gear', '起落架 GEAR'], ['vtol', 'VTOL'],
+          ['masterMode', 'MASTER MODE'], ['qt', '量子 QT'],
+        ] as [CockpitButtonId, string][]).map(([id, label]) => {
+          const b = state.keyBindings.buttons[id];
+          return (
+            <div className="setting-row" key={id}>
+              <label>{label}<small>{b.action} · 來源 {b.source} · 按住 {b.holdMs}ms{b.reason ? ` · ${b.reason}` : ''}</small></label>
+              <b style={{ color: b.available ? 'var(--cyan)' : '#ff3b30' }}>[{b.label}]</b>
+            </div>
+          );
+        })}
+        <p className="note">
+          最後送鍵結果：{state.lastKeySend
+            ? `${new Date(state.lastKeySend.at).toLocaleTimeString()} · ${state.lastKeySend.ok ? '成功' : '失敗'} · ${state.lastKeySend.message}`
+            : '尚未送鍵'}
+        </p>
       </section>
 
       <section className="panel">

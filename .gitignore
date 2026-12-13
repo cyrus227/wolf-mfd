@@ -16,3 +16,10 @@ exports/
 sessions/
 website-import.json
 /custom-audio/
+
+# Muse x Antigravity collab & local secrets
+.collab/
+.env
+*.pem
+*.key
+

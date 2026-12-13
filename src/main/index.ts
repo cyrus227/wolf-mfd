@@ -3,8 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   ActivityEvent, AlertEvent, AppSettings, AppState, BridgeStatus, ConnectionStatus,
-  BlueprintReminder, ContractStat, FlightSession, LocalizationStatus, SimulatorScenario,
-  TelemetrySnapshot, WebsiteImportSummary,
+  BlueprintReminder, ContractStat, FlightSession, LocalizationStatus, PlaystyleStat,
+  SimulatorScenario, TelemetrySnapshot, WebsiteImportSummary,
   WOLFSC_SITE_URL, emptySnapshot,
 } from '../shared/types';
 import { Simulator } from '../shared/simulator';
@@ -30,11 +30,18 @@ import { BridgeServer, generateBridgeToken, sanitizeWebsiteImport } from './brid
 import { loadLocalization } from './localization';
 import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
 import { APP_VERSION } from '../shared/version';
-import { computeContractStats, topContractStat } from '../shared/contractStats';
+import { computeContractStats, isSimulatorEvent, topContractStat } from '../shared/contractStats';
+import { groupPlaystyles, topPlaystyle } from '../shared/playstyle';
+import { BlackBoxRecorder, sampleFromSnapshot } from './blackbox';
 import { findBlueprintReminder } from '../shared/blueprintReminder';
+import { KeyBindingsStore } from './keyBindings';
+import { KeySendGate, sendCockpitKey, validateCockpitPress } from './keySender';
+import { KeySendResult, isCockpitButtonId } from '../shared/keyBindings';
+import { UpdaterService } from './updater';
 
 // 主程序 State Hub：Telemetry（gRPC 唯讀 / Simulator 降級）+ Game.log →
-// 警報引擎 + 紀錄器 → IPC 推送雙 renderer。第一版不啟用任何雙向控制。
+// 警報引擎 + 紀錄器 → IPC 推送雙 renderer。預設唯讀；座艙一按一鍵為
+// opt-in 例外（使用者接受風險後開啟），仍禁 TriggerAction/序列/自動觸發。
 
 let windows: WindowHandles | null = null;
 let settingsStore: SettingsStore;
@@ -67,9 +74,16 @@ let localizationStatus: LocalizationStatus = {
   message: '語言包尚未載入',
 };
 let blueprintReminder: BlueprintReminder | null = null;
-let topContractCache: { key: string; value: ContractStat | null } = { key: '', value: null };
+let topStatsCache: {
+  key: string; contract: ContractStat | null; playstyle: PlaystyleStat | null;
+} = { key: '', contract: null, playstyle: null };
+let blackbox: BlackBoxRecorder | null = null;
 let bridgeServer: BridgeServer | null = null;
 let websiteImport: WebsiteImportSummary | null = null;
+const keyBindingsStore = new KeyBindingsStore();
+const keySendGate = new KeySendGate();
+let lastKeySend: KeySendResult | null = null;
+let updater: UpdaterService | null = null;
 
 const userData = () => app.getPath('userData');
 const customAudioDir = () => path.join(userData(), 'custom-audio');
@@ -145,6 +159,8 @@ function syncBridge(): void {
         history: () => history,
         websiteImport: () => websiteImport,
         onImport: (summary) => saveWebsiteImport(summary),
+        blackboxList: () => blackbox?.listSummaries() ?? [],
+        blackboxRecord: (id) => blackbox?.getRecord(id) ?? null,
       },
       () => { broadcast(true); },
     );
@@ -169,15 +185,20 @@ function currentSnapshot(now: number): TelemetrySnapshot {
   return empty;
 }
 
-/** 最高實測時薪合約一行摘要（快取：事件總數/最後事件不變不重算）。 */
-function currentTopContract(): ContractStat | null {
+/** 最高實測時薪合約 + 最高玩法時薪一行摘要（快取：事件總數/最後事件不變不重算）。 */
+function currentTopStats(): { contract: ContractStat | null; playstyle: PlaystyleStat | null } {
   const all = recorder.current ? [recorder.current, ...history] : history;
   const lastEvent = recorder.current?.events[recorder.current.events.length - 1];
   const key = `${all.length}:${all.reduce((s, x) => s + x.events.length, 0)}:${lastEvent?.id ?? ''}:${recorder.current?.netAuec ?? ''}`;
-  if (topContractCache.key !== key) {
-    topContractCache = { key, value: topContractStat(computeContractStats(all)) };
+  if (topStatsCache.key !== key) {
+    const stats = computeContractStats(all);
+    topStatsCache = {
+      key,
+      contract: topContractStat(stats),
+      playstyle: topPlaystyle(groupPlaystyles(stats.contracts)),
+    };
   }
-  return topContractCache.value;
+  return topStatsCache;
 }
 
 function buildState(newAlerts: AlertEvent[]): AppState {
@@ -195,9 +216,20 @@ function buildState(newAlerts: AlertEvent[]): AppState {
     bridge: bridgeStatus(),
     websiteImport,
     localization: localizationStatus,
-    topContract: currentTopContract(),
+    topContract: currentTopStats().contract,
+    topPlaystyle: currentTopStats().playstyle,
+    blackboxSummary: {
+      count: blackbox?.count ?? 0,
+      latest: blackbox?.latestSummary() ?? null,
+    },
     blueprintReminder,
-    readonlyMode: true,
+    keyBindings: keyBindingsStore.state,
+    lastKeySend,
+    updater: updater?.currentStatus ?? {
+      state: 'idle', currentVersion: APP_VERSION, latestVersion: null, notes: '',
+      dependenciesChanged: false, message: '尚未檢查更新', lastCheckedAt: null, backupVersion: null,
+    },
+    readonlyMode: !settingsStore.settings.keySendEnabled,
   };
 }
 
@@ -222,10 +254,30 @@ function pushAlert(alert: AlertEvent): void {
     id: alert.id, timestamp: alert.timestamp, type: 'ALERT',
     title: `${alert.level} ${alert.titleZh}`, detail: alert.detail,
   });
+  // 黑盒子：警報事件記入（模擬/測試警報排除）；CRITICAL 且實機來源才觸發擷取。
+  if (blackbox && lastSnapshot?.source !== 'simulator' && !alert.id.startsWith('test-')) {
+    blackbox.recordEvent({
+      t: alert.timestamp, kind: 'alert', level: alert.level,
+      title: `${alert.level} ${alert.titleZh}`, detail: alert.detail || null,
+    });
+    if (alert.level === 'CRITICAL' && lastSnapshot?.source === 'grpc') {
+      blackbox.trigger('CRITICAL', alert.titleZh, alert.timestamp);
+    }
+  }
 }
 
 function addActivity(event: ActivityEvent): void {
   recorder.addEvent(event);
+  // 黑盒子：活動事件記入（模擬事件排除）；死亡/載具摧毀觸發擷取。
+  if (blackbox && !isSimulatorEvent(event)) {
+    blackbox.recordEvent({
+      t: event.timestamp, kind: 'activity', level: null,
+      title: event.title, detail: event.detail ?? null,
+    });
+    if (event.type === 'DEATH' || event.type === 'VEHICLE_DESTROY') {
+      blackbox.trigger(event.type, event.title, event.timestamp);
+    }
+  }
   // 藍圖掉落提醒：接取合約時查 web 回傳對照，未取得藍圖才提醒一行＋語音。
   if (event.type === 'MISSION_ACCEPTED' && event.missionName) {
     const reminder = findBlueprintReminder(
@@ -284,6 +336,11 @@ function tick(): void {
     brakingVerticalIsProxy: braking.verticalIsProxy,
   };
   lastSnapshot = snap;
+  // 黑盒子只收實機 gRPC 樣本（模擬絕不入）；poll 讓到期擷取無新樣本也寫檔。
+  if (blackbox) {
+    if (snap.source === 'grpc') blackbox.addSample(sampleFromSnapshot(snap));
+    blackbox.poll(now);
+  }
   // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
   if (snap.source !== 'simulator') recorder.update(snap);
   const alerts = alertEngine.evaluate(snap, settingsStore.settings, now);
@@ -304,6 +361,7 @@ function startConnections(): void {
   const s = settingsStore.settings;
   grpc.start(s.grpcHost, s.grpcPort, s.protoPath);
   gameLogPath = detectGameLogPath(s.gameLogPath);
+  keyBindingsStore.load(gameLogPath, true); // connections restart 後重讀綁定
   // 語言包唯讀載入：翻譯合約名正規化為英文 canonical；找不到降級原文。
   const loaded = loadLocalization(gameLogPath);
   localizationStatus = loaded.status;
@@ -351,6 +409,7 @@ function registerIpc(): void {
       shipTrend.reset();
     }
     if (partial.autoFlushSeconds !== undefined) scheduleFlush();
+    keyBindingsStore.load(gameLogPath, true); // settings 變更後重讀 actionmaps 綁定
     if (partial.bridgeEnabled !== undefined || partial.bridgePort !== undefined ||
         partial.bridgeToken !== undefined) {
       if (before.bridgeEnabled !== next.bridgeEnabled || before.bridgePort !== next.bridgePort ||
@@ -390,6 +449,44 @@ function registerIpc(): void {
     else if (kind === 'vehicle-destroy') addActivity({ id: `sim-${now}`, timestamp: now, type: 'VEHICLE_DESTROY', title: '載具軟死（模擬 Game.log）', detail: 'SIM' });
     tick();
     broadcast(true);
+  });
+
+  // 座艙一按一鍵（opt-in）：白名單四按鈕、非 Simulator、同時一鍵、
+  // 500ms cooldown、無 queue/序列/自動觸發。main 全面驗證，不信任 renderer。
+  ipcMain.handle('cockpit:press', async (_e, button: unknown) => {
+    const mode = settingsStore.settings.keySendMode;
+    keyBindingsStore.load(gameLogPath); // mtime 快取；綁定變更即時反映
+    const binding = isCockpitButtonId(button)
+      ? keyBindingsStore.state.buttons[button] : null;
+    const gate = validateCockpitPress({
+      button,
+      enabled: settingsStore.settings.keySendEnabled,
+      source: lastSnapshot?.source ?? null,
+      binding,
+      busy: keySendGate.busy,
+      lastStartedAt: keySendGate.lastStartedAt,
+      now: Date.now(),
+    });
+    if (!gate.ok) {
+      lastKeySend = { ok: false, message: gate.message, mode, button: gate.button, at: Date.now() };
+      broadcast(true);
+      return lastKeySend;
+    }
+    if (!keySendGate.tryAcquire(Date.now())) {
+      lastKeySend = {
+        ok: false, mode, button: gate.button, at: Date.now(),
+        message: '上一鍵送出中或冷卻中，不排隊（無序列）',
+      };
+      broadcast(true);
+      return lastKeySend;
+    }
+    try {
+      lastKeySend = await sendCockpitKey(gate.button, binding!, mode);
+    } finally {
+      keySendGate.release();
+    }
+    broadcast(true);
+    return lastKeySend;
   });
 
   ipcMain.handle('recorder:startRun', (_e, name: string) => {
@@ -526,6 +623,23 @@ function registerIpc(): void {
   });
   ipcMain.handle('website:openExternal', async () => { await shell.openExternal(WOLFSC_SITE_URL); });
 
+  // Updater：公開 release repo 檢查/更新/回復（main 驗證 SHA 與路徑白名單）。
+  ipcMain.handle('update:check', async () => {
+    const st = await updater?.check();
+    broadcast(true);
+    return st;
+  });
+  ipcMain.handle('update:install', async (_e, confirmDependencies: unknown) => {
+    const st = await updater?.install(confirmDependencies === true);
+    broadcast(true);
+    return st;
+  });
+  ipcMain.handle('update:rollback', async () => {
+    const st = await updater?.rollback();
+    broadcast(true);
+    return st;
+  });
+
   // 合規版連線精靈：唯讀檢查（環境變數/TCP/.proto 格式/gRPC 狀態），
   // 不產生 .proto、不讀取遊戲程序、不送控制指令。
   // 一鍵寫入 USER.cfg displayinfo：僅使用者按鈕授權時執行，備份 .bak 後 upsert。
@@ -586,6 +700,22 @@ app.whenReady().then(() => {
   }
   fs.mkdirSync(customAudioDir(), { recursive: true });
   loadWebsiteImport();
+  // 黑盒子：載入既有紀錄清單（userData/blackbox/，上限 50 筆）。
+  blackbox = new BlackBoxRecorder(path.join(userData(), 'blackbox'));
+  blackbox.loadExisting();
+
+  // Updater：專案根目錄 = dist/main 上兩層；打包版停用原始碼更新。
+  updater = new UpdaterService({
+    projectRoot: path.resolve(__dirname, '..', '..'),
+    userDataDir: userData(),
+    currentVersion: APP_VERSION,
+    packaged: app.isPackaged,
+    onStatus: () => broadcast(true),
+    quitApp: () => {
+      (app as unknown as { isQuitting?: boolean }).isQuitting = true;
+      app.quit();
+    },
+  });
 
   grpc = new GrpcTelemetryClient(
     (snap) => { latestGrpc = snap; },
@@ -638,13 +768,15 @@ app.whenReady().then(() => {
   // 啟動時檢查艦船資料集 patch（非阻塞；失敗沿用內建/快取）。
   void shipDataStore.checkForUpdate(settingsStore.settings.shipDataUpdateUrl)
     .then(() => broadcast(true));
+  // 啟動檢查 mfd 更新（非阻塞；失敗靜默只記錄狀態）。
+  void updater.check().then(() => broadcast(true));
   tickTimer = setInterval(tick, 250);
   tick();
   broadcast(true);
   // 啟動語音 cue（renderer 依逐條開關決定是否播報）
   pushAlert({
     id: `boot-${Date.now()}`, key: 'systems_online', level: 'INFO',
-    titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動', detail: '唯讀模式', value: null, timestamp: Date.now(),
+    titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動', detail: settingsStore.settings.keySendEnabled ? '一按一鍵已啟用（opt-in）' : '唯讀模式', value: null, timestamp: Date.now(),
   });
   setTimeout(() => broadcast(true), 800);
 });
@@ -656,6 +788,7 @@ app.on('before-quit', () => {
   grpc?.stop();
   gameLog?.stop();
   bridgeServer?.stop();
+  blackbox?.finalizeNow(); // 擷取中直接寫檔，不等 60 秒到期
   const done = recorder.finish(Date.now());
   if (done) {
     history = [done, ...history].slice(0, 200);

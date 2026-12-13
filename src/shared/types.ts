@@ -2,6 +2,11 @@
 // 原則：live Telemetry 沒有的欄位一律 nullable，UI 顯示 -- / N/A，不假裝有資料。
 // 沒有 pitch/roll（人工地平線不可宣稱）；護盾方向未確認，只標 A-D。
 
+import type { KeyBindingsState, KeySendMode, KeySendResult } from './keyBindings';
+export type { KeyBindingsState, KeySendMode, KeySendResult, CockpitButtonId, CockpitKeyBinding } from './keyBindings';
+import type { UpdateStatus } from './updater';
+export type { UpdateStatus, UpdateStateKind, UpdateManifest } from './updater';
+
 export type Nullable<T> = T | null;
 
 export type SimulatorScenario =
@@ -304,6 +309,10 @@ export interface AppSettings {
   bridgePort: number;
   /** 橋接 token（本機設定保存；空字串時 main 啟動自動產生）。 */
   bridgeToken: string;
+  /** 座艙一按一鍵 opt-in（預設關＝唯讀；使用者接受 ToS/帳號風險後才開啟）。 */
+  keySendEnabled: boolean;
+  /** 送鍵模式：postmessage 未聚焦優先；focus-sendinput 切前景後送鍵。 */
+  keySendMode: KeySendMode;
 }
 
 export function defaultSettings(): AppSettings {
@@ -339,6 +348,8 @@ export function defaultSettings(): AppSettings {
     bridgeEnabled: false,
     bridgePort: 2943,
     bridgeToken: '',
+    keySendEnabled: false,
+    keySendMode: 'postmessage',
   };
 }
 
@@ -372,6 +383,9 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
       : (partial.simulatorScenario ?? null),
     simulatorDefaultsVersion: 1,
     bridgeEnabled: partial.bridgeEnabled === true,
+    // 舊設定無此欄位一律遷移為關閉（唯讀）；只有明確 true 才啟用 opt-in 送鍵。
+    keySendEnabled: partial.keySendEnabled === true,
+    keySendMode: partial.keySendMode === 'focus-sendinput' ? 'focus-sendinput' : 'postmessage',
     bridgePort,
     bridgeToken: typeof partial.bridgeToken === 'string' ? partial.bridgeToken.slice(0, 128) : '',
     cueEnabled,
@@ -560,10 +574,30 @@ export interface LocalizationStatus {
   message: string;
 }
 
+/** 玩法分類（第二期玩法時薪；classifyContract 自動分類，web 可改分類覆寫）。 */
+export type PlaystyleCategory =
+  | 'cargo' | 'salvage' | 'mining' | 'bounty' | 'investigation' | 'other';
+
+/** 單一玩法彙總（groupPlaystyles 輸出；perHour 無耗時依據為 null，不編造）。 */
+export interface PlaystyleStat {
+  category: PlaystyleCategory;
+  labelZh: string;
+  completions: number;
+  /** 該玩法全部合約 totalIncome 合計（含未標記平攤 allocated）。 */
+  totalIncomeAuec: number;
+  /** 有耗時依據合約的估計總耗時合計；全無依據為 null。 */
+  estimatedTotalDurationMs: Nullable<number>;
+  /** 有耗時依據合約的收入 / 其估計總耗時（小時）；無依據為 null。 */
+  perHourAuec: Nullable<number>;
+  contractCount: number;
+}
+
 /** 單一合約實測統計（橋接 /api/state contractStats.contracts 元素）。 */
 export interface ContractStat {
   /** 英文 canonical 合約名（語言包正規化後；無語言包為原文）。 */
   name: string;
+  /** 玩法分類（關鍵字自動分類；web 可覆寫後重算）。 */
+  category: PlaystyleCategory;
   accepted: number;
   completions: number;
   failed: number;
@@ -596,6 +630,61 @@ export interface ContractStatsSummary {
   contracts: ContractStat[];
 }
 
+// ---------- 黑盒子（第三期：事件前 5 分鐘 + 後 60 秒回放紀錄） ----------
+
+export type BlackBoxTriggerKind = 'DEATH' | 'VEHICLE_DESTROY' | 'CRITICAL';
+
+/** 4Hz 降頻樣本；缺欄位保留 null，不編造。t 為 epoch ms。 */
+export interface BlackBoxSample {
+  t: number;
+  speedMps: Nullable<number>;
+  altitudeM: Nullable<number>;
+  radarAltitudeM: Nullable<number>;
+  verticalSpeedMps: Nullable<number>;
+  gForce: Nullable<number>;
+  inShip: Nullable<boolean>;
+  healthPercent: Nullable<number>;
+}
+
+export interface BlackBoxEvent {
+  t: number;
+  kind: 'alert' | 'activity' | 'trigger';
+  level: Nullable<AlertLevel>;
+  title: string;
+  detail: Nullable<string>;
+}
+
+export interface BlackBoxTrigger {
+  kind: BlackBoxTriggerKind;
+  title: string;
+  at: number;
+}
+
+export interface BlackBoxSummary {
+  id: string;
+  triggerKind: BlackBoxTriggerKind;
+  title: string;
+  triggeredAt: number;
+  /** 樣本涵蓋起訖（前 5 分鐘緩衝至觸發後 60 秒；無樣本時為觸發時刻）。 */
+  startedAt: number;
+  endedAt: number;
+  sampleCount: number;
+  eventCount: number;
+}
+
+export interface BlackBoxRecord extends BlackBoxSummary {
+  /** 合併的全部觸發（擷取期間新觸發延長/合併，不重複建檔）。 */
+  triggers: BlackBoxTrigger[];
+  samples: BlackBoxSample[];
+  events: BlackBoxEvent[];
+}
+
+/** mfd 摘要：黑盒子總數 + 最新一筆（明細回放在 web）。 */
+export interface BlackBoxStateSummary {
+  count: number;
+  latest: Nullable<BlackBoxSummary>;
+}
+
 export interface AppState {
   shipData: ShipDataStatus;
   snapshot: TelemetrySnapshot;
@@ -612,8 +701,19 @@ export interface AppState {
   localization: LocalizationStatus;
   /** 最高實測時薪合約一行摘要（明細排行在 web，避免重複顯示）。 */
   topContract: Nullable<ContractStat>;
+  /** 最高玩法時薪一行摘要（all 窗；明細在 web）。 */
+  topPlaystyle: Nullable<PlaystyleStat>;
+  /** 黑盒子最新事件一行摘要（回放明細在 web）。 */
+  blackboxSummary: BlackBoxStateSummary;
   blueprintReminder: Nullable<BlueprintReminder>;
-  readonlyMode: true;
+  /** actionmaps.xml 四按鈕綁定狀態（唯讀解析）。 */
+  keyBindings: KeyBindingsState;
+  /** 最近一次一按一鍵結果；尚未送鍵為 null。 */
+  lastKeySend: Nullable<KeySendResult>;
+  /** Updater 狀態（公開 release repo；啟動檢查失敗靜默）。 */
+  updater: UpdateStatus;
+  /** true = 唯讀（keySendEnabled 關）；false = opt-in 一按一鍵已啟用。 */
+  readonlyMode: boolean;
 }
 
 export function fmtNum(v: Nullable<number> | undefined, digits = 0): string {

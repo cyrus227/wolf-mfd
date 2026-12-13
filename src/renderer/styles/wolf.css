@@ -402,3 +402,24 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 .website-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .website-summary { margin-bottom: 10px; }
 .website-summary-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* v0.1.48：收入卡（置於網站卡上方）+ 橋接面板摺疊標頭 */
+.income-card { margin-bottom: 10px; }
+.income-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.income-tile { border: 1px solid var(--line); clip-path: var(--chamfer); background: rgba(7, 11, 18, 0.55); padding: 10px 12px; min-width: 0; }
+.income-value { font-size: 28px; font-weight: 700; line-height: 1.15; color: var(--white); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.income-value small { font-size: 12px; color: var(--muted); }
+.income-tile .note { overflow-wrap: anywhere; }
+.bridge-panel-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bridge-panel-head h2 { margin: 0; flex: 1 1 auto; }
+@media (max-width: 560px) { .income-grid { grid-template-columns: 1fr; } }
+
+/* v0.1.46：座艙一按一鍵（opt-in）按鈕磚；高度維持一屏不捲動 */
+.bb-btn { font: inherit; width: 100%; }
+button.bb-btn:not(:disabled) { cursor: pointer; }
+button.bb-btn:not(:disabled):hover { border-color: var(--cyan); color: var(--white); }
+button.bb-btn:disabled { cursor: not-allowed; opacity: 0.85; }
+.bb-btn .bb-bind { display: block; margin-top: 2px; font-size: 11px; letter-spacing: 0.1em; color: var(--amber); }
+.bb-btn.pressing { border-color: var(--amber); color: var(--amber); }
+.cockpit-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keysend-badge { background: var(--red); color: #fff; }
+.ship-fit .bb-btn .bb-bind { font-size: clamp(10px, 0.95vh, 12px); }

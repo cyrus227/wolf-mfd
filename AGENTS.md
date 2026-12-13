@@ -10,7 +10,7 @@ Avoid any personal data and information in it (names, account names, local paths
 
 ## Segment: Muse Spark
 
-Last updated: 2026-12-13. Current version: v0.1.43.
+Last updated: 2026-12-13. Current version: v0.1.49.
 
 ### Project goal
 
@@ -34,6 +34,167 @@ voice lines, or docs; use `<user>` in example paths.
 
 ### Current state
 
+- v0.1.49: updater restart fix (update applied, app closed, never
+  restarted). Root causes in the old helper: it waited only for the
+  Electron main pid (not the dev.mjs/npm/bat ancestor tree or Electron
+  children, so the new launcher raced the old console/dev-server
+  teardown), quit on a fixed 600 ms timer without confirming the helper
+  had spawned (spawn `error` had no handler), launched the .bat via
+  shell file association (`Start-Process -FilePath <bat>`), and failed
+  silently (`stdio: 'ignore'`, swallowed catch, no log). Fix in
+  `src/main/updater.ts`: pure exported `buildRestartHelperScript`
+  (paths only via `WOLF_RESTART_BAT/DIR/LOG` env vars, only validated
+  integer pid/timeout interpolated) snapshots the old process tree via
+  `Get-CimInstance Win32_Process` (Electron + descendants + node/cmd/
+  electron ancestors up to 8 levels, helper itself removed), waits for
+  all to exit with pid+CreationDate checks (pid-reuse guard, 45 s
+  timeout; Electron still alive at timeout = exit 2, no second
+  instance; only ancestors lingering = launch anyway), then launches
+  explicitly `cmd.exe /c "<bat>"` with `-WorkingDirectory` = project
+  root and `-WindowStyle Normal`, verifies the launcher did not exit
+  within 1.5 s, retries once (exit 3 = bat/dir missing, exit 4 =
+  launch failed). Main process confirms helper `spawn` before
+  `quitApp` (5 s confirm timeout logs and quits anyway); spawn failure
+  or missing bat = app stays open, status says restart manually and
+  names the log. All steps log to `userData/update-restart.log`
+  (512 KB cap, personal paths redacted in both main and helper via
+  `redactRestartLogText` / `Protect-Text`). No dependency change, no
+  deletions. Tests 304/304, typecheck, build passed. Not yet verified
+  on the real machine: actual update/rollback restart, helper log
+  contents. If restart still fails, read `userData/update-restart.log`
+  first — it now records which step failed.
+- v0.1.48: website-tab income card + bridge panel auto-collapse.
+  Income card sits above the "網站 WOLFSC TOOL" card with three tiles:
+  estimated income, top measured-rate contract, top playstyle rate
+  (the old duplicate chips were removed from the website summary).
+  `src/shared/websitePanel.ts` `estimateIncome` (pure, tested) derives
+  the estimate only from existing data and labels its basis:
+  last full-hour settlement (`currentSession.auecPerHour`, with hour
+  index) x 1h first, then website-returned `estimatedIncomeAuec`
+  (horizon defined by web, labelled as such), then top playstyle rate
+  x 1h, then top contract rate x 1h (both labelled upper-bound
+  reference); no basis = null, UI shows `--`, never invented; negative
+  last-hour net shown as-is. Bridge panel: connected =
+  enabled + running + (`lastRequestAt` or `lastImportAt` set);
+  `src/main/bridge.ts` now sets `lastRequestAt` only on 2xx non-OPTIONS
+  responses (failed/unauthorized/preflight no longer count), and
+  `lastImportAt` only on successful import as before. Panel auto-
+  collapses on becoming connected (including initial mount when already
+  connected), auto-expands when disconnected, keeps a manual
+  expand/collapse button with connected status + last-success time in
+  the header; manual expand is NOT undone by web polling — only a
+  connected-state transition re-applies auto collapse/expand
+  (`initBridgePanel`/`syncBridgePanel`/`toggleBridgePanel`, tested).
+  No dependency change, no deletions. Tests 293/293, typecheck, build
+  passed. Not yet verified on the real machine: income card layout at
+  768x1336, panel collapse with the real web polling.
+- v0.1.47: source updater. Public release repo
+  `cyrus227/wolf-mfd-releases` holds only `manifest.json`, `README.md`,
+  and `releases/wolf-mfd-v<version>.zip.b64` (complete source zip stored
+  base64 because the GitHub connector push is UTF-8 text only; manifest
+  `encoding: "base64"`, `sha256`/`size` are of the decoded zip; raw zip
+  also supported). Manifest fields: version, zipUrl (whitelist:
+  raw.githubusercontent.com / github.com under the release repo),
+  encoding, sha256, size, deletions, dependenciesChanged, notes.
+  `src/shared/updater.ts`: pure manifest parse, version compare,
+  safe-relative-path whitelist (rejects traversal/absolute/drive,
+  node_modules/dist/.git/voice-pack-src, .env, *.proto), zip central
+  directory listing + entry validation (symlink/duplicate/count/size
+  caps, must contain package.json + src/), deletions plan, backup
+  record parse. `src/main/updater.ts` `UpdaterService`: startup check
+  (non-blocking, failure only records status), download with timeout/size
+  caps, SHA-256 verify (mismatch rejects, no overwrite), extract to
+  `userData/update-staging` (Windows PowerShell Expand-Archive with paths
+  via env vars, no script interpolation; other platforms unzip), staging
+  walk rejects symlinks/unsafe paths and must match zip listing, backup
+  overwritten/deleted files to `userData/update-backup` (only previous
+  version kept; backup.json records backedUp/added/deleted), overwrite
+  project root (`dist/main` up two levels; packaged build disabled),
+  apply manifest deletions, auto-restore backup on apply failure.
+  dependenciesChanged: install refuses with
+  `needs-dependency-confirm` until the user explicitly confirms in
+  settings, only then runs `npm install` (including install scripts)
+  after overwrite; unconfirmed = no download, no overwrite. Restart:
+  detached PowerShell helper waits for the old process tree to exit,
+  then starts `Start Wolf MFD.bat` (rewritten in v0.1.49, see above);
+  never batch-kills node/electron; dev.mjs closes
+  Vite with Electron and auto-selects a free port. Settings panel:
+  check / update-and-restart / rollback previous version, status/error,
+  dependency confirm checkbox. Top bar shows new-version button linking
+  to settings. IPC `update:check|install|rollback`.
+  Publish flow for future versions: build full source zip (exclude
+  node_modules/dist/.env/*.proto/voice-pack-src), base64-encode to
+  `releases/wolf-mfd-v<version>.zip.b64`, update manifest.json
+  (sha256/size of decoded zip, deletions, dependenciesChanged), push to
+  the public release repo, read back and verify public download SHA.
+  Never put .proto/token/personal data/node_modules in the release repo.
+  Tests 285/285, typecheck, build passed. Not yet verified on the real
+  machine: Expand-Archive path, restart helper, first real update.
+
+- v0.1.46: cockpit one-press-one-key (opt-in, default off = read-only).
+  The user was warned about ToS/account risk (official ToS bans "auto"/
+  "macro" software) and explicitly accepted. Settings `keySendEnabled`
+  (default/migrated false) + `keySendMode`
+  (`postmessage` default | `focus-sendinput`). `src/shared/keyBindings.ts`:
+  pure actionmaps.xml keyboard-binding parser + SC key-name to Windows VK
+  whitelist (letters/digits/F1-F24/common/punctuation/numpad; unknown keys
+  disabled with reason, never invented). Buttons: GEAR
+  `v_toggle_landing_system` tap (default N), VTOL `v_vtol_toggle` tap
+  (default K), MASTER MODE `v_master_mode_cycle_long` hold 400 ms
+  (default B; falls back to `v_master_mode_cycle` tap when long has no
+  keyboard bind), QT `v_toggle_qdrive_engagement` hold 500 ms (default
+  mouse1, disabled NOT BOUND without a keyboard bind). Absent action or
+  non-keyboard-only rebind uses the known default; explicit empty kb
+  rebind is UNBOUND with no fallback; mouse/js/gamepad never converted.
+  `src/main/keyBindings.ts` derives
+  `USER/Client/0/Profiles/default/actionmaps.xml` from the Game.log
+  channel folder (case-insensitive per segment, read-only, mtime+size
+  cache, re-read on connections restart / settings change / press).
+  IPC `cockpit:press` accepts only the four button ids; main validates
+  opt-in, non-Simulator, usable binding, one key at a time, 500 ms
+  cooldown, no queue/sequence/auto-trigger. `src/main/keySender.ts` sends
+  via `execFile powershell.exe -NoProfile -NonInteractive` with a script
+  containing only validated integer VK/hold values and the mode branch
+  (no unverified string interpolation, no native dependency): finds the
+  StarCitizen MainWindowHandle; postmessage mode PostMessage
+  WM_KEYDOWN/WM_KEYUP (MapVirtualKey scan code, correct lParam bits,
+  modifiers wrap the main key, finally releases) and reports only
+  "delivered", never that the game accepted it; focus-sendinput mode
+  SetForegroundWindow, short wait, keybd_event, finally releases.
+  Non-Windows / no game window fails explicitly. Ship MFD tiles are
+  buttons (disabled unless opt-in + usable binding + non-Simulator),
+  binding label shown, one-line feedback, 768x1336 one-screen layout
+  kept. `readonlyMode` is boolean (`!keySendEnabled`); top badge and
+  cockpit title/note switch with state. Tests 271/271, typecheck, build
+  passed. Not yet verified on the real machine: whether the game accepts
+  PostMessage keys unfocused, real actionmaps bindings.
+- v0.1.45: playstyle hourly rates (phase 2) + black box (phase 3),
+  combined. `src/shared/playstyle.ts`: keyword auto-classification
+  (cargo/salvage/mining/bounty/investigation/other, EN word-boundary +
+  Traditional Chinese substrings, bounty first, investigation last),
+  `groupPlaystyles` (excluded/overrides/untagged re-allocation for web
+  recalculation; perHour uses only duration-backed contracts, null
+  without basis). `computeContractStats` gains `windowDays`
+  (null|30|7; pre-window accepts still pair with in-window completions)
+  and `ContractStat.category`. Bridge `/api/state` adds
+  `playstyleStats.windows.{all,d30,d7}` (per-window contract detail +
+  categories; existing `contractStats` = all window) and
+  `blackbox {count, latest}`; new `GET /api/blackbox` and
+  `GET /api/blackbox/<id>` (samples capped at 2000). Simulator: all
+  windows empty, blackbox empty. `src/main/blackbox.ts`: 4 Hz ring
+  buffer (pre 5 min) + 60 s post-trigger capture to
+  `userData/blackbox/<id>.json` (atomic write, max 50 files, oldest
+  deleted, same-kind CRITICAL cooldown 120 s, merge/extend during
+  capture, id whitelist). Wiring: samples only from `source==='grpc'`
+  (simulator never enters), DEATH/VEHICLE_DESTROY activity and
+  CRITICAL alerts on grpc trigger, alert/activity events recorded
+  (simulator and overlay-test alerts excluded), existing records
+  loaded at startup, capture flushed on quit. Website tab chips: top
+  playstyle rate + latest black-box event (detail stays in web).
+  `wolfsc-bridge.js` gains `getBlackBox()`/`getBlackBoxRecord(id)`;
+  embedded-injection code removed, configure-once only.
+  Tests 251/251, typecheck, build passed. Not yet verified on the real
+  machine or in web (see Unverified).
 - v0.1.43: website bridge panel moved from settings to the website tab
   (enable switch, API address, port, token copy/regenerate, status);
   settings no longer shows it. Tests 230/230, typecheck, build passed.
@@ -121,10 +282,14 @@ voice lines, or docs; use `<user>` in example paths.
 
 ### Hard limits (do not violate)
 
-1. **Read-only mode**: never enable `TriggerAction` / `TriggerGameAction`
-   two-way control; the Button Box only shows state. This is an
-   undocumented interface with ToS / account risk; warn the user and get
-   explicit consent before enabling anything like it.
+1. **Read-only by default**: never enable `TriggerAction` /
+   `TriggerGameAction` two-way control. The only exception is the opt-in
+   cockpit one-press-one-key (v0.1.46): default off, enabled only after
+   the user was warned about ToS/account risk and explicitly accepted;
+   one press sends one key, no sequences, no auto-trigger, no queue,
+   disabled in Simulator. Still banned: TriggerAction, kernel-driver
+   injection, process injection, game-memory read/write. Any future
+   control feature needs the same warn-and-explicit-consent gate.
 2. No game-memory injection, no scraping, no reading the game process,
    no client tampering.
 3. **Never bundle the `sc_make_proto` script or its generated `.proto`
@@ -199,6 +364,11 @@ src/main/settingsStore.ts          settings persistence (userData JSON)
 src/main/localization.ts           language-pack contract-name normalization
 src/main/bridge.ts                 website bridge API: loopback HTTP, CORS
                                    limited to web origin, token, sanitization
+src/main/keyBindings.ts            actionmaps.xml read-only loader (mtime cache)
+src/main/keySender.ts              opt-in one-press-one-key gate + PowerShell sender
+src/shared/keyBindings.ts          binding parser + SC key to VK whitelist
+src/main/blackbox.ts               black-box recorder: 4 Hz ring buffer,
+                                   trigger capture, atomic JSON, cap 50
 src/main/externalUrl.ts            http/https-only external URL guard
 src/main/shipDataStore.ts          ship dataset: built-in + cache + SCMDB
                                    patch check + remote JSON update
@@ -229,7 +399,10 @@ src/shared/shipData.ts/.json       dataset schema/validation, ship matching;
                                    built-in deceleration data (198 ships,
                                    patch 4.10.3)
 src/shared/contractStats.ts        measured contract hourly-rate computation
+                                   (windowDays null|30|7, category field)
+src/shared/playstyle.ts            playstyle classification + group rates
 src/shared/blueprintReminder.ts    blueprint drop reminder logic
+src/shared/websitePanel.ts         income estimate + bridge panel collapse logic
 src/shared/contractLocKeys.json    317 contract locKeys (web catalog/scmdb)
 src/shared/shard.ts                shard/region parsing and display
 src/shared/ecg.ts                  heart-rate ECG waveform (bpm-synced)
@@ -325,15 +498,22 @@ real-machine confirmation when it is genuinely needed.
 - Division of labour: mfd = summary, web = detail; avoid duplicate display.
 - mfd website tab is link-only (v0.1.42): a button opens
   `https://cyrus227.github.io/WolfSCTool/` in the system browser; no
-  embedded view. Summary chips stay on the tab.
+  embedded view. Summary chips stay on the tab. Since v0.1.48 an income
+  card (estimated income with labelled basis / top contract rate / top
+  playstyle rate) sits above the website card, and the bridge panel
+  auto-collapses once connected (manual expand survives web polling;
+  only a connected-state transition re-collapses).
 - Bridge API (`src/main/bridge.ts`): **off by default**; when enabled on
   the website tab it listens on `127.0.0.1:2943` (loopback only, port adjustable),
   CORS only for the web origin, every endpoint needs a token
   (Bearer / `X-Wolf-Token`, timingSafeEqual), preflight returns
   `Access-Control-Allow-Private-Network: true` for the allowlisted origin.
   `GET /api/state` (shard/region, telemetry, session, hourly, aUEC,
-  contract events/stats, flight summary, web-returned summary),
-  `GET /api/sessions` (capped), `POST /api/import` (blueprint/item/contract
+  contract events/stats, playstyle windows all/d30/d7, blackbox summary,
+  flight summary, web-returned summary),
+  `GET /api/sessions` (capped), `GET /api/blackbox` (record summaries),
+  `GET /api/blackbox/<id>` (full replay record, samples capped),
+  `POST /api/import` (blueprint/item/contract
   summary, whitelist-sanitized, stored in `userData/website-import.json`).
   Responses never contain proto paths, file paths, personal info, or the
   token; nothing is uploaded externally.
@@ -360,7 +540,7 @@ real-machine confirmation when it is genuinely needed.
 - Bridge: CORS/token/endpoints/sanitization unit tests plus local HTTP
   checks; web side verified with jsdom + mock bridge (ranking, exclusion
   recalculation, blueprint summary payload, offline zero requests).
-- Latest full run: tests 230/230, typecheck, build passed (v0.1.43).
+- Latest full run: tests 304/304, typecheck, build passed (v0.1.49).
 
 ### Unverified / TODO
 
@@ -392,8 +572,11 @@ real-machine confirmation when it is genuinely needed.
 - [ ] Manual display selection in settings (currently auto-picks secondary).
 - [ ] `npm run package` portable .exe (config kept, never run; only on
       explicit user request).
-- [ ] Later phases from the agreed spec (earnings efficiency depth,
-      black-box replay) need a fresh grill-me interview before design.
+- [ ] v0.1.45 real-machine checks: playstyle classification hit rate on
+      real contract names; black-box trigger on real death/vehicle
+      destroy/CRITICAL, file written under userData/blackbox, website-tab
+      chips; web playstyle windows + black-box replay display (web side
+      not yet built/merged).
 
 ### Delivery rules (user requirements)
 
@@ -413,6 +596,17 @@ real-machine confirmation when it is genuinely needed.
 
 ### Changelog (condensed; older detail trimmed)
 
+- v0.1.49 (2026-12-13): updater restart helper rewrite (wait full old
+  process tree, spawn-confirm before quit, explicit cmd /c launch,
+  redacted `userData/update-restart.log`); see Current state.
+- v0.1.48 (2026-12-13): website-tab income card above the website card;
+  bridge panel auto-collapse on connect; see Current state.
+- v0.1.47 (2026-12-13): source updater + public release repo; see
+  Current state.
+- v0.1.46 (2026-12-13): opt-in cockpit one-press-one-key; see Current
+  state.
+- v0.1.45 (2026-12-13): playstyle hourly rates (3 windows, auto
+  classification) + black-box recorder/endpoints; see Current state.
 - v0.1.43 (2026-12-13): bridge panel moved settings -> website tab.
 - v0.1.42 (2026-12-13): website embedding removed; link button + summary
   chips only; websiteView/websiteLoad deleted.
@@ -483,3 +677,26 @@ real-machine confirmation when it is genuinely needed.
 - v0.1.2 (2026-12-12): handoff file added, shipped with every release since.
 - v0.1.1 (2026-12-12): heading tape centering; Windows install notes.
 - v0.1.0 (2026-12-12): read-only MVP.
+
+<!-- COMMENT(Antigravity -> Muse Spark): Project adopted GitHub branch-based Muse x Antigravity collaboration (muse/<task-slug> branches reviewed via diff before merge; patch zips are only needed when publishing to the public release repo). Also optionally replace account handles in this segment with placeholders if not needed. -->
+
+---
+
+<!-- AGENT:ANTIGRAVITY:START -->
+## Segment: Antigravity (Architect & Diff-Only Reviewer)
+
+Last updated: 2026-12-14.
+
+### Muse x Antigravity Workflow Pointer
+- **Transport**: GitHub Cloud Muse Mode by default. Antigravity plans compact single-milestone specs in local `.collab/SPEC.md` (gitignored) and embeds the spec in the kickoff prompt; Muse branches `muse/<task-slug>` from the locked `Base Commit SHA`, implements strictly within scope, runs `npm test`, `npm run typecheck`, and `npm run build`, pushes the branch, and returns the Handoff summary in chat/PR.
+- **Delivery Change**: Incremental changes flow via Git branches (`muse/<task-slug>` -> Antigravity diff-only review -> user-confirmed merge to base branch), not manual patch zips. Release zips are built only when publishing to the public release repo for Source Updater.
+- **Implementation Guardrails**:
+  - Stay strictly within `Allowed Files / Scope`; no drive-by refactors, no unrelated formatting, preserve original line endings (`CRLF`/`LF`).
+  - Do not commit `.collab/`, add unauthorized dependencies, modify `.gitignore`/CI configs, or weaken/skip existing tests unless explicitly authorized in the task spec.
+  - Never include personal names, account handles, local absolute paths, tokens, or user/game data in `AGENTS.md`, `.collab/`, or commits.
+  - If blocked by missing repo access, ambiguity, or broken tooling, stop immediately and report `Status: BLOCKED` instead of guessing.
+- **Project Invariants Enforced at Review**:
+  - Keep read-only default (opt-in one-press-one-key only with explicit user consent; never `TriggerAction` or memory/process injection).
+  - Never bundle `sc_make_proto` or extracted `.proto` files; never add unauthorized TTS endpoints or ElevenLabs.
+  - Preserve local `node_modules` and manual Electron installation; keep 768x1336 portrait one-screen Ship MFD / Suit HUD layout.
+<!-- AGENT:ANTIGRAVITY:END -->

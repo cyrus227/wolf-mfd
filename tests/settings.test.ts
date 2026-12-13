@@ -79,3 +79,20 @@ describe('Simulator 啟動不載入模擬資料', () => {
     expect(s.simulatorScenario).toBe('ship_gpws');
   });
 });
+
+describe('座艙一按一鍵 opt-in（預設唯讀）', () => {
+  it('預設關閉、模式 postmessage', () => {
+    const s = defaultSettings();
+    expect(s.keySendEnabled).toBe(false);
+    expect(s.keySendMode).toBe('postmessage');
+  });
+  it('舊設定遷移為關閉；只有明確 true 才啟用', () => {
+    expect(mergeSettings({}).keySendEnabled).toBe(false);
+    expect(mergeSettings({ keySendEnabled: true }).keySendEnabled).toBe(true);
+    expect(mergeSettings({ keySendEnabled: false }).keySendEnabled).toBe(false);
+  });
+  it('模式只接受白名單值', () => {
+    expect(mergeSettings({ keySendMode: 'focus-sendinput' }).keySendMode).toBe('focus-sendinput');
+    expect(mergeSettings({ keySendMode: 'bogus' as never }).keySendMode).toBe('postmessage');
+  });
+});

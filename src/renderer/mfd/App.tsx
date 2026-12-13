@@ -7,6 +7,8 @@ import {
   defaultSettings, emptySnapshot,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
+import { defaultKeyBindingsState } from '../../shared/keyBindings';
+import { defaultUpdateStatus } from '../../shared/updater';
 import { voiceEngine } from '../audio/wolfVoiceEngine';
 import { ShipMfdView } from './ShipMfdView';
 import { SuitHudView } from './SuitHudView';
@@ -38,7 +40,12 @@ const fallbackState = (): AppState => ({
     state: 'not-found', lang: null, mappedContracts: 0, message: '瀏覽器預覽模式',
   },
   topContract: null,
+  topPlaystyle: null,
+  blackboxSummary: { count: 0, latest: null },
   blueprintReminder: null,
+  keyBindings: defaultKeyBindingsState('瀏覽器預覽模式，使用已知預設鍵'),
+  lastKeySend: null,
+  updater: defaultUpdateStatus(APP_VERSION),
   readonlyMode: true,
 });
 
@@ -73,6 +80,7 @@ export function App() {
   const update = (partial: Partial<AppSettings>) => {
     setState((prev) => ({ ...prev, settings: { ...prev.settings, ...partial } }));
     void window.mfdApi?.updateSettings(partial);
+    if (partial.keySendEnabled !== undefined) setState((prev) => ({ ...prev, readonlyMode: !partial.keySendEnabled }));
   };
 
   const snap = state.snapshot;
@@ -101,7 +109,16 @@ export function App() {
             <small>TELEMETRY · STAR CITIZEN</small>
           </div>
         </div>
-        <span className="readonly-badge">唯讀模式</span>
+        {state.readonlyMode
+          ? <span className="readonly-badge">唯讀模式</span>
+          : <span className="readonly-badge keysend-badge" title="座艙一按一鍵 opt-in 已啟用">一按一鍵 ON</span>}
+        {(state.updater.state === 'available' || state.updater.state === 'needs-dependency-confirm') && (
+          <button className="btn" title={state.updater.notes || state.updater.message}
+            style={{ color: 'var(--amber)', borderColor: 'var(--amber)' }}
+            onClick={() => switchTab('settings')}>
+            新版 v{state.updater.latestVersion} 更新
+          </button>
+        )}
         <span className={`status-chip ${snap.connected ? 'ok' : 'warn'}`}>
           來源 <b>{sourceLabel}</b>
         </span>

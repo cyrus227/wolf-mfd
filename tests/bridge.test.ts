@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BRIDGE_MAX_EVENTS_PER_SESSION, BRIDGE_MAX_SESSIONS,
-  BridgeDataSource, buildBridgeState, handleBridgeRequest, isAllowedOrigin,
+  BridgeDataSource, BridgeServer, buildBridgeState, handleBridgeRequest, isAllowedOrigin,
   sanitizeSession, sanitizeWebsiteImport, tokenMatches,
 } from '../src/main/bridge';
 import { isSafeExternalUrl } from '../src/main/externalUrl';
@@ -300,5 +300,163 @@ describe('模擬資料絕不外送', () => {
     expect(state.contractEvents.map((e) => e.id)).not.toContain('sim-1');
     expect(state.contractStats.contracts.map((c) => c.name)).not.toContain('模擬合約（SIM）');
     expect(state.session.events.map((e) => e.id)).not.toContain('sim-1');
+  });
+});
+
+describe('v0.1.45 玩法時薪窗 + 黑盒子端點', () => {
+  const D = 86400000;
+  const now = 100 * D;
+
+  function richDataSource(): BridgeDataSource {
+    const ds = dataSource();
+    const s = session();
+    s.events = [
+      { id: 'a1', timestamp: now - 40 * D, type: 'MISSION_ACCEPTED', title: '', missionName: 'Cargo Old', missionId: 'o1' },
+      { id: 'c1', timestamp: now - 40 * D + 3600000, type: 'MISSION_COMPLETED', title: '', missionName: 'Cargo Old', missionId: 'o1' },
+      { id: 'i1', timestamp: now - 40 * D + 3600000, type: 'AUEC_CHANGE', title: '', auecDelta: 50000, label: 'Cargo Old', missionName: 'Cargo Old' },
+      { id: 'a2', timestamp: now - D, type: 'MISSION_ACCEPTED', title: '', missionName: 'Bounty New', missionId: 'n1' },
+      { id: 'c2', timestamp: now - D + 3600000, type: 'MISSION_COMPLETED', title: '', missionName: 'Bounty New', missionId: 'n1' },
+      { id: 'i2', timestamp: now - D + 3600000, type: 'AUEC_CHANGE', title: '', auecDelta: 120000, label: 'Bounty New', missionName: 'Bounty New' },
+    ];
+    const summary = {
+      id: 'bb-1-1', triggerKind: 'DEATH' as const, title: '死亡',
+      triggeredAt: now - 1000, startedAt: now - 301000, endedAt: now + 59000,
+      sampleCount: 3, eventCount: 1,
+    };
+    return {
+      ...ds,
+      currentSession: () => s,
+      blackboxList: () => [summary],
+      blackboxRecord: (id) => (id === 'bb-1-1' ? {
+        ...summary,
+        triggers: [{ kind: 'DEATH' as const, title: '死亡', at: now - 1000 }],
+        samples: Array.from({ length: 2500 }, (_, i) => ({
+          t: i * 250, speedMps: 1, altitudeM: null, radarAltitudeM: null,
+          verticalSpeedMps: null, gForce: null, inShip: true, healthPercent: null,
+        })),
+        events: [],
+      } : null),
+    };
+  }
+
+  it('/api/state playstyleStats 三窗 + category + blackbox 摘要；contractStats=all', () => {
+    const state = buildBridgeState(richDataSource(), now) as {
+      contractStats: { contracts: { name: string; category: string }[] };
+      playstyleStats: { windows: Record<string, {
+        contractStats: { totals: { completions: number }; contracts: { name: string; category: string }[] };
+        categories: { category: string; labelZh: string; perHourAuec: number | null }[];
+      }> };
+      blackbox: { count: number; latest: { id: string } | null };
+    };
+    const { windows } = state.playstyleStats;
+    expect(windows.all.contractStats.totals.completions).toBe(2);
+    expect(windows.d30.contractStats.totals.completions).toBe(1);
+    expect(windows.d7.contractStats.totals.completions).toBe(1);
+    expect(windows.d7.contractStats.contracts[0]).toMatchObject({ name: 'Bounty New', category: 'bounty' });
+    expect(windows.all.categories.map((c) => c.category)).toEqual(['bounty', 'cargo']);
+    expect(windows.all.categories[0]).toMatchObject({ labelZh: '賞金', perHourAuec: 120000 });
+    expect(state.contractStats.contracts).toHaveLength(2); // = all 窗
+    expect(state.blackbox).toMatchObject({ count: 1, latest: { id: 'bb-1-1' } });
+  });
+
+  it('GET /api/blackbox 清單、/<id> 完整紀錄樣本夾限、未知 id 404', () => {
+    const ds = richDataSource();
+    const list = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: ds, now },
+    );
+    expect(list.status).toBe(200);
+    expect(JSON.parse(list.body).records).toHaveLength(1);
+
+    const one = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox/bb-1-1', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: ds, now },
+    );
+    const body = JSON.parse(one.body);
+    expect(one.status).toBe(200);
+    expect(body.record.samples).toHaveLength(2000); // BRIDGE_MAX_BLACKBOX_SAMPLES
+    expect(body.truncated).toBe(true);
+
+    const nf = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox/bb-nope', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: ds, now },
+    );
+    expect(nf.status).toBe(404);
+    const traversal = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox/..%2F..%2Fsettings', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: ds, now },
+    );
+    expect(traversal.status).toBe(404); // id 白名單在 blackbox 模組；mock 回 null
+  });
+
+  it('模擬時 playstyleStats 全空、blackbox 回空、端點回空', () => {
+    const ds = richDataSource();
+    const snap = emptySnapshot(now);
+    snap.source = 'simulator';
+    const simDs: BridgeDataSource = { ...ds, snapshot: () => snap };
+    const state = buildBridgeState(simDs, now) as {
+      playstyleStats: { windows: Record<string, { categories: unknown[]; contractStats: { contracts: unknown[] } }> };
+      blackbox: { count: number; latest: unknown };
+    };
+    for (const w of Object.values(state.playstyleStats.windows)) {
+      expect(w.categories).toEqual([]);
+      expect(w.contractStats.contracts).toEqual([]);
+    }
+    expect(state.blackbox).toEqual({ count: 0, latest: null });
+
+    const list = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: simDs, now },
+    );
+    expect(JSON.parse(list.body)).toMatchObject({ simulated: true, records: [] });
+    const one = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox/bb-1-1', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: simDs, now },
+    );
+    expect(JSON.parse(one.body)).toMatchObject({ simulated: true, record: null });
+  });
+
+  it('無 blackbox 資料源（舊 mock）不破壞 state/端點', () => {
+    const state = buildBridgeState(dataSource(), 10000) as {
+      blackbox: { count: number; latest: unknown };
+    };
+    expect(state.blackbox).toEqual({ count: 0, latest: null });
+    const list = handleBridgeRequest(
+      { method: 'GET', url: '/api/blackbox', headers: { authorization: `Bearer ${TOKEN}` } },
+      { token: TOKEN, data: dataSource() },
+    );
+    expect(JSON.parse(list.body).records).toEqual([]);
+  });
+});
+
+describe('BridgeServer 最近成功請求（v0.1.48 面板摺疊依據）', () => {
+  it('失敗/未授權請求不更新 lastRequestAt，成功才更新', async () => {
+    const port = 12943;
+    const server = new BridgeServer(() => TOKEN, dataSource(), () => {});
+    server.start(port);
+    try {
+      // 等 listen 就緒
+      for (let i = 0; i < 50 && !server.running; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(server.running).toBe(true);
+      const bad = await fetch(`http://127.0.0.1:${port}/api/state`, {
+        headers: { origin: ORIGIN, authorization: 'Bearer wrong' },
+      });
+      expect(bad.status).toBe(401);
+      expect(server.lastRequestAt).toBeNull();
+      const preflight = await fetch(`http://127.0.0.1:${port}/api/state`, {
+        method: 'OPTIONS', headers: { origin: ORIGIN },
+      });
+      expect(preflight.status).toBe(204);
+      expect(server.lastRequestAt).toBeNull();
+      const ok = await fetch(`http://127.0.0.1:${port}/api/state`, {
+        headers: { origin: ORIGIN, authorization: `Bearer ${TOKEN}` },
+      });
+      expect(ok.status).toBe(200);
+      expect(server.lastRequestAt).not.toBeNull();
+    } finally {
+      server.stop();
+    }
   });
 });

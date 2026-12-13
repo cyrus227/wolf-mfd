@@ -1,12 +1,13 @@
-# Wolf MFD — 唯讀 MVP
+# Wolf MFD — Telemetry 輔助（預設唯讀）
 
 專為 Star Citizen 設計的桌面輔助程式，暗色全息（Dark Holo）風格。
 第二螢幕 Ship MFD / Suit HUD、飛行與 aUEC 紀錄、離線語音警告、主螢幕關鍵警報疊加層。
 介面以繁體中文為主，技術術語保留英文。開發／接手說明見根目錄 `AGENTS.md`。
 
-## 安全與範圍（第一版唯讀）
+## 安全與範圍（預設唯讀，opt-in 例外）
 
-- **唯讀模式**：不啟用 `TriggerAction` / `TriggerGameAction` 雙向控制；Button Box 只顯示狀態、不可控制飛船。
+- **預設唯讀**：不啟用 `TriggerAction` / `TriggerGameAction` 雙向控制；座艙磚預設只顯示狀態與綁定鍵、不可點擊。
+- **座艙一按一鍵（v0.1.46，opt-in，預設關）**：使用者接受 ToS/帳號風險後於設定頁開啟，點擊 GEAR/VTOL/MASTER MODE/QT 磚送出 `actionmaps.xml` 對應鍵盤綁定（無綁定用已知預設 N/K/B，QT 無鍵盤綁定禁用）。限制：一按一鍵、同時只送一鍵、500ms 冷卻、無序列/自動觸發、Simulator 中禁用；不用 TriggerAction、驅動注入、程序注入或記憶體讀寫。送鍵模式：PostMessage（未聚焦優先，只回報已投遞，遊戲是否接受未確認）或切前景後送鍵。官方 ToS 禁止 “auto”/“macro” software，啟用可能導致帳號處罰直至終止，風險自負。
 - 不注入遊戲記憶體、不 scraping、不讀取遊戲程序。
 - **不內建、不打包從 `StarCitizen.exe` 擷取的 CIG `.proto`**，也不打包 `sc_make_proto` 腳本（GPL-3.0，內嵌會授權傳染；產生的 `.proto` 為 CIG schema）。如需 `.proto`，請在本機自行執行該腳本產生，檔案只留在本機，再於設定頁指定路徑（熱載入 + 能力偵測）；缺 proto、service 不符或連不上時會明確顯示錯誤並降級為 Simulator，**不會假裝連線**。
 - 不使用未授權的 TTS endpoint 產生語音（見下方語音說明）。
@@ -16,7 +17,7 @@
 
 ## 功能
 
-- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT，唯讀）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
+- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT；預設唯讀顯示綁定鍵，opt-in 一按一鍵可點擊）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
 - **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」、≤5 秒 CRITICAL「Brake now」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
 - **Suit HUD**：血量、心率、體溫、氧氣、水分、食物；滑動視窗線性回歸估算剩餘安全時間（補給回升自動重置）；環境重力/大氣壓/氣溫/輻射。
 - **AUTO 分頁**：依 `inShip` 自動切換 Ship MFD / Suit HUD。
@@ -25,6 +26,11 @@
 - **主螢幕疊加層**：平常全透明；CRITICAL 警報時上方中央 Wolf MFD 警示橫幅 + 微弱邊緣光暈，點擊穿透、不搶焦點、自動淡出。
 - **系統列與快捷鍵**：系統列常駐（顯示/隱藏 MFD、戰鬥專注、靜音、結束）、關閉縮至系統列、Telemetry 連線自動喚醒、`Ctrl+Shift+M` 靜音、`Ctrl+Shift+F` 戰鬥專注、`Ctrl+Shift+T` 測試疊加層。
 - **Simulator 模式**：5 種情境（飛船巡航 / GPWS 近地危險 / 飛船戰鬥 / 徒步巡邏 / 徒步環境危害）+ 模擬 aUEC/擊殺/軟死事件，未開遊戲也能完整驗收。
+- **玩法時薪（v0.1.45）**：合約依名稱關鍵字自動分類為貨運/打撈/採礦/賞金/調查/其他，彙總完成次數、收入（含未標記平攤）與實測時薪（無接取→完成耗時依據時顯示 `--`，不編造）；橋接提供全部/近 30 天/近 7 天三窗明細供 web 排行、改分類與排除重算，MFD 網站分頁只顯示最高玩法時薪一行。
+- **座艙一按一鍵（v0.1.46）**：見上方安全與範圍；設定頁可查看四按鈕綁定來源、actionmaps 檔案狀態與最後送鍵結果。
+- **收入卡（v0.1.48）**：網站分頁頂部顯示預估收入、最高實測時薪與最高玩法時薪（無資料顯示 `--`）。預估收入依序以最近完整小時結算 × 1 小時、網站回傳預估、最高玩法/實測時薪 × 1 小時（上限參考）推估，並標示依據，不編造。橋接連線成功（最近成功請求/網站回傳）後橋接面板自動摺疊、保留「展開設定」入口；未連線時展開；手動展開後不會被網站輪詢立即收起，連線狀態變化時才再自動摺疊。
+- **Updater（v0.1.47，v0.1.49 修重啟）**：啟動檢查公開 release repo（`cyrus227/wolf-mfd-releases`）新版，頂欄與設定頁顯示；點更新後下載原始碼完整 zip、SHA-256 校验、路徑穿越防護、備份上一版至 `userData/update-backup`、覆寫專案（保留 `node_modules`、設定與紀錄）、刪 manifest 列明舊檔並重啟；設定頁可手動檢查與回復上一版。相依變更時須先勾選確認，才執行 `npm install`（含 install scripts）；未確認不下載不覆寫。重啟 helper 等舊程序樹（Electron＋dev server＋啟動器）完全退出後才以 `Start Wolf MFD.bat` 重開，確認 helper 已啟動才關閉舊版；全程寫診斷 log 至 `userData/update-restart.log`（遮個人路徑），自動重啟失敗時不關閉、設定頁明示手動重開。
+- **黑盒子（v0.1.45）**：實機 Telemetry 樣本以 4Hz 環形緩衝保留最近 5 分鐘；死亡、載具摧毀或 CRITICAL 警報觸發後續收 60 秒，寫入 `userData/blackbox/<id>.json`（原子寫入、上限 50 筆刪最舊、同類 CRITICAL 冷卻 120 秒防連發洗版）。模擬資料絕不入黑盒子；MFD 網站分頁顯示最新一筆，完整回放明細由 web 經橋接讀取。
 
 ## Windows 安裝與啟動
 
@@ -107,9 +113,9 @@ MFD「網站」分頁只放連結按鈕（系統瀏覽器開啟 https://cyrus227
 雙向共享資料需兩步：
 
 1. Wolf MFD 「網站」分頁「網站橋接」開啟橋接（預設關）。開啟後僅在本機 `127.0.0.1:2943` 監聽，CORS 只允許該網站 origin，所有請求需 token（網站分頁可複製 API 位址/token、重生 token、換埠）。
-2. 把專案根目錄 `wolfsc-bridge.js` 複製進網站 repo，於 `index.html` 以 `<script src="wolfsc-bridge.js"></script>` 載入。網站程式即可呼叫 `WolfScBridge.getState()` / `getSessions()` 讀取 shard/region、session、每小時收益、aUEC、合約事件與飛行摘要，並以 `WolfScBridge.pushSummary({...})` 回傳藍圖/追蹤物品摘要，MFD 網站分頁上方小卡即顯示。瀏覽器開啟網站後需先 `WolfScBridge.configure({ apiBase, token })` 一次（存 sessionStorage）。
+2. 把專案根目錄 `wolfsc-bridge.js` 複製進網站 repo，於 `index.html` 以 `<script src="wolfsc-bridge.js"></script>` 載入。網站程式即可呼叫 `WolfScBridge.getState()` / `getSessions()` 讀取 shard/region、session、每小時收益、aUEC、合約事件/統計、玩法時薪三窗（`state.playstyleStats.windows.all/d30/d7`，含每窗合約明細 `category` 與 totals，供改分類/排除重算）、黑盒子摘要與飛行摘要，`WolfScBridge.getBlackBox()` / `getBlackBoxRecord(id)` 讀黑盒子清單與完整回放紀錄，並以 `WolfScBridge.pushSummary({...})` 回傳藍圖/追蹤物品摘要，MFD 網站分頁上方小卡即顯示。瀏覽器開啟網站後需先 `WolfScBridge.configure({ apiBase, token })` 一次（存 sessionStorage）。
 
-端點：`GET /api/state`、`GET /api/sessions`、`POST /api/import`（皆需 `Authorization: Bearer <token>`）。
+端點：`GET /api/state`、`GET /api/sessions`、`GET /api/blackbox`、`GET /api/blackbox/<id>`、`POST /api/import`（皆需 `Authorization: Bearer <token>`）。模擬中玩法統計與黑盒子一律回空，不外送模擬資料。
 回應不含 .proto 路徑、檔案路徑或個人資訊；不上傳任何資料到外部。網站未加入片段前，連結照常開啟、MFD 端 API 已就緒。
 
 ## 自訂語音包
@@ -124,6 +130,7 @@ MFD「網站」分頁只放連結按鈕（系統瀏覽器開啟 https://cyrus227
 - 5.0 PTU 欄位差異。
 - 疊加層在 Borderless 模式下的實際表現（不同顯示驅動/多螢幕配置可能不同）。
 - Game.log 事件 regex 為保守比對，格式隨版本變動可能漏報。
+- 玩法自動分類關鍵字命中率（真實合約名）與黑盒子實機觸發（死亡/摧毀/CRITICAL）、web 回放顯示尚未實機驗證。
 - 本 MVP 已在 Windows 啟動 GUI 並顯示 Simulator Ship MFD；尚未在 Star Citizen 實機驗證。
 
 ## 專案結構

@@ -1,12 +1,14 @@
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import {
-  ActivityEvent, ContractBlueprintDrop, FlightSession, Nullable, TelemetrySnapshot,
+  ActivityEvent, BlackBoxRecord, BlackBoxSummary, ContractBlueprintDrop,
+  ContractStatsSummary, FlightSession, Nullable, PlaystyleStat, TelemetrySnapshot,
   WebsiteImportSummary,
   WOLFSC_SITE_ORIGIN,
 } from '../shared/types';
 import { parseShardDisplay } from '../shared/shard';
 import { computeContractStats, isSimulatorEvent } from '../shared/contractStats';
+import { groupPlaystyles } from '../shared/playstyle';
 import { APP_VERSION } from '../shared/version';
 
 // 網站橋接 API（WolfSCTool 雙向共享資料）。
@@ -24,6 +26,8 @@ export const BRIDGE_MAX_SESSIONS = 100;
 export const BRIDGE_MAX_EVENTS_PER_SESSION = 500;
 export const BRIDGE_MAX_RUNS_PER_SESSION = 200;
 export const BRIDGE_MAX_HOURLY_PER_SESSION = 168;
+/** 黑盒子單筆回放樣本上限（正常 6 分鐘 × 4Hz = 1440，夾限防異常檔膨脹）。 */
+export const BRIDGE_MAX_BLACKBOX_SAMPLES = 2000;
 
 export function generateBridgeToken(): string {
   return crypto.randomBytes(24).toString('base64url');
@@ -141,6 +145,36 @@ export interface BridgeDataSource {
   history: () => FlightSession[];
   websiteImport: () => Nullable<WebsiteImportSummary>;
   onImport: (summary: WebsiteImportSummary) => void;
+  /** 黑盒子清單摘要（可選，既有 mock 不需提供）。 */
+  blackboxList?: () => BlackBoxSummary[];
+  /** 黑盒子完整紀錄（可選；id 白名單由 blackbox 模組把關）。 */
+  blackboxRecord?: (id: string) => Nullable<BlackBoxRecord>;
+}
+
+interface PlaystyleWindow {
+  contractStats: ContractStatsSummary;
+  categories: PlaystyleStat[];
+}
+
+function playstyleWindow(
+  sessions: Pick<FlightSession, 'events'>[], now: number, windowDays: null | 30 | 7,
+): PlaystyleWindow {
+  const contractStats = computeContractStats(sessions, now, windowDays);
+  return { contractStats, categories: groupPlaystyles(contractStats.contracts) };
+}
+
+/** 玩法時薪三窗（all / 近 30 天 / 近 7 天）；contractStats 為該窗明細
+ *  （含 category 與 totals），供 web 改分類/排除後重算。 */
+function buildPlaystyleStats(
+  sessions: Pick<FlightSession, 'events'>[], now: number,
+): { windows: { all: PlaystyleWindow; d30: PlaystyleWindow; d7: PlaystyleWindow } } {
+  return {
+    windows: {
+      all: playstyleWindow(sessions, now, null),
+      d30: playstyleWindow(sessions, now, 30),
+      d7: playstyleWindow(sessions, now, 7),
+    },
+  };
 }
 
 /** GET /api/state 內容：shard/region、session、hourly、aUEC、合約事件、飛行摘要。 */
@@ -163,6 +197,9 @@ export function buildBridgeState(src: BridgeDataSource, now = Date.now()): Recor
       auec: { balance: null, sessionNet: null, lastFullHourPerHour: null },
       contractEvents: [],
       contractStats: computeContractStats([], now),
+      playstyleStats: buildPlaystyleStats([], now),
+      // 黑盒子本身無模擬資料，但模擬中保守回空（模擬資料不送 web 原則）。
+      blackbox: { count: 0, latest: null },
       flightSummary: { sessionCount: 0, totalPlayMs: 0, totalNetAuec: 0 },
       websiteImport: src.websiteImport(),
     };
@@ -179,6 +216,8 @@ export function buildBridgeState(src: BridgeDataSource, now = Date.now()): Recor
     .map(sanitizeEvent);
   const totalPlayMs = allSessions.reduce(
     (sum, s) => sum + Math.max(0, (s.endedAt ?? now) - s.startedAt), 0);
+  const playstyleStats = buildPlaystyleStats(allSessions, now);
+  const blackboxList = src.blackboxList?.() ?? [];
   return {
     app: 'Wolf MFD',
     version: APP_VERSION,
@@ -203,7 +242,15 @@ export function buildBridgeState(src: BridgeDataSource, now = Date.now()): Recor
     // 合約實測時薪明細（web 排行用；mfd 只顯示最高一行摘要，避免重複）。
     // 全部正收入計入：已標記歸該合約，未標記依完成次數比例平攤
     // （allocatedUntaggedAuec）；web 標記排除後自行重算。
-    contractStats: computeContractStats(allSessions, now),
+    // contractStats = playstyleStats.windows.all.contractStats（既有欄位保留）。
+    contractStats: playstyleStats.windows.all.contractStats,
+    // 玩法時薪三窗明細（web 分類排行/改分類/排除重算用；mfd 只顯示最高玩法一行）。
+    playstyleStats,
+    // 黑盒子摘要（完整回放走 GET /api/blackbox/<id>）。
+    blackbox: {
+      count: blackboxList.length,
+      latest: blackboxList[0] ?? null,
+    },
     flightSummary: {
       sessionCount: allSessions.length,
       totalPlayMs,
@@ -291,6 +338,36 @@ export function handleBridgeRequest(
       .map(sanitizeSession);
     return json(200, { ok: true, simulated: false, sessions }, cors);
   }
+  if (req.method === 'GET' && pathName === '/api/blackbox') {
+    if (ctx.data.snapshot().source === 'simulator') {
+      // 模擬中保守回空（黑盒子本身無模擬資料，但維持模擬不送 web 原則）。
+      return json(200, { ok: true, simulated: true, blackbox: [], records: [] }, cors);
+    }
+    return json(200, {
+      ok: true, simulated: false,
+      blackbox: ctx.data.blackboxList?.() ?? [],
+      records: ctx.data.blackboxList?.() ?? [],
+    }, cors);
+  }
+  if (req.method === 'GET' && pathName.startsWith('/api/blackbox/')) {
+    if (ctx.data.snapshot().source === 'simulator') {
+      return json(200, { ok: true, simulated: true, record: null }, cors);
+    }
+    let id = '';
+    try { id = decodeURIComponent(pathName.slice('/api/blackbox/'.length)); }
+    catch { return json(400, { ok: false, error: 'invalid id' }, cors); }
+    const record = ctx.data.blackboxRecord?.(id) ?? null;
+    if (!record) return json(404, { ok: false, error: 'not found' }, cors);
+    const truncated = record.samples.length > BRIDGE_MAX_BLACKBOX_SAMPLES;
+    return json(200, {
+      ok: true,
+      simulated: false,
+      record: truncated
+        ? { ...record, samples: record.samples.slice(0, BRIDGE_MAX_BLACKBOX_SAMPLES) }
+        : record,
+      truncated,
+    }, cors);
+  }
   if (req.method === 'POST' && pathName === '/api/import') {
     let parsed: unknown;
     try { parsed = JSON.parse(req.body ?? ''); } catch {
@@ -331,7 +408,6 @@ export class BridgeServer {
         chunks.push(chunk);
       });
       req.on('end', () => {
-        this.lastRequestAt = Date.now();
         if (tooBig) {
           res.writeHead(413, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: 'body too large' }));
@@ -343,6 +419,11 @@ export class BridgeServer {
           { method: req.method ?? 'GET', url: req.url ?? '/', headers: req.headers, body: Buffer.concat(chunks).toString('utf8') },
           { token: this.getToken(), data: this.data },
         );
+        // 最近「成功」請求：僅 2xx 且非 OPTIONS preflight 才算連線成功
+        // （失敗/未授權請求不更新，避免網站分頁誤判已連線而摺疊橋接面板）。
+        if (req.method !== 'OPTIONS' && out.status >= 200 && out.status < 300) {
+          this.lastRequestAt = Date.now();
+        }
         if (wasImport && out.status === 200) this.lastImportAt = Date.now();
         res.writeHead(out.status, out.headers);
         res.end(out.body);

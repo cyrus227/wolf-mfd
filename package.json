@@ -18,7 +18,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
-  "description": "Wolf MFD — Star Citizen Telemetry 唯讀 MVP",
+  "description": "Wolf MFD — Star Citizen Telemetry（預設唯讀，opt-in 一按一鍵）",
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
@@ -42,5 +42,5 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
-  "version": "0.1.43"
+  "version": "0.1.49"
 }

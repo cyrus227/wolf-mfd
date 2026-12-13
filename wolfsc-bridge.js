@@ -5,8 +5,10 @@
  * 安裝：把本檔複製進網站 repo，在 index.html 以 <script src="wolfsc-bridge.js"></script>
  *       載入（在網站主程式之前或之後皆可）。之後網站程式可呼叫：
  *
- *   const state = await window.WolfScBridge.getState();      // shard/region、session、hourly、aUEC、合約事件、飛行摘要
+ *   const state = await window.WolfScBridge.getState();      // shard/region、session、hourly、aUEC、合約事件、飛行摘要、玩法時薪、黑盒子摘要
  *   const sessions = await window.WolfScBridge.getSessions(); // 全部 session（淨化後）
+ *   const blackbox = await window.WolfScBridge.getBlackBox();          // 黑盒子事件清單
+ *   const record = await window.WolfScBridge.getBlackBoxRecord(id);    // 單筆黑盒子紀錄（samples + events）
  *   await window.WolfScBridge.pushSummary({                   // 回傳藍圖/追蹤物品摘要給 MFD 顯示
  *     blueprintsObtained, blueprintsTotal, trackedItems,
  *     contractsAccepted, contractsCompleted, contractsFailed,
@@ -14,11 +16,13 @@
  *     blueprintNames: [...], trackedItemNames: [...],
  *   });
  *
- * 設定來源（優先序）：
- *   1. （舊版 MFD 嵌入注入已移除；現行以 configure 為準。）
- *   2. 手動：window.WolfScBridge.configure({ apiBase, token })，只存 sessionStorage
- *      （關閉分頁即消失；localStorage 以 origin 共享，同 origin 其他 Pages 專案
- *      也讀得到 token，故不用）。apiBase/token 在 Wolf MFD 設定頁查看/複製。
+ * 設定來源：
+ *   本網站不嵌入 Wolf MFD，以一般瀏覽器開啟。使用者在 Wolf MFD 網站分頁開啟橋接後，
+ *   於本頁呼叫一次 window.WolfScBridge.configure({ apiBase, token }) 完成設定
+ *   （apiBase/token 在 Wolf MFD 網站分頁查看/複製）；configure 會發出
+ *   wolfsc-bridge-ready 事件讓面板立即開始輪詢。設定只存 sessionStorage
+ *   （關閉分頁即消失；localStorage 以 origin 共享，同 origin 其他 Pages 專案
+ *   也讀得到 token，故不用）。
  *
  * 安全：API 只在本機 127.0.0.1、CORS 只允許本網站 origin、需 token。
  *       本片段不把資料送到任何外部伺服器。
@@ -41,33 +45,18 @@
     try { window.sessionStorage.removeItem(STORAGE_KEY); } catch (e) { /* 忽略 */ }
     window.dispatchEvent(new CustomEvent('wolfsc-bridge-cleared'));
   }
-  function applyInjected(cfg) {
-    if (cfg && cfg.apiBase && cfg.token) {
-      var next = { apiBase: String(cfg.apiBase).replace(/\/+$/, ''), token: String(cfg.token) };
-      var changed = !config || config.apiBase !== next.apiBase || config.token !== next.token;
-      config = next;
-      if (changed) {
-        window.dispatchEvent(new CustomEvent('wolfsc-bridge-ready', { detail: { apiBase: config.apiBase } }));
-      }
-    } else if (cfg === null) {
-      // MFD 橋接關閉/token 重生：清除舊 config，面板停輪詢。
-      if (config) clearConfig();
-    }
-  }
-
   loadStored();
-  if (window.__WOLF_MFD_BRIDGE__) applyInjected(window.__WOLF_MFD_BRIDGE__);
-  window.addEventListener('wolf-mfd-bridge', function (e) { applyInjected(e.detail); });
 
   function requireConfig() {
     if (!config || !config.apiBase || !config.token) {
-      throw new Error('WolfScBridge 未設定：請在 Wolf MFD 網站分頁開啟橋接，並 configure({ apiBase, token })，');
+      throw new Error('WolfScBridge 未設定：請在 Wolf MFD 網站分頁開啟橋接，並於本頁 configure({ apiBase, token }) 一次。');
     }
     return config;
   }
 
   function apiFetch(path, options) {
-    var cfg = requireConfig();
+    var cfg;
+    try { cfg = requireConfig(); } catch (e) { return Promise.reject(e); }
     var opts = options || {};
     opts.headers = Object.assign(
       { Authorization: 'Bearer ' + cfg.token },
@@ -90,12 +79,17 @@
       if (!cfg || !cfg.apiBase || !cfg.token) throw new Error('configure 需要 { apiBase, token }');
       config = { apiBase: String(cfg.apiBase).replace(/\/+$/, ''), token: String(cfg.token) };
       try { window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(config)); } catch (e) { /* 忽略 */ }
+      window.dispatchEvent(new CustomEvent('wolfsc-bridge-ready', { detail: { apiBase: config.apiBase } }));
       return config.apiBase;
     },
     isConfigured: function () { return !!(config && config.apiBase && config.token); },
     health: function () { return apiFetch('/api/health'); },
     getState: function () { return apiFetch('/api/state').then(function (d) { return d.state; }); },
     getSessions: function () { return apiFetch('/api/sessions').then(function (d) { return d.sessions; }); },
+    getBlackBox: function () { return apiFetch('/api/blackbox').then(function (d) { return d.blackbox; }); },
+    getBlackBoxRecord: function (id) {
+      return apiFetch('/api/blackbox/' + encodeURIComponent(String(id))).then(function (d) { return d.record; });
+    },
     pushSummary: function (summary) {
       // 不做 postMessage fallback：目標 origin 無法驗證時摘要可能送給任意 parent。
       return apiFetch('/api/import', { method: 'POST', body: JSON.stringify(summary || {}) });
