@@ -291,4 +291,36 @@ describe('WolfRuntime', () => {
     expect(persisted[0].endedAt).toBe(T0 + 60_000);
     expect(fs.existsSync(currentFile)).toBe(false);
   });
+
+  it('7. setWebsiteImport 持久化 website-import.json，新 instance loadWebsiteImport 還原', () => {
+    const { runtime, dir } = makeRuntime();
+    const summary: WebsiteImportSummary = {
+      blueprintsObtained: 1, blueprintsTotal: 2, trackedItems: 3,
+      contractsAccepted: 4, contractsCompleted: 5, contractsFailed: 0,
+      estimatedIncomeAuec: 12345, playtimeHours: 6.5,
+      blueprintNames: ['Blueprint A'], trackedItemNames: ['Item A'],
+      contractBlueprintDrops: [{
+        contract: 'Test Contract',
+        blueprints: [{ name: 'Blueprint A', found: false }],
+      }],
+      updatedAt: T0,
+    };
+    runtime.setWebsiteImport(summary);
+
+    const file = path.join(dir, 'website-import.json');
+    expect(fs.existsSync(file)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(summary);
+
+    const fresh = new WolfRuntime({
+      userDataDir: dir,
+      customAudioDir: path.join(dir, 'custom-audio'),
+      settingsStore: new SettingsStore(path.join(dir, 'settings.json')),
+      shipDataStore: new ShipDataStore(path.join(dir, 'ship-data.json')),
+      fileStore: new SessionFileStore(path.join(dir, 'sessions')),
+      blackbox: new BlackBoxRecorder(path.join(dir, 'blackbox')),
+      keyBindingsStore: new KeyBindingsStore(),
+    });
+    expect(fresh.loadWebsiteImport()).toEqual(summary);
+    expect(fresh.websiteImport?.updatedAt).toBe(T0);
+  });
 });

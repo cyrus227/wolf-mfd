@@ -1,27 +1,21 @@
-import { app, clipboard, dialog, ipcMain, shell } from 'electron';
+import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import {
-  AppSettings, BridgeStatus, SimulatorScenario, WOLFSC_SITE_URL, emptySnapshot,
-} from '../shared/types';
-import { SessionFileStore, sessionsToCsv, sessionsToJson } from './recorder/sessionStore';
+import { BridgeStatus, emptySnapshot } from '../shared/types';
+import { SessionFileStore } from './recorder/sessionStore';
 import { GameLogWatcher, detectGameLogPath } from './telemetry/gameLogWatcher';
 import { GrpcTelemetryClient } from './telemetry/grpcClient';
 import { SettingsStore } from './settingsStore';
 import { ShipDataStore } from './shipDataStore';
 import { WindowHandles, createWindows, registerShortcuts } from './windows';
-import { cancelSystemTts, speakSystemTts } from './systemTts';
-import { resolveCustomAudioFile } from './customAudio';
-import { buildWizardReport, probeTcp, validateProto } from './telemetry/connectionWizard';
-import { isGameRunning, writeDisplayInfoToUserCfg } from './userCfg';
-import { BridgeServer, generateBridgeToken, sanitizeWebsiteImport } from './bridge';
+import { BridgeServer, generateBridgeToken } from './bridge';
 import { loadLocalization } from './localization';
-import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
 import { APP_VERSION } from '../shared/version';
 import { BlackBoxRecorder } from './blackbox';
 import { KeyBindingsStore } from './keyBindings';
 import { UpdaterService } from './updater';
 import { WolfRuntime } from './runtime';
+import { registerIpcHandlers } from './ipcHandlers';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
@@ -45,6 +39,11 @@ let updater: UpdaterService | null = null;
 
 const userData = () => app.getPath('userData');
 const customAudioDir = () => path.join(userData(), 'custom-audio');
+
+function quitApp(): void {
+  (app as unknown as { isQuitting?: boolean }).isQuitting = true;
+  app.quit();
+}
 
 function bridgeStatus(): BridgeStatus {
   const s = settingsStore?.settings;
@@ -109,9 +108,8 @@ function startConnections(): void {
   // 語言包唯讀載入：翻譯合約名正規化為英文 canonical；找不到降級原文。
   const loaded = loadLocalization(gameLogPath);
   gameLog.setLocalization(loaded.index);
-  runtime.setGameLogState(gameLogPath, runtime.gameLogWatching, loaded.status);
   const watching = gameLog.start(gameLogPath);
-  runtime.setGameLogState(gameLogPath, watching);
+  runtime.setGameLogState(gameLogPath, watching, loaded.status);
 }
 
 function scheduleFlush(): void {
@@ -129,222 +127,6 @@ function syntheticCritical(): void {
     detail: '主螢幕疊加層測試警報', value: null, timestamp: Date.now(),
   });
   broadcast(true);
-}
-
-function registerIpc(): void {
-  ipcMain.handle('renderer:ready', () => { runtime.onRendererReady(); });
-  // 視窗控制（frameless 頂欄按鈕）
-  ipcMain.handle('window:minimize', () => { windows?.mfd.minimize(); });
-  ipcMain.handle('window:maximizeToggle', () => {
-    if (!windows) return;
-    if (windows.mfd.isMaximized()) windows.mfd.unmaximize(); else windows.mfd.maximize();
-  });
-  ipcMain.handle('window:close', () => {
-    // 頂欄 X = 結束程式（繞過 minimizeToTray），dev 啟動器隨之關閉
-    (app as unknown as { isQuitting?: boolean }).isQuitting = true;
-    app.quit();
-  });
-  ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => {
-    const before = settingsStore.settings;
-    const next = settingsStore.update(partial);
-    if (partial.simulatorScenario !== undefined && partial.simulatorScenario) {
-      runtime.setSimulatorScenario(partial.simulatorScenario, { persist: false, broadcast: false });
-    }
-    if (partial.autoFlushSeconds !== undefined) scheduleFlush();
-    keyBindingsStore.load(runtime.gameLogPath, true); // settings 變更後重讀 actionmaps 綁定
-    if (partial.bridgeEnabled !== undefined || partial.bridgePort !== undefined ||
-        partial.bridgeToken !== undefined) {
-      if (before.bridgeEnabled !== next.bridgeEnabled || before.bridgePort !== next.bridgePort ||
-          before.bridgeToken !== next.bridgeToken) syncBridge();
-    }
-    if (
-      partial.grpcHost !== undefined || partial.grpcPort !== undefined ||
-      partial.protoPath !== undefined || partial.gameLogPath !== undefined
-    ) {
-      if (JSON.stringify([before.grpcHost, before.grpcPort, before.protoPath, before.gameLogPath]) !==
-          JSON.stringify([next.grpcHost, next.grpcPort, next.protoPath, next.gameLogPath])) {
-        startConnections();
-      }
-    }
-    broadcast(true);
-    return next;
-  });
-
-  ipcMain.handle('simulator:set', (_e, scenario: SimulatorScenario | null) => {
-    runtime.setSimulatorScenario(scenario);
-  });
-
-  ipcMain.handle('simulator:event', (_e, kind: string) => {
-    runtime.triggerSimulatorEvent(kind);
-  });
-
-  // 座艙一按一鍵（opt-in）：白名單四按鈕、非 Simulator、同時一鍵、
-  // 500ms cooldown、無 queue/序列/自動觸發。main 全面驗證，不信任 renderer。
-  ipcMain.handle('cockpit:press', async (_e, button: unknown) => runtime.pressCockpitButton(button));
-
-  ipcMain.handle('recorder:startRun', (_e, name: string) => {
-    runtime.startRun(name);
-  });
-  ipcMain.handle('recorder:endRun', () => {
-    runtime.endRun();
-  });
-  ipcMain.handle('recorder:export', (_e, format: 'json' | 'csv') => {
-    const all = runtime.currentSession ? [runtime.currentSession, ...runtime.history] : runtime.history;
-    const dir = path.join(userData(), 'exports');
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `wolf-telemetry-${new Date().toISOString().replace(/[:.]/g, '-')}.${format}`);
-    fs.writeFileSync(file, format === 'csv' ? sessionsToCsv(all) : sessionsToJson(all), 'utf8');
-    return file;
-  });
-  ipcMain.handle('recorder:updateEventLabel', (_e, sessionId: string, eventId: string, label: string) =>
-    runtime.updateEventLabel(sessionId, eventId, label));
-  ipcMain.handle('recorder:delete', (_e, id: string) => {
-    runtime.deleteSession(id);
-  });
-
-  ipcMain.handle('voice:customAudio', (_e, key: string) => {
-    // 使用者自訂語音優先：userData/custom-audio/<key>.mp3 或 .wav（.ogg 亦可，
-    // 同名多格式優先序 mp3 > wav > ogg，見 customAudio.ts）。
-    const resolved = resolveCustomAudioFile(customAudioDir(), String(key ?? ''), (f) => fs.existsSync(f));
-    if (!resolved) return null;
-    try {
-      const data = fs.readFileSync(resolved.file);
-      if (data.length > 5 * 1024 * 1024) return null;
-      return `data:${resolved.mime};base64,${data.toString('base64')}`;
-    } catch {
-      return null;
-    }
-  });
-  ipcMain.handle('voice:systemTts', (_e, text: string, volume: number) =>
-    speakSystemTts(String(text ?? ''), Number(volume) || 0));
-  ipcMain.handle('voice:cancelSystemTts', () => { cancelSystemTts(); });
-  ipcMain.handle('voice:openCustomAudioDir', async () => {
-    fs.mkdirSync(customAudioDir(), { recursive: true });
-    runtime.loadWebsiteImport();
-    await shell.openPath(customAudioDir());
-    return customAudioDir();
-  });
-
-  ipcMain.handle('dialog:pickFile', async (_e, kind: 'proto' | 'gamelog') => {
-    if (!windows) return null;
-    const result = await dialog.showOpenDialog(windows.mfd, {
-      properties: ['openFile'],
-      filters: kind === 'proto'
-        ? [{ name: 'Proto', extensions: ['proto'] }]
-        : [{ name: 'Game.log', extensions: ['log'] }],
-    });
-    return result.canceled ? null : result.filePaths[0];
-  });
-
-  ipcMain.handle('shipData:update', async () => {
-    await shipDataStore.checkForUpdate(settingsStore.settings.shipDataUpdateUrl);
-    broadcast(true);
-    return shipDataStore.status();
-  });
-  ipcMain.handle('overlay:test', () => syntheticCritical());
-  ipcMain.handle('connections:restart', () => { startConnections(); broadcast(true); });
-
-  // 網站橋接：token 重生、postMessage fallback 匯入、網站分頁 bounds。
-  ipcMain.handle('bridge:regenToken', () => {
-    settingsStore.update({ bridgeToken: generateBridgeToken() });
-    syncBridge();
-    broadcast(true);
-    return bridgeStatus();
-  });
-  ipcMain.handle('bridge:import', (_e, summary: unknown) => {
-    const clean = sanitizeWebsiteImport(summary);
-    if (!clean) return false;
-    runtime.setWebsiteImport(clean);
-    return true;
-  });
-  // 除錯 log：匯出至 userData/exports，遮蔽 token/個人路徑；可開資料夾/複製摘要。
-  const collectDebug = (): DebugLogInput => ({
-    version: APP_VERSION,
-    generatedAt: new Date().toISOString(),
-    platform: `${process.platform} ${process.arch} electron=${process.versions.electron ?? ''} node=${process.versions.node}`,
-    windowBounds: windows && !windows.mfd.isDestroyed() ? windows.mfd.getBounds() : null,
-    contentBounds: windows && !windows.mfd.isDestroyed() ? windows.mfd.getContentBounds() : null,
-    website: 'n/a (link only, no embedded view)',
-    consoleMessages: [],
-    bridge: { ...bridgeStatus(), token: '<redacted>' },
-    grpc: runtime.grpcStatus,
-    devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
-    port5173Note: process.env.VITE_DEV_SERVER_URL
-      ? `dev server at ${process.env.VITE_DEV_SERVER_URL} (auto-selected free port; 5173 held by an old process would be skipped, never connected)`
-      : 'packaged build or VITE_DEV_SERVER_URL unset; if the UI looks stale, quit old processes holding port 5173',
-  });
-  ipcMain.handle('debug:exportLog', () => {
-    const dir = path.join(userData(), 'exports');
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `wolf-mfd-debug-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
-    const input = collectDebug();
-    fs.writeFileSync(file, formatDebugLog(input), 'utf8');
-    return { file, summary: debugSummary(input) };
-  });
-  ipcMain.handle('debug:openExportsDir', async () => {
-    const dir = path.join(userData(), 'exports');
-    fs.mkdirSync(dir, { recursive: true });
-    await shell.openPath(dir);
-    return dir;
-  });
-  ipcMain.handle('debug:copySummary', () => {
-    const summary = debugSummary(collectDebug());
-    clipboard.writeText(summary);
-    return summary;
-  });
-  ipcMain.handle('website:openExternal', async () => { await shell.openExternal(WOLFSC_SITE_URL); });
-
-  // Updater：公開 release repo 檢查/更新/回復（main 驗證 SHA 與路徑白名單）。
-  ipcMain.handle('update:check', async () => {
-    const st = await updater?.check();
-    broadcast(true);
-    return st;
-  });
-  ipcMain.handle('update:install', async (_e, confirmDependencies: unknown) => {
-    const st = await updater?.install(confirmDependencies === true);
-    broadcast(true);
-    return st;
-  });
-  ipcMain.handle('update:rollback', async () => {
-    const st = await updater?.rollback();
-    broadcast(true);
-    return st;
-  });
-
-  // 合規版連線精靈：唯讀檢查（環境變數/TCP/.proto 格式/gRPC 狀態），
-  // 不產生 .proto、不讀取遊戲程序、不送控制指令。
-  // 一鍵寫入 USER.cfg displayinfo：僅使用者按鈕授權時執行，備份 .bak 後 upsert。
-  ipcMain.handle('telemetry:gameRunning', () => isGameRunning());
-  ipcMain.handle('telemetry:writeDisplayInfo', async () => {
-    if (await isGameRunning()) {
-      return { ok: false, message: '遊戲執行中，未寫入。請先關閉遊戲再按一次。', written: [] };
-    }
-    const detected = detectGameLogPath(settingsStore.settings.gameLogPath);
-    return writeDisplayInfoToUserCfg(detected || runtime.gameLogPath);
-  });
-
-  ipcMain.handle('telemetry:wizardCheck', async () => {
-    const s = settingsStore.settings;
-    const tcp = await probeTcp(s.grpcHost, s.grpcPort, 2000);
-    let protoContent: string | null = null;
-    if (s.protoPath.trim()) {
-      try {
-        const fd = fs.openSync(s.protoPath.trim(), 'r');
-        try {
-          const buf = Buffer.alloc(256 * 1024);
-          const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
-          protoContent = buf.subarray(0, bytes).toString('utf8');
-        } finally { fs.closeSync(fd); }
-      } catch { protoContent = null; }
-    }
-    return buildWizardReport({
-      envValue: process.env.GRPC_CLIENT_SERVER_ENABLED,
-      tcp, host: s.grpcHost, port: s.grpcPort,
-      protoPath: s.protoPath,
-      proto: validateProto(s.protoPath, protoContent),
-      grpcState: runtime.grpcStatus.state, grpcMessage: runtime.grpcStatus.message,
-    });
-  });
 }
 
 app.whenReady().then(() => {
@@ -393,10 +175,7 @@ app.whenReady().then(() => {
     currentVersion: APP_VERSION,
     packaged: app.isPackaged,
     onStatus: () => broadcast(true),
-    quitApp: () => {
-      (app as unknown as { isQuitting?: boolean }).isQuitting = true;
-      app.quit();
-    },
+    quitApp,
   });
 
   grpc = new GrpcTelemetryClient(
@@ -422,13 +201,28 @@ app.whenReady().then(() => {
         settingsStore.update({ voiceEnabled: !settingsStore.settings.voiceEnabled });
         broadcast(true);
       } else if (action === 'quit') {
-        (app as unknown as { isQuitting?: boolean }).isQuitting = true;
-        app.quit();
+        quitApp();
       }
     },
   });
 
-  registerIpc();
+  registerIpcHandlers({
+    runtime,
+    settingsStore,
+    shipDataStore,
+    keyBindingsStore,
+    getWindows: () => windows,
+    getUpdater: () => updater,
+    getBridgeStatus: () => bridgeStatus(),
+    getUserDataDir: userData,
+    getCustomAudioDir: customAudioDir,
+    syncBridge,
+    startConnections,
+    scheduleFlush,
+    broadcast,
+    syntheticCritical,
+    quitApp,
+  });
   syncBridge();
   const failed = registerShortcuts({
     mute: () => { settingsStore.update({ voiceEnabled: !settingsStore.settings.voiceEnabled }); broadcast(true); },
