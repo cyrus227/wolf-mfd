@@ -1,0 +1,84 @@
+import type { Nullable } from './common';
+
+// ---------- 語音 cue ----------
+
+export type VoiceCueKey =
+  | 'systems_online' | 'telemetry_connected' | 'telemetry_lost'
+  | 'shields_low' | 'shields_critical' | 'shields_restored' | 'hull_critical' | 'fuel_low' | 'fuel_endurance_low' | 'quantum_fuel_low'
+  | 'pull_up' | 'terrain' | 'sink_rate' | 'high_g' | 'missile_lock'
+  | 'braking_margin_low' | 'brake_now'
+  | 'landing_gear_deployed' | 'landing_gear_retracted' | 'vtol_engaged' | 'vtol_disengaged'
+  | 'mode_scm' | 'mode_nav' | 'quantum_ready' | 'quantum_active'
+  | 'oxygen_low' | 'oxygen_critical' | 'hydration_low' | 'nutrition_low'
+  | 'radiation_warning' | 'extreme_temperature' | 'health_low'
+  | 'blueprint_drop_reminder';
+
+/** 遊戲本身已有明確音效／播報的 cue：預設關閉，避免與遊戲雙聲；設定頁可手動重開。 */
+export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
+  'systems_online', 'missile_lock',
+  'landing_gear_deployed', 'landing_gear_retracted',
+  'vtol_engaged', 'vtol_disengaged',
+  'mode_scm', 'mode_nav', 'quantum_ready', 'quantum_active',
+]);
+
+/** 預設關閉的 cue：遊戲已播報者 + high_g（使用者要求預設關，設定頁可手動開啟）。 */
+export const DEFAULT_OFF_CUES: ReadonlySet<VoiceCueKey> = new Set([
+  ...GAME_DUPLICATED_CUES, 'high_g',
+]);
+
+export interface VoiceCueMeta {
+  key: VoiceCueKey;
+  labelZh: string;
+  categoryZh: string;
+  /** speechSynthesis fallback / 自訂語音包對應台詞（英文）。 */
+  speechEn: string;
+}
+
+export const VOICE_CUES: VoiceCueMeta[] = [
+  { key: 'systems_online', labelZh: '系統啟動', categoryZh: '系統連線', speechEn: 'Systems online.' },
+  { key: 'telemetry_connected', labelZh: 'Telemetry 已連線問候', categoryZh: '系統連線', speechEn: 'Welcome back. Telemetry connected.' },
+  { key: 'telemetry_lost', labelZh: 'Telemetry 中斷', categoryZh: '系統連線', speechEn: 'Telemetry lost.' },
+  { key: 'shields_low', labelZh: '護盾偏低', categoryZh: '飛船警報', speechEn: 'Shields low.' },
+  { key: 'shields_critical', labelZh: '護盾危急', categoryZh: '飛船警報', speechEn: 'Shields critical.' },
+  { key: 'shields_restored', labelZh: '護盾已回復', categoryZh: '飛船警報', speechEn: 'Shields restored.' },
+  { key: 'hull_critical', labelZh: '船體危急', categoryZh: '飛船警報', speechEn: 'Hull critical.' },
+  { key: 'fuel_low', labelZh: 'H2 燃料不足', categoryZh: '飛船警報', speechEn: 'Fuel low.' },
+  { key: 'fuel_endurance_low', labelZh: '燃料續航不足', categoryZh: '飛船警報', speechEn: 'Fuel endurance low.' },
+  { key: 'quantum_fuel_low', labelZh: 'QT 燃料不足', categoryZh: '飛船警報', speechEn: 'Quantum fuel low.' },
+  { key: 'missile_lock', labelZh: '飛彈鎖定', categoryZh: '飛船警報', speechEn: 'Missile lock.' },
+  { key: 'high_g', labelZh: '高 G 力', categoryZh: '飛船警報', speechEn: 'High G warning.' },
+  { key: 'pull_up', labelZh: 'GPWS 拉起', categoryZh: 'GPWS 近地', speechEn: 'Pull up. Pull up.' },
+  { key: 'terrain', labelZh: 'GPWS 地形', categoryZh: 'GPWS 近地', speechEn: 'Terrain. Terrain.' },
+  { key: 'sink_rate', labelZh: '下墜率過高', categoryZh: 'GPWS 近地', speechEn: 'Sink rate.' },
+  { key: 'braking_margin_low', labelZh: '煞車餘裕不足', categoryZh: 'GPWS 近地', speechEn: 'Braking margin low.' },
+  { key: 'brake_now', labelZh: '立即煞車', categoryZh: 'GPWS 近地', speechEn: 'Brake now.' },
+  { key: 'landing_gear_deployed', labelZh: '起落架放下', categoryZh: '座艙狀態回報', speechEn: 'Landing gear deployed.' },
+  { key: 'landing_gear_retracted', labelZh: '起落架收起', categoryZh: '座艙狀態回報', speechEn: 'Landing gear retracted.' },
+  { key: 'vtol_engaged', labelZh: 'VTOL 啟用', categoryZh: '座艙狀態回報', speechEn: 'V T O L engaged.' },
+  { key: 'vtol_disengaged', labelZh: 'VTOL 停用', categoryZh: '座艙狀態回報', speechEn: 'V T O L disengaged.' },
+  { key: 'mode_scm', labelZh: 'SCM 模式', categoryZh: '座艙狀態回報', speechEn: 'S C M mode.' },
+  { key: 'mode_nav', labelZh: 'NAV 模式', categoryZh: '座艙狀態回報', speechEn: 'Nav mode.' },
+  { key: 'quantum_ready', labelZh: '量子跳躍就緒', categoryZh: '座艙狀態回報', speechEn: 'Quantum ready.' },
+  { key: 'quantum_active', labelZh: '量子跳躍啟動', categoryZh: '座艙狀態回報', speechEn: 'Quantum jump active.' },
+  { key: 'oxygen_low', labelZh: '氧氣不足', categoryZh: '徒步生存與環境', speechEn: 'Oxygen low.' },
+  { key: 'oxygen_critical', labelZh: '氧氣危急', categoryZh: '徒步生存與環境', speechEn: 'Oxygen critical.' },
+  { key: 'hydration_low', labelZh: '水分不足', categoryZh: '徒步生存與環境', speechEn: 'Hydration low.' },
+  { key: 'nutrition_low', labelZh: '食物不足', categoryZh: '徒步生存與環境', speechEn: 'Nutrition low.' },
+  { key: 'radiation_warning', labelZh: '輻射警告', categoryZh: '徒步生存與環境', speechEn: 'Radiation warning.' },
+  { key: 'extreme_temperature', labelZh: '極端溫度', categoryZh: '徒步生存與環境', speechEn: 'Extreme temperature.' },
+  { key: 'health_low', labelZh: '血量偏低', categoryZh: '徒步生存與環境', speechEn: 'Health low.' },
+  { key: 'blueprint_drop_reminder', labelZh: '藍圖掉落提醒', categoryZh: '合約', speechEn: 'Blueprint drop reminder. This contract can drop a blueprint you do not have.' },
+];
+
+export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';
+
+export interface AlertEvent {
+  id: string;
+  key: VoiceCueKey;
+  level: AlertLevel;
+  titleEn: string;
+  titleZh: string;
+  detail: string;
+  value: Nullable<number>;
+  timestamp: number;
+}
