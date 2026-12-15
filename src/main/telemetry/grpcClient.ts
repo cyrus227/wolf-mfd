@@ -162,6 +162,21 @@ function asEnumStr(v: unknown): string | null {
   return raw === null ? null : raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
 
+/**
+ * proto3 enum（字串或 numeric）→ 小寫值：字串去除指定 prefix，
+ * numeric 以對照表映射（0 = UNSPECIFIED → null）；未知字串原樣保留。
+ */
+function asMappedEnum(
+  v: unknown, prefix: string, numeric: Record<number, string>,
+): string | null {
+  v = unwrapAvailability(v);
+  if (typeof v === 'number') return numeric[v] ?? null;
+  const raw = asEnumStr(v);
+  if (raw === null) return null;
+  const stripped = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+  return stripped === 'unspecified' || stripped === '' ? null : stripped;
+}
+
 /** 計數欄位：數值 | {count/remaining/available_count/current/value} → number。 */
 function asCount(v: unknown): number | null {
   v = unwrapAvailability(v);
@@ -209,7 +224,8 @@ const ANNUNCIATOR_ORDER: AnnunciatorState[] = [
 export function asAnnunciator(v: unknown): AnnunciatorState | null {
   v = unwrapAvailability(v);
   if (typeof v === 'number') {
-    return Number.isInteger(v) ? ANNUNCIATOR_ORDER[v] ?? null : null;
+    // proto3 numeric enum：0 = UNSPECIFIED（null），1..6 依序對應六狀態。
+    return Number.isInteger(v) && v >= 1 ? ANNUNCIATOR_ORDER[v - 1] ?? null : null;
   }
   if (typeof v === 'boolean') return v ? 'major_on' : 'off';
   if (typeof v === 'string') {
@@ -270,25 +286,44 @@ function missileFromAnnunciators(ann: unknown): boolean | null {
 
 function ifcsFrom(candidates: unknown[], vehicle: unknown): IfcsState {
   const obj = candidates.find((c) => isObj(c)) as AnyObj | undefined;
+  // {enabled, active} 物件優先 active（實際生效狀態），fallback enabled。
+  const ifcsBool = (v: unknown): boolean | null => {
+    const inner = unwrapAvailability(v);
+    if (isObj(inner) && typeof inner.active === 'boolean') return inner.active;
+    return asBool(v);
+  };
   const field = (aliases: string[]): boolean | null => {
     if (obj) {
-      for (const a of aliases) if (a in obj) return asBool(obj[a]);
+      for (const a of aliases) if (a in obj) return ifcsBool(obj[a]);
       return null;
     }
     return pickBool(vehicle, aliases);
   };
   return {
-    coupled: field(['coupled', 'coupled_mode', 'is_coupled']),
-    esp: field(['esp', 'esp_enabled']),
-    gSafe: field(['g_safe', 'gsafe', 'gSafe', 'g_safe_enabled']),
-    cruise: field(['cruise', 'cruise_control', 'cruise_enabled']),
-    speedLimiter: field(['speed_limiter', 'speedLimiter', 'limiter', 'speed_limiter_enabled']),
-    proximityAssist: field(['proximity_assist', 'proximityAssist', 'prox_assist']),
-    lightAmplification: field(['light_amplification', 'lightAmplification', 'light_amp']),
+    coupled: field(['ifcs_coupled', 'coupled', 'coupled_mode', 'is_coupled']),
+    esp: field(['ifcs_esp', 'esp', 'esp_enabled']),
+    gSafe: field(['ifcs_g_safe', 'g_safe', 'gsafe', 'gSafe', 'g_safe_enabled']),
+    cruise: field(['ifcs_cruise_mode', 'cruise', 'cruise_control', 'cruise_enabled']),
+    speedLimiter: field(['ifcs_speed_limiter', 'speed_limiter', 'speedLimiter', 'limiter', 'speed_limiter_enabled']),
+    proximityAssist: field(['ifcs_proximity_assist', 'proximity_assist', 'proximityAssist', 'prox_assist']),
+    lightAmplification: field(['flight_light_amplification', 'light_amplification', 'lightAmplification', 'light_amp']),
   };
 }
 
 function countermeasuresFrom(cm: unknown, vehicle: unknown): CountermeasuresState {
+  if (Array.isArray(cm)) {
+    // repeated [{type: COUNTERMEASURE_TYPE_DECOY|1, amount}, {type: ..._NOISE|2, amount}]
+    let decoy: number | null = null;
+    let noise: number | null = null;
+    for (const item of cm) {
+      if (!isObj(item)) continue;
+      const type = unwrapAvailability(item.type);
+      const amount = asCount(item.amount ?? item.count ?? item.current ?? item.value);
+      if (type === 1 || (typeof type === 'string' && /decoy/i.test(type))) decoy = amount;
+      else if (type === 2 || (typeof type === 'string' && /noise/i.test(type))) noise = amount;
+    }
+    return { decoy, noise };
+  }
   if (isObj(cm)) {
     return {
       decoy: asCount(cm.decoy ?? cm.decoys ?? cm.decoy_count),
@@ -303,18 +338,30 @@ function countermeasuresFrom(cm: unknown, vehicle: unknown): CountermeasuresStat
 
 function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
   if (Array.isArray(w)) {
-    const readyKnown = w.some((i) => isObj(i) && ('ready' in i || 'is_ready' in i));
+    const readyKnown = w.some((i) => isObj(i) && ('ready_to_fire' in i || 'ready' in i || 'is_ready' in i));
     const first = w.find((i) => isObj(i)) as AnyObj | undefined;
     return {
       presetName: first ? asStr(first.preset_name ?? first.presetName ?? first.preset) : null,
       gimbalsLocked: pickBool(vehicle, ['gimbals_locked', 'gimbal_locked', 'gimbalsLocked']),
       count: w.length,
       readyCount: readyKnown
-        ? w.filter((i) => isObj(i) && asBool(i.ready ?? i.is_ready) === true).length
+        ? w.filter((i) => isObj(i) && asBool(i.ready_to_fire ?? i.ready ?? i.is_ready) === true).length
         : null,
     };
   }
   if (isObj(w)) {
+    if (Array.isArray(w.weapons)) {
+      const settings = isObj(w.settings) ? w.settings : null;
+      return {
+        presetName: asStr(w.preset_name ?? w.presetName ?? w.preset),
+        gimbalsLocked: asBool(settings?.gimbals_locked ?? w.gimbals_locked
+          ?? w.gimbal_locked ?? w.gimbalsLocked),
+        count: w.weapons.length,
+        readyCount: w.weapons.filter(
+          (i) => isObj(i) && asBool(i.ready_to_fire ?? i.ready ?? i.is_ready) === true,
+        ).length,
+      };
+    }
     return {
       presetName: asStr(w.preset_name ?? w.presetName ?? w.preset ?? w.name),
       gimbalsLocked: asBool(w.gimbals_locked ?? w.gimbal_locked ?? w.gimbalsLocked ?? w.locked),
@@ -400,8 +447,12 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     annunciators: annunciatorsFrom(getPath(vState, 'annunciators')),
     manufacturer: asStr(getPath(vState, 'manufacturer'))
       ?? pickString(vehicle ?? msg, ['manufacturer', 'manufacturer_name', 'make']),
-    vehicleType: asStr(getPath(vState, 'vehicle_type'))
-      ?? pickString(vehicle ?? msg, ['vehicle_type', 'vehicleType', 'ship_type', 'vehicle_class']),
+    vehicleType: asMappedEnum(getPath(vState, 'type'), 'vehicle_type_',
+      { 1: 'spaceship', 2: 'ground', 3: 'gravlev', 4: 'boat' })
+      ?? asMappedEnum(getPath(vState, 'vehicle_type'), 'vehicle_type_',
+        { 1: 'spaceship', 2: 'ground', 3: 'gravlev', 4: 'boat' })
+      ?? asMappedEnum(pickString(vehicle ?? msg, ['vehicle_type', 'vehicleType', 'ship_type', 'vehicle_class']),
+        'vehicle_type_', { 1: 'spaceship', 2: 'ground', 3: 'gravlev', 4: 'boat' }),
     isLanded: asBool(getPath(fState, 'is_landed')) ?? asBool(getPath(vState, 'is_landed'))
       ?? pickBool(vehicle ?? msg, ['is_landed', 'isLanded', 'landed']),
     lightsEnabled: asBool(getPath(vState, 'lights_enabled')) ?? asBool(getPath(fState, 'lights'))
@@ -410,6 +461,14 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     doorsOpen: (() => {
       const doors = getPath(vState, 'doors') ?? getPath(fState, 'doors');
       if (isObj(doors)) {
+        const openState = doors.open_state ?? doors.openState;
+        if (openState !== undefined) {
+          // DOOR_OPEN_STATE_OPENED/OPENED/1 = true；CLOSED/2 = false；0/UNSPECIFIED = null
+          const st = asMappedEnum(openState, 'door_open_state_', { 1: 'opened', 2: 'closed' });
+          if (st === 'opened' || st === 'open' || st === 'opening') return true;
+          if (st === 'closed' || st === 'closing') return false;
+          if (st === null) return null;
+        }
         const open = asBool(doors.open ?? doors.is_open);
         if (open !== null) return open;
         const st = asEnumStr(doors.state ?? doors.status);
@@ -421,6 +480,14 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     doorsLocked: (() => {
       const doors = getPath(vState, 'doors') ?? getPath(fState, 'doors');
       if (isObj(doors)) {
+        const lockState = doors.lock_state ?? doors.lockState;
+        if (lockState !== undefined) {
+          // DOOR_LOCK_STATE_LOCKED/LOCKED/2 = true；UNLOCKED/1 = false；0/UNSPECIFIED = null
+          const st = asMappedEnum(lockState, 'door_lock_state_', { 1: 'unlocked', 2: 'locked' });
+          if (st === 'locked') return true;
+          if (st === 'unlocked') return false;
+          if (st === null) return null;
+        }
         const locked = asBool(doors.locked ?? doors.is_locked);
         if (locked !== null) return locked;
         const st = asEnumStr(doors.state ?? doors.status);
@@ -429,22 +496,34 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
       }
       return pickBool(vehicle ?? msg, ['doors_locked', 'doorsLocked', 'door_locked', 'is_door_locked']);
     })(),
-    transformation: asEnumStr(getPath(vState, 'transformation'))
-      ?? asEnumStr(getPath(fState, 'transformation'))
-      ?? asEnumStr(pickString(vehicle ?? msg, ['transformation_state', 'transformationState'])),
+    transformation: asMappedEnum(getPath(vState, 'transformation'),
+      'vehicle_component_deployment_state_',
+      { 1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting' })
+      ?? asMappedEnum(getPath(fState, 'transformation'),
+        'vehicle_component_deployment_state_',
+        { 1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting' })
+      ?? asMappedEnum(pickString(vehicle ?? msg, ['transformation_state', 'transformationState']),
+        'vehicle_component_deployment_state_',
+        { 1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting' }),
     atmosphericDensity: asNum(getPath(inst, 'atmospheric_density'))
       ?? asNum(getPath(vState, 'atmospheric_density'))
       ?? asNum(getPath(env, 'atmospheric_density'))
       ?? pickNumber(vehicle ?? msg, ['atmospheric_density', 'atmosphericDensity', 'air_density']),
     ifcs: ifcsFrom([
-      getPath(vState, 'ifcs'), getPath(fState, 'ifcs'),
+      getPath(flight, 'settings'), getPath(vState, 'ifcs'), getPath(fState, 'ifcs'),
       getPath(flight, 'ifcs'), getPath(vState, 'flight.ifcs'),
     ], vehicle ?? msg),
     countermeasures: countermeasuresFrom(
-      getPath(vState, 'countermeasures') ?? getPath(vState, 'weapons.countermeasures'),
+      getPath(vState, 'countermeasures')
+        ?? getPath(vState, 'weapons.countermeasures')
+        ?? getPath(msg, 'weapons.countermeasures')
+        ?? getPath(msg, 'countermeasures'),
       vehicle ?? msg,
     ),
-    weapons: weaponsFrom(getPath(vState, 'weapons') ?? getPath(vState, 'weapon'), vehicle ?? msg),
+    weapons: weaponsFrom(
+      getPath(vState, 'weapons') ?? getPath(msg, 'weapons') ?? getPath(vState, 'weapon'),
+      vehicle ?? msg,
+    ),
   };
   // 引擎/電力關閉時燃料回傳 0（實機）：視為未知，不觸發 fuel 語音、不顯示 0%。
   const powerOff = snap.ship.subsystems.some((x) => (x.name === '引擎' || x.name === '電力核心') && x.on === false);
@@ -458,10 +537,14 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     oxygenPercent: ratioPct(getPath(vitals, 'oxygen')) ?? pct(pickNumber(actor ?? msg, ['oxygen_percent', 'oxygenPercent', 'o2_percent'])),
     hydrationPercent: ratioPct(getPath(vitals, 'thirst')) ?? pct(pickNumber(actor ?? msg, ['hydration_percent', 'hydrationPercent', 'hydration', 'water_percent'])),
     nutritionPercent: ratioPct(getPath(vitals, 'hunger')) ?? pct(pickNumber(actor ?? msg, ['nutrition_percent', 'nutritionPercent', 'nutrition', 'food_percent'])),
-    locomotion: asEnumStr(getPath(actor, 'state.locomotion'))
-      ?? asEnumStr(pickString(actor ?? msg, ['locomotion', 'locomotion_state', 'movement_state'])),
-    crewRole: asEnumStr(getPath(actor, 'state.crew_role'))
-      ?? asEnumStr(pickString(actor ?? msg, ['crew_role', 'crewRole', 'seat_role'])),
+    locomotion: asMappedEnum(getPath(actor, 'state.locomotion'),
+      'actor_locomotion_state_', { 1: 'on_foot', 2: 'eva', 3: 'seated' })
+      ?? asMappedEnum(pickString(actor ?? msg, ['locomotion', 'locomotion_state', 'movement_state']),
+        'actor_locomotion_state_', { 1: 'on_foot', 2: 'eva', 3: 'seated' }),
+    crewRole: asMappedEnum(getPath(actor, 'state.crew_role'),
+      'actor_crew_role_', { 1: 'pilot', 2: 'gunner', 3: 'crew' })
+      ?? asMappedEnum(pickString(actor ?? msg, ['crew_role', 'crewRole', 'seat_role']),
+        'actor_crew_role_', { 1: 'pilot', 2: 'gunner', 3: 'crew' }),
     intoxicationLevel: ratioPct(getPath(vitals, 'intoxication_level') ?? getPath(vitals, 'intoxication'))
       ?? pct(pickNumber(actor ?? msg, ['intoxication_level', 'intoxicationLevel', 'intoxication'])),
   };
