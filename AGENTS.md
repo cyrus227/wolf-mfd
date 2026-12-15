@@ -700,7 +700,7 @@ Last updated: 2026-12-14.
   - Never include personal names, account handles, local absolute paths, tokens, or user/game data in `AGENTS.md`, `.collab/`, or commits.
   - If blocked by missing repo access, ambiguity, or broken tooling, stop immediately and report `Status: BLOCKED` instead of guessing.
 - **Project Invariants Enforced at Review**:
-  - Strictly read-only telemetry (never `TriggerAction`, key injection, or memory/process injection).
+  - No game-memory/process injection or unauthorized key-injection macros; 5.0 native gRPC `TriggerGameAction` may be added as opt-in once a real 5.0 `.proto` is available.
   - Never bundle `sc_make_proto` or extracted `.proto` files.
   - Preserve local `node_modules` and manual Electron installation; keep 768x1336 portrait one-screen Ship MFD / Suit HUD layout.
 <!-- AGENT:ANTIGRAVITY:END -->
