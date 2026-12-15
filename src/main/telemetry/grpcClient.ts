@@ -162,6 +162,24 @@ function asEnumStr(v: unknown): string | null {
   return raw === null ? null : raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
 
+/** VehicleComponentDeploymentState（gear/vtol）→ boolean；0/UNSPECIFIED 回 null。 */
+function deploymentBool(v: unknown): boolean | null {
+  v = unwrapAvailability(v);
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') {
+    if (v === 2 || v === 3) return true;
+    if (v === 1 || v === 4) return false;
+    return null;
+  }
+  const st = asMappedEnum(v, 'vehicle_component_deployment_state_', {
+    1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting',
+  });
+  if (st === 'deployed' || st === 'deploying') return true;
+  if (st === 'retracted' || st === 'retracting') return false;
+  if (st === null) return null;
+  return asBool(v);
+}
+
 /**
  * proto3 enum（字串或 numeric）→ 小寫值：字串去除指定 prefix，
  * numeric 以對照表映射（0 = UNSPECIFIED → null）；未知字串原樣保留。
@@ -433,9 +451,9 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     qtFuelPercent: (() => { const q = ratioPct(getPath(inst, 'quantum_fuel')) ?? pct(pickNumber(vehicle ?? msg, ['qt_fuel_percent', 'qtFuelPercent', 'quantum_fuel', 'quantum_fuel_percent'])); return q === 0 ? null : q; })(),
     boostPercent: ratioPct(isObj(boost) ? (boost.reserves ?? boost.level ?? boost.percent) : boost)
       ?? pct(pickNumber(vehicle ?? msg, ['boost_percent', 'boostPercent', 'boost_fuel'])),
-    gearDown: asBool(getPath(fState, 'gear')) ?? asBool(getPath(fState, 'is_landed'))
+    gearDown: deploymentBool(getPath(fState, 'gear')) ?? asBool(getPath(fState, 'is_landed'))
       ?? pickBool(vehicle ?? msg, ['gear_down', 'gearDown', 'landing_gear', 'landingGearDeployed']),
-    vtol: asBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
+    vtol: deploymentBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
     masterMode: asStr(getPath(vState, 'master_mode.mode')) ?? asStr(getPath(vState, 'master_mode'))
       ?? pickString(vehicle ?? msg, ['master_mode', 'masterMode', 'flight_mode', 'mode']),
     quantumReady: asBool(getPath(vState, 'master_mode.spooled'))

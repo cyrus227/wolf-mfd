@@ -385,3 +385,21 @@ describe('actorDead gRPC 解析（TASK-007B）', () => {
     expect(mapGrpcMessage({}, 0, 19).actorDead).toBe(false);
   });
 });
+
+describe('gear / vtol VehicleComponentDeploymentState 解析', () => {
+  it('帶前綴字串 enum 與 numeric enum（含 0=UNSPECIFIED）', () => {
+    const mk = (gear: unknown, vtol: unknown, is_landed = false) => mapGrpcMessage(
+      { vehicle: { state: { flight: { state: { gear, vtol, is_landed } } } } }, 0, 19,
+    );
+    expect(mk('VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED', 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED').ship)
+      .toMatchObject({ gearDown: true, vtol: true });
+    expect(mk('VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING', 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING').ship)
+      .toMatchObject({ gearDown: true, vtol: false });
+    expect(mk('VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED', 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED').ship)
+      .toMatchObject({ gearDown: false, vtol: null });
+    // numeric: 1=RETRACTED, 2=DEPLOYING, 3=DEPLOYED, 4=RETRACTING, 0=UNSPECIFIED
+    expect(mk(1, 3).ship).toMatchObject({ gearDown: false, vtol: true });
+    expect(mk(3, 1).ship).toMatchObject({ gearDown: true, vtol: false });
+    expect(mk(0, 0, true).ship).toMatchObject({ gearDown: true, vtol: null }); // gear=0 降級 is_landed
+  });
+});
