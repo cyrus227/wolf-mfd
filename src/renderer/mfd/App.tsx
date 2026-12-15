@@ -103,7 +103,7 @@ export function App() {
           </div>
         </div>
         {(state.updater.state === 'available' || state.updater.state === 'needs-dependency-confirm') && (
-          <button className="btn" title={state.updater.notes || state.updater.message}
+          <button type="button" className="btn" title={state.updater.notes || state.updater.message}
             style={{ color: 'var(--amber)', borderColor: 'var(--amber)' }}
             onClick={() => switchTab('settings')}>
             新版 v{state.updater.latestVersion} 更新
@@ -134,19 +134,19 @@ export function App() {
             </span>
           );
         })()}
-        <button className="btn" title="戰鬥專注模式 Ctrl+Shift+F"
+        <button type="button" className="btn" title="戰鬥專注模式 Ctrl+Shift+F"
           style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
           onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
           <Crosshair size={14} /> 戰鬥專注{state.settings.combatFocus ? ' ON' : ''}
         </button>
-        <button className="btn" title="靜音 Ctrl+Shift+M"
+        <button type="button" className="btn" title="靜音 Ctrl+Shift+M"
           onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
           {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
         </button>
         <span className="window-controls">
-          <button className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>
-          <button className="win-btn" title="最大化／還原" onClick={() => void window.mfdApi?.windowMaximizeToggle()}><Square size={12} /></button>
-          <button className="win-btn win-close" title="關閉（結束程式）" onClick={() => void window.mfdApi?.windowClose()}><X size={14} /></button>
+          <button type="button" className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>
+          <button type="button" className="win-btn" title="最大化／還原" onClick={() => void window.mfdApi?.windowMaximizeToggle()}><Square size={12} /></button>
+          <button type="button" className="win-btn win-close" title="關閉（結束程式）" onClick={() => void window.mfdApi?.windowClose()}><X size={14} /></button>
         </span>
         <nav className="tabs">
           {tabs.map((t) => (

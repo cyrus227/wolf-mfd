@@ -25,3 +25,27 @@ describe('ecg waveform', () => {
     expect(beatsPerSecond(999)).toBe(0);
   });
 });
+
+import { ecgBpmColor, ecgPeakColumns } from '../src/shared/ecg';
+
+describe('hospital ECG peak preservation (TASK-008A)', () => {
+  it('180 BPM R-wave peak stays >= 0.95 at 400px width', () => {
+    const cols = ecgPeakColumns(180, 37.31, 400, 4);
+    const peak = Math.max(...cols.map((c) => c.max));
+    expect(peak).toBeGreaterThanOrEqual(0.95);
+  });
+  it('220 BPM narrow canvas still preserves peak', () => {
+    const cols = ecgPeakColumns(220, 11.77, 240, 4);
+    expect(Math.max(...cols.map((c) => c.max))).toBeGreaterThanOrEqual(0.95);
+  });
+  it('invalid bpm is flatline', () => {
+    expect(ecgPeakColumns(null, 0, 10).every((c) => c.min === 0 && c.max === 0)).toBe(true);
+  });
+  it('bpm colors', () => {
+    expect(ecgBpmColor(null)).toBe('#38e8ff');
+    expect(ecgBpmColor(89)).toBe('#38e8ff');
+    expect(ecgBpmColor(90)).toBe('#ffb020');
+    expect(ecgBpmColor(159)).toBe('#ffb020');
+    expect(ecgBpmColor(160)).toBe('#ff4242');
+  });
+});

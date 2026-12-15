@@ -19,6 +19,23 @@ export function ShipMfdView({ state }: { state: AppState }) {
   // 4.10 LIVE 無護盾/船體/Master Mode 等 5.0 欄位；live 缺值時註明，避免誤認故障
   const liveMissing = snap.source === 'grpc';
   const liveNote = <span className="unsupported-badge">4.10.3 不支援</span>;
+  const annunciatorLamps = ([
+    ['PWR', s.annunciators.pwr], ['WPN', s.annunciators.wpn], ['THR', s.annunciators.thr],
+    ['SHLD', s.annunciators.shld], ['COOL', s.annunciators.cool], ['QDRV', s.annunciators.qdrv],
+    ['RADR', s.annunciators.radr], ['PROX', s.annunciators.prox], ['HIT', s.annunciators.hit],
+    ['MISL', s.annunciators.misl],
+  ] as const);
+  const lampCls = (v: string | null) => (v === null || v === 'off' ? 'ann-dim'
+    : v === 'nominal' ? 'ann-nominal'
+      : v === 'minor_on' ? 'ann-minor'
+        : v === 'minor_flashing' ? 'ann-minor ann-flash'
+          : v === 'major_on' ? 'ann-major' : 'ann-major ann-flash');
+  const ifcsFlags = ([
+    ['CPLD', s.ifcs.coupled], ['ESP', s.ifcs.esp], ['G-SAFE', s.ifcs.gSafe],
+    ['CRUISE', s.ifcs.cruise], ['LIM', s.ifcs.speedLimiter],
+    ['PROX-A', s.ifcs.proximityAssist], ['NVG', s.ifcs.lightAmplification],
+  ] as const);
+  const flagCls = (v: boolean | null) => (v === null ? 'flag-badge flag-null' : v ? 'flag-badge flag-on' : 'flag-badge');
   return (
     <div className="grid-3 fit-page ship-fit">
       <section className="panel flight-panel">
@@ -59,6 +76,11 @@ export function ShipMfdView({ state }: { state: AppState }) {
                 : `煞車餘裕 ${est.brakingMarginSec > 60 ? '>60' : est.brakingMarginSec.toFixed(0)} s · 需高 ${est.brakingRequiredAltitudeM?.toFixed(0) ?? '--'} m`}
             </small>
           </div>
+        </div>
+        <div className="annunciator-strip" aria-label="Annunciators">
+          {annunciatorLamps.map(([label, v]) => (
+            <span className={`ann-lamp ${lampCls(v)}`} key={label} title={`${label}: ${v ?? '--'}`}>{label}</span>
+          ))}
         </div>
         <p className="note fit-mt">
           估算列：{est.brakingShipName ?? '未知船型'}
@@ -130,6 +152,38 @@ export function ShipMfdView({ state }: { state: AppState }) {
               {label}<span className="bb-state">{value}</span>
               {na && liveNote}
             </div>
+          ))}
+        </div>
+        <div className="cm-weapons-strip">
+          <span className="cm-cell">
+            <span className="label">DECOY</span>
+            <b className={s.countermeasures.decoy !== null && s.countermeasures.decoy <= 3 ? 'cm-low' : undefined}>
+              {s.countermeasures.decoy === null ? '--' : s.countermeasures.decoy}
+            </b>
+          </span>
+          <span className="cm-cell">
+            <span className="label">NOISE</span>
+            <b className={s.countermeasures.noise !== null && s.countermeasures.noise <= 1 ? 'cm-low' : undefined}>
+              {s.countermeasures.noise === null ? '--' : s.countermeasures.noise}
+            </b>
+          </span>
+          <span className="cm-cell weapons-cell">
+            <span className="label">WEAPONS</span>
+            <b>{s.weapons.count === null ? '--' : `${s.weapons.readyCount ?? '--'}/${s.weapons.count}`}</b>
+            {s.weapons.presetName && <span className="weapons-preset">{s.weapons.presetName}</span>}
+            {s.weapons.gimbalsLocked === true && <span className="flag-badge flag-on">GIMBAL LOCK</span>}
+          </span>
+        </div>
+        <div className="cockpit-flags">
+          <span className={s.doorsOpen === null ? 'flag-badge flag-null' : s.doorsOpen ? 'flag-badge flag-warn' : 'flag-badge'}>
+            DOORS {s.doorsOpen === null ? '--' : s.doorsOpen ? 'OPEN' : 'CLOSED'}
+          </span>
+          {s.doorsLocked === true && <span className="flag-badge flag-on">LOCKED</span>}
+          <span className={flagCls(s.lightsEnabled)}>
+            LIGHTS {s.lightsEnabled === null ? '--' : s.lightsEnabled ? 'ON' : 'OFF'}
+          </span>
+          {ifcsFlags.map(([label, v]) => (
+            <span className={flagCls(v)} key={label} title={`${label}: ${v === null ? '--' : v ? 'ON' : 'OFF'}`}>{label}</span>
           ))}
         </div>
         <div className="subsystem-list">
