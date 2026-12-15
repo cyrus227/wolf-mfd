@@ -27,14 +27,23 @@ describe('alertEngine', () => {
     expect(alerts.some((a) => a.key === 'pull_up' && a.level === 'CRITICAL')).toBe(true);
   });
 
-  it('GPWS cooldown：8 秒內不重複 PULL UP', () => {
+  it('GPWS cooldown：30 秒內不重複 PULL UP / SINK RATE', () => {
     const engine = new AlertEngine();
     const mk = (now: number) => shipSnap((s) => { s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; }, now);
-    expect(engine.evaluate(mk(1000), defaultSettings(), 1000).length).toBeGreaterThan(0);
-    expect(engine.evaluate(mk(3000), defaultSettings(), 3000)
+    expect(engine.evaluate(mk(1000), defaultSettings(), 1000).some((a) => a.key === 'pull_up')).toBe(true);
+    expect(engine.evaluate(mk(29000), defaultSettings(), 29000)
       .some((a) => a.key === 'pull_up')).toBe(false);
-    expect(engine.evaluate(mk(10000), defaultSettings(), 10000)
+    expect(engine.evaluate(mk(31000), defaultSettings(), 31000)
       .some((a) => a.key === 'pull_up')).toBe(true);
+
+    const sinkEngine = new AlertEngine();
+    const mkSink = (now: number) => shipSnap((s) => {
+      s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -15; s.ship.speedMps = 80;
+    }, now);
+    expect(sinkEngine.evaluate(mkSink(1000), defaultSettings(), 1000).some((a) => a.key === 'sink_rate')).toBe(false);
+    expect(sinkEngine.evaluate(mkSink(1600), defaultSettings(), 1600).some((a) => a.key === 'sink_rate')).toBe(true);
+    expect(sinkEngine.evaluate(mkSink(31000), defaultSettings(), 31000).some((a) => a.key === 'sink_rate')).toBe(false);
+    expect(sinkEngine.evaluate(mkSink(31600), defaultSettings(), 31600).some((a) => a.key === 'sink_rate')).toBe(true);
   });
 
   it('低護盾 debounce：持續 1 秒後才觸發 shields_low', () => {

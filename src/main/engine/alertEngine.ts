@@ -238,11 +238,11 @@ export class AlertEngine {
         && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps / 2
         && ((spd !== null && spd > 30) || ra > 30); // v0.1.26 落地低速低空不觸發
       this.check(out, 'pull_up', 'CRITICAL', pullUp,
-        `雷達高度 ${ra?.toFixed(0)} m · V/S ${vs?.toFixed(0)} m/s`, ra, now, 0, 8000);
+        `雷達高度 ${ra?.toFixed(0)} m · V/S ${vs?.toFixed(0)} m/s`, ra, now, 0, 30000);
       this.check(out, 'terrain', 'CRITICAL', terrain,
         `雷達高度 ${ra?.toFixed(0)} m · 速度 ${spd?.toFixed(0)} m/s`, ra, now, 0, 10000);
       this.check(out, 'sink_rate', 'CAUTION', sink,
-        `V/S ${vs?.toFixed(0)} m/s`, vs, now, 500, 15000);
+        `V/S ${vs?.toFixed(0)} m/s`, vs, now, 500, 30000);
 
       // 煞車餘裕：僅下降率明顯超過安全觸地剖面才警告，避免正常降落誤報。
       // 允許下降率 = 5 + ra/40（ra 0→5、200→10、1000→30 m/s）；
