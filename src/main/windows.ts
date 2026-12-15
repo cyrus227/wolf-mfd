@@ -1,5 +1,9 @@
 import { BrowserWindow, Menu, Tray, app, globalShortcut, nativeImage, screen } from 'electron';
 import { APP_TITLE } from '../shared/version';
+import {
+  MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, parseSavedWindowBounds, resolveWindowBounds,
+} from '../shared/windowBounds';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 // 多螢幕視窗管理：副螢幕 MFD + 主螢幕點擊穿透疊加層 + 系統列 + 全域快捷鍵。
@@ -30,12 +34,26 @@ export function createWindows(opts: {
   const primary = screen.getPrimaryDisplay();
   const secondary = displays.find((d) => d.id !== primary.id) ?? primary;
 
+  // 視窗 bounds 持久化：還原上次位置/尺寸；螢幕拔除（off-screen）時智慧尺寸。
+  const boundsFile = path.join(app.getPath('userData'), 'window-bounds.json');
+  let savedBounds = null;
+  try {
+    savedBounds = parseSavedWindowBounds(JSON.parse(fs.readFileSync(boundsFile, 'utf8')));
+  } catch { savedBounds = null; }
+  const initialBounds = resolveWindowBounds(
+    savedBounds,
+    displays.map((d) => d.workArea),
+    secondary.workArea,
+  );
+
   const mfd = new BrowserWindow({
-    x: secondary.bounds.x + 40,
-    y: secondary.bounds.y + 40,
-    width: Math.min(1500, secondary.workAreaSize.width - 80),
-    height: Math.min(920, secondary.workAreaSize.height - 80),
-    backgroundColor: '#070B12',
+    x: initialBounds.x,
+    y: initialBounds.y,
+    width: initialBounds.width,
+    height: initialBounds.height,
+    minWidth: MIN_WINDOW_WIDTH,
+    minHeight: MIN_WINDOW_HEIGHT,
+    backgroundColor: '#05090F',
     frame: false, // v0.1.29：視窗控制移入 MFD 頂欄
     title: APP_TITLE,
     icon: path.join(app.getAppPath(), 'resources', 'icon.png'), // v0.1.36 使用者 GitHub 頭像
@@ -47,7 +65,27 @@ export function createWindows(opts: {
       sandbox: true,
     },
   });
+  if (initialBounds.maximized) mfd.maximize();
   loadRenderer(mfd, 'mfd');
+
+  // debounced 儲存 bounds（move/resize/maximize 變更後 400ms）。
+  let boundsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  const saveBounds = () => {
+    if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = setTimeout(() => {
+      try {
+        const normal = mfd.getNormalBounds();
+        fs.writeFileSync(boundsFile, JSON.stringify({
+          x: normal.x, y: normal.y, width: normal.width, height: normal.height,
+          maximized: mfd.isMaximized(),
+        }), 'utf8');
+      } catch { /* 儲存失敗不影響主功能 */ }
+    }, 400);
+  };
+  mfd.on('resize', saveBounds);
+  mfd.on('move', saveBounds);
+  mfd.on('maximize', saveBounds);
+  mfd.on('unmaximize', saveBounds);
 
   const overlay = new BrowserWindow({
     x: primary.bounds.x,
