@@ -16,7 +16,7 @@ describe('game-duplicated voice cues', () => {
     const s = mergeSettings({ cueEnabled: { missile_lock: true, shields_low: false } });
     expect(s.cueEnabled['missile_lock']).toBe(false);
     expect(s.cueEnabled['shields_low']).toBe(false);
-    expect(s.cueDefaultsVersion).toBe(2);
+    expect(s.cueDefaultsVersion).toBe(3);
   });
 
   it('user re-enabling after migration is preserved', () => {
@@ -28,7 +28,7 @@ describe('game-duplicated voice cues', () => {
     expect(defaultSettings().cueEnabled['high_g']).toBe(false);
     const migrated = mergeSettings({ cueDefaultsVersion: 1, cueEnabled: { high_g: true } });
     expect(migrated.cueEnabled['high_g']).toBe(false);
-    expect(migrated.cueDefaultsVersion).toBe(2);
+    expect(migrated.cueDefaultsVersion).toBe(3);
   });
 
   it('user re-enabling high_g after v2 migration is preserved', () => {
@@ -116,5 +116,46 @@ describe('gearReminderAltitudeM 門檻', () => {
     delete thresholds.gearReminderAltitudeM;
     const s = mergeSettings({ thresholds } as never);
     expect(s.thresholds.gearReminderAltitudeM).toBe(50);
+  });
+});
+
+describe('TASK-007B VTOL 預設開與 H2 續航移除', () => {
+  it('VTOL cue 預設開、不在 game-duplicated', () => {
+    const s = defaultSettings();
+    expect(s.cueEnabled['vtol_engaged']).toBe(true);
+    expect(s.cueEnabled['vtol_disengaged']).toBe(true);
+    expect(GAME_DUPLICATED_CUES.has('vtol_engaged')).toBe(false);
+    expect(GAME_DUPLICATED_CUES.has('vtol_disengaged')).toBe(false);
+    expect(s.cueDefaultsVersion).toBe(3);
+  });
+
+  it('v2 設定遷移：VTOL 強制開一次；v3 後手動關保留', () => {
+    const migrated = mergeSettings({
+      cueDefaultsVersion: 2,
+      cueEnabled: { vtol_engaged: false, vtol_disengaged: false },
+    });
+    expect(migrated.cueEnabled['vtol_engaged']).toBe(true);
+    expect(migrated.cueEnabled['vtol_disengaged']).toBe(true);
+    const kept = mergeSettings({
+      cueDefaultsVersion: 3,
+      cueEnabled: { vtol_engaged: false },
+    });
+    expect(kept.cueEnabled['vtol_engaged']).toBe(false);
+  });
+
+  it('player_death 預設關', () => {
+    expect(defaultSettings().cueEnabled['player_death']).toBe(false);
+  });
+
+  it('遺留 fuel_endurance_low 開關與續航門檻被剝除', () => {
+    const legacy = {
+      cueDefaultsVersion: 3,
+      cueEnabled: { fuel_endurance_low: true, shields_low: true },
+      thresholds: { ...defaultSettings().thresholds, fuelEnduranceLowMinutes: 9 },
+    } as unknown as Parameters<typeof mergeSettings>[0];
+    const s = mergeSettings(legacy);
+    expect('fuel_endurance_low' in s.cueEnabled).toBe(false);
+    expect('fuelEnduranceLowMinutes' in s.thresholds).toBe(false);
+    expect(s.cueEnabled['shields_low']).toBe(true);
   });
 });

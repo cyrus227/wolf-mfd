@@ -145,7 +145,7 @@ describe('WolfRuntime', () => {
     expect(snap!.estimates.brakingShipSource).toBe('dataset');
     expect(snap!.estimates.oxygenMinutes).not.toBeNull();
     expect(snap!.estimates.oxygenMinutes!).toBeGreaterThan(0);
-    expect(snap!.estimates.fuelMinutes).not.toBeNull();
+    expect('fuelMinutes' in snap!.estimates).toBe(false);
     expect(runtime.lastSnapshot).toBe(snap);
   });
 
@@ -285,5 +285,63 @@ describe('WolfRuntime location（TASK-007A）', () => {
     runtime.onLogLocation(null);
     runtime.onGrpcSnapshot(grpcSnap(T0 + 30000));
     expect(runtime.tick(T0 + 30100).location).toBe('Port Tressler');
+  });
+});
+
+describe('WolfRuntime player_death 語音（TASK-007B）', () => {
+  const deathEvent = (timestamp: number) => ({
+    id: `death-ev-${timestamp}`, timestamp, type: 'DEATH' as const,
+    title: '死亡事件（Game.log）', detail: 'x',
+  });
+
+  it('徒步死亡：onfoot 池、20 秒去重、不重複上一句', () => {
+    const { runtime } = makeRuntime();
+    runtime.onActivity(deathEvent(T0));
+    const first = runtime.drainPendingAlerts().filter((a) => a.key === 'player_death');
+    expect(first).toHaveLength(1);
+    expect(first[0].level).toBe('INFO');
+    expect(first[0].titleEn).toBe('OPERATOR DOWN');
+    expect(first[0].voiceClips?.[0]).toMatch(/^death_onfoot_[123]$/);
+    // 20 秒內去重
+    runtime.onActivity(deathEvent(T0 + 10000));
+    expect(runtime.drainPendingAlerts().filter((a) => a.key === 'player_death'))
+      .toHaveLength(0);
+    // 20 秒後可再播且不重複上一句
+    runtime.onActivity(deathEvent(T0 + 21000));
+    const second = runtime.drainPendingAlerts().filter((a) => a.key === 'player_death');
+    expect(second).toHaveLength(1);
+    expect(second[0].voiceClips?.[0]).not.toBe(first[0].voiceClips?.[0]);
+  });
+
+  it('船上死亡：onship 池；離船 3 秒內仍算船上', () => {
+    const { runtime } = makeRuntime();
+    runtime.onGrpcSnapshot(grpcSnap(T0));
+    runtime.tick(T0);
+    runtime.onActivity(deathEvent(T0 + 1000));
+    const onShip = runtime.drainPendingAlerts().filter((a) => a.key === 'player_death');
+    expect(onShip[0]?.titleEn).toBe('VESSEL LOST');
+    expect(onShip[0]?.voiceClips?.[0]).toMatch(/^death_onship_[123]$/);
+
+    const { runtime: r2 } = makeRuntime();
+    r2.onGrpcSnapshot(grpcSnap(T0));
+    r2.tick(T0); // lastInShipAt = T0
+    r2.onGrpcSnapshot(grpcSnap(T0 + 2000, (s) => { s.inShip = false; }));
+    r2.tick(T0 + 2000);
+    r2.onActivity(deathEvent(T0 + 2500)); // 離船 2.5 秒，grace 內
+    const grace = r2.drainPendingAlerts().filter((a) => a.key === 'player_death');
+    expect(grace[0]?.voiceClips?.[0]).toMatch(/^death_onship_[123]$/);
+  });
+
+  it('gRPC actorDead 觸發死亡語音並去重', () => {
+    const { runtime } = makeRuntime();
+    runtime.onGrpcSnapshot(grpcSnap(T0, (s) => { s.actorDead = true; }));
+    runtime.tick(T0);
+    const alerts = runtime.drainPendingAlerts().filter((a) => a.key === 'player_death');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].voiceClips?.[0]).toMatch(/^death_onship_[123]$/);
+    runtime.onGrpcSnapshot(grpcSnap(T0 + 1000, (s) => { s.actorDead = true; }));
+    runtime.tick(T0 + 1000);
+    expect(runtime.drainPendingAlerts().filter((a) => a.key === 'player_death'))
+      .toHaveLength(0);
   });
 });

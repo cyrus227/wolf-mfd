@@ -36,10 +36,6 @@ export function ShipMfdView({ state }: { state: AppState }) {
         <div className="value-row"><span className="label">高度 ALTITUDE</span><b>{fmtNum(s.altitudeM)} m</b></div>
         <div className={`${gpws.cls} fit-mt`}>{gpws.text}</div>
         <div className="estimate-grid fit-mt">
-          <div className="estimate-cell">
-            <div className="label">燃料續航 H2 ENDURANCE</div>
-            <b>{est.fuelMinutes === null ? '--' : est.fuelMinutes >= 90 ? `${(est.fuelMinutes / 60).toFixed(1)} h` : `${est.fuelMinutes.toFixed(0)} min`}</b>
-          </div>
           <div className={`estimate-cell${liveMissing && est.shieldRegenEtaSec === null ? ' unsupported-cell' : ''}`}>
             <div className="label">護盾回復 ETA {liveMissing && est.shieldRegenEtaSec === null && liveNote}</div>
             <b>{est.shieldRegenEtaSec === null ? '--' : est.shieldRegenEtaSec === 0 ? 'FULL' : `${est.shieldRegenEtaSec.toFixed(0)} s`}</b>

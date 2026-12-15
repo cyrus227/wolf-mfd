@@ -200,7 +200,7 @@ describe('煞車警告降落剖面門檻（v0.1.24 實機誤報修復）', () =>
   });
 });
 
-describe('shields_restored / fuel_endurance_low（v0.1.19）', () => {
+describe('shields_restored（v0.1.19）', () => {
   it('護盾曾低於警戒後回復至近滿持續 2 秒 → shields_restored 只播一次', () => {
     const engine = new AlertEngine();
     const low = (now: number) => shipSnap((s) => { s.ship.shields = [20, 90, 90, 90]; }, now);
@@ -234,34 +234,6 @@ describe('shields_restored / fuel_endurance_low（v0.1.19）', () => {
       .some((a) => a.key === 'shields_restored')).toBe(true);
   });
 
-  it('燃料續航跨入低門檻持續 3 秒 → fuel_endurance_low 只播一次，遲滯重新武裝', () => {
-    const engine = new AlertEngine();
-    const at = (min: number, now: number) => shipSnap((s) => { s.estimates.fuelMinutes = min; }, now);
-    engine.evaluate(at(30, 0), defaultSettings(), 0); // 武裝
-    engine.evaluate(at(14, 1000), defaultSettings(), 1000); // 跨入門檻 15
-    expect(engine.evaluate(at(14, 3000), defaultSettings(), 3000)
-      .some((a) => a.key === 'fuel_endurance_low')).toBe(false); // 未滿 3 秒確認
-    expect(engine.evaluate(at(13, 4500), defaultSettings(), 4500)
-      .some((a) => a.key === 'fuel_endurance_low' && a.level === 'CAUTION')).toBe(true);
-    expect(engine.evaluate(at(12, 10000), defaultSettings(), 10000)
-      .some((a) => a.key === 'fuel_endurance_low')).toBe(false); // 不重複
-    engine.evaluate(at(18, 11000), defaultSettings(), 11000); // 未達門檻+5，不重新武裝
-    engine.evaluate(at(14, 12000), defaultSettings(), 12000);
-    expect(engine.evaluate(at(14, 16000), defaultSettings(), 16000)
-      .some((a) => a.key === 'fuel_endurance_low')).toBe(false);
-    engine.evaluate(at(25, 17000), defaultSettings(), 17000); // 重新武裝
-    engine.evaluate(at(14, 18000), defaultSettings(), 18000);
-    expect(engine.evaluate(at(14, 22000), defaultSettings(), 22000)
-      .some((a) => a.key === 'fuel_endurance_low')).toBe(true);
-  });
-
-  it('首次觀測已低於門檻不播 fuel_endurance_low（無跨越事件）', () => {
-    const engine = new AlertEngine();
-    const at = (min: number, now: number) => shipSnap((s) => { s.estimates.fuelMinutes = min; }, now);
-    engine.evaluate(at(10, 0), defaultSettings(), 0);
-    expect(engine.evaluate(at(9, 5000), defaultSettings(), 5000)
-      .some((a) => a.key === 'fuel_endurance_low')).toBe(false);
-  });
 });
 
 describe('降落意圖抑制（v0.1.25 實機）', () => {
@@ -283,9 +255,15 @@ describe('降落意圖抑制（v0.1.25 實機）', () => {
     expect(new AlertEngine().evaluate(dive(3), defaultSettings(), 1000)
       .some((x) => x.key === 'brake_now')).toBe(true);
   });
-  it('gear down vs-30 ra100 pull_up 觸發', () => {
-    const a = new AlertEngine().evaluate(mk(true, 100, -30, 0, 1000), defaultSettings(), 1000);
+  it('gear down vs-30 ra100 spd>=50 pull_up 觸發（spd<50 依 GPWS 速度下限抑制）', () => {
+    const fast = shipSnap((s) => {
+      s.ship.gearDown = true; s.ship.radarAltitudeM = 100; s.ship.verticalSpeedMps = -30;
+      s.ship.speedMps = 80; s.estimates.brakingMarginSec = 0;
+    }, 1000);
+    const a = new AlertEngine().evaluate(fast, defaultSettings(), 1000);
     expect(a.some((x) => x.key === 'pull_up' && x.level === 'CRITICAL')).toBe(true);
+    const slow = new AlertEngine().evaluate(mk(true, 100, -30, 0, 1000), defaultSettings(), 1000);
+    expect(slow.some((x) => x.key === 'pull_up')).toBe(false);
   });
 });
 
@@ -328,12 +306,17 @@ describe('4.10.3 無資料不語音（v0.1.26）', () => {
     expect(a.some((x) => ['shields_low', 'shields_critical', 'shields_restored', 'hull_critical',
       'vtol_engaged', 'vtol_disengaged', 'mode_nav', 'mode_scm', 'quantum_ready'].includes(x.key))).toBe(false);
   });
-  it('Simulator QT 燃料真 0 照常警告', () => {
+  it('Simulator QT 燃料由正值跌至 0 警告一次；開機即 0 依 Zero-Mute 靜音', () => {
     const engine = new AlertEngine();
-    const mk = (now: number) => shipSnap((s) => { s.ship.qtFuelPercent = 0; }, now);
-    engine.evaluate(mk(0), defaultSettings(), 0);
-    expect(engine.evaluate(mk(5000), defaultSettings(), 5000)
+    const mk = (qt: number, now: number) => shipSnap((s) => { s.ship.qtFuelPercent = qt; }, now);
+    engine.evaluate(mk(50, 0), defaultSettings(), 0); // 見正值
+    engine.evaluate(mk(0, 1000), defaultSettings(), 1000);
+    expect(engine.evaluate(mk(0, 5000), defaultSettings(), 5000)
       .some((a) => a.key === 'quantum_fuel_low')).toBe(true);
+    const startup = new AlertEngine();
+    startup.evaluate(mk(0, 0), defaultSettings(), 0);
+    expect(startup.evaluate(mk(0, 5000), defaultSettings(), 5000)
+      .some((a) => a.key === 'quantum_fuel_low')).toBe(false);
   });
 });
 
@@ -358,17 +341,19 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     }
   });
 
-  it('ship_boarding_status：false->true 後等 1.5 秒回報 H2/QT/受損船體與組合片段', () => {
+  it('ship_boarding_status：false->true 後等 H2 填入才回報（無固定延遲）', () => {
     const engine = new AlertEngine();
-    const ship = (now: number) => shipSnap((x) => {
-      x.ship.h2FuelPercent = 76; x.ship.qtFuelPercent = 40; x.ship.hullPercent = 82;
+    const ship = (now: number, h2: number | null) => shipSnap((x) => {
+      x.ship.h2FuelPercent = h2; x.ship.qtFuelPercent = 40; x.ship.hullPercent = 82;
     }, now);
     engine.evaluate(onFoot(0), defaultSettings(), 0);
-    expect(keys(engine.evaluate(ship(1000), defaultSettings(), 1000)))
+    // H2 尚未填入：不回報（即使等很久）
+    expect(keys(engine.evaluate(ship(1000, null), defaultSettings(), 1000)))
       .not.toContain('ship_boarding_status');
-    expect(keys(engine.evaluate(ship(2000), defaultSettings(), 2000)))
-      .not.toContain('ship_boarding_status'); // 未滿 1.5 秒
-    const alerts = engine.evaluate(ship(2600), defaultSettings(), 2600);
+    expect(keys(engine.evaluate(ship(10000, null), defaultSettings(), 10000)))
+      .not.toContain('ship_boarding_status');
+    // H2 填入的同一幀立即回報
+    const alerts = engine.evaluate(ship(10500, 76), defaultSettings(), 10500);
     const boarding = alerts.find((a) => a.key === 'ship_boarding_status');
     expect(boarding?.level).toBe('INFO');
     expect(boarding?.voiceClips).toEqual([
@@ -379,8 +364,29 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     expect(boarding?.speechEnOverride).toBe(
       'Welcome aboard. Hydrogen fuel at 76 percent. Quantum fuel at 40 percent. '
       + 'Warning. Hull damaged, at 82 percent.');
-    // 不重複播報
-    expect(keys(engine.evaluate(ship(5000), defaultSettings(), 5000)))
+    expect(keys(engine.evaluate(ship(12000, 76), defaultSettings(), 12000)))
+      .not.toContain('ship_boarding_status');
+  });
+
+  it('ship_boarding_status：等待中離船取消，下次登船才回報', () => {
+    const engine = new AlertEngine();
+    const ship = (now: number, h2: number | null) => shipSnap((x) => {
+      x.ship.h2FuelPercent = h2;
+    }, now);
+    engine.evaluate(onFoot(0), defaultSettings(), 0);
+    engine.evaluate(ship(1000, null), defaultSettings(), 1000); // 等待中
+    engine.evaluate(onFoot(2000), defaultSettings(), 2000); // 離船取消
+    // 再次登船且 H2 已填入 → 回報（新的 false->true 邊緣）
+    const alerts = engine.evaluate(ship(3000, 60), defaultSettings(), 3000);
+    expect(keys(alerts)).toContain('ship_boarding_status');
+    // 取消後若未再經 false->true（持續在船上）不補播
+    const e2 = new AlertEngine();
+    e2.evaluate(onFoot(0), defaultSettings(), 0);
+    e2.evaluate(ship(1000, null), defaultSettings(), 1000);
+    e2.evaluate(onFoot(2000), defaultSettings(), 2000);
+    e2.evaluate(ship(3000, null), defaultSettings(), 3000); // 新邊緣、等待
+    e2.evaluate(onFoot(4000), defaultSettings(), 4000); // 再取消
+    expect(keys(e2.evaluate(onFoot(5000), defaultSettings(), 5000)))
       .not.toContain('ship_boarding_status');
   });
 
@@ -400,16 +406,14 @@ describe('4.10.3 新增警報（TASK-006）', () => {
       x.ship.h2FuelPercent = h2; x.ship.qtFuelPercent = null; x.ship.hullPercent = hull;
     }, now);
     engine.evaluate(onFoot(0), defaultSettings(), 0);
-    engine.evaluate(ship(1000, 50, 100), defaultSettings(), 1000);
-    const first = engine.evaluate(ship(2600, 50, 100), defaultSettings(), 2600)
+    const first = engine.evaluate(ship(1000, 50, 100), defaultSettings(), 1000)
       .find((a) => a.key === 'ship_boarding_status');
     expect(first?.voiceClips).toEqual(['boarding_h2', 'num_50', 'percent']);
     // 15 秒內重新登船不重播
     engine.evaluate(onFoot(4000), defaultSettings(), 4000);
-    engine.evaluate(ship(5000, 50, 100), defaultSettings(), 5000);
-    expect(keys(engine.evaluate(ship(7000, 50, 100), defaultSettings(), 7000)))
+    expect(keys(engine.evaluate(ship(5000, 50, 100), defaultSettings(), 5000)))
       .not.toContain('ship_boarding_status');
-    // cooldown 後、全 null 靜默
+    // cooldown 後、H2 null 持續等待不播（全 null 靜默）
     engine.evaluate(onFoot(20000), defaultSettings(), 20000);
     engine.evaluate(ship(21000, null, 100), defaultSettings(), 21000);
     expect(keys(engine.evaluate(ship(24000, null, 100), defaultSettings(), 24000)))
@@ -444,7 +448,7 @@ describe('4.10.3 新增警報（TASK-006）', () => {
       .not.toContain('deploy_landing_gear');
   });
 
-  it('deploy_landing_gear：收輪後 60 秒抑制，之後恢復', () => {
+  it('deploy_landing_gear：收輪後 2 分鐘抑制，之後恢復', () => {
     const engine = new AlertEngine();
     const mk = (now: number, gear: boolean) => shipSnap((x) => {
       x.ship.gearDown = gear; x.ship.radarAltitudeM = 30;
@@ -452,10 +456,10 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     }, now);
     engine.evaluate(mk(0, true), defaultSettings(), 0);
     engine.evaluate(mk(1000, false), defaultSettings(), 1000); // 收輪
-    expect(keys(engine.evaluate(mk(30000, false), defaultSettings(), 30000)))
+    expect(keys(engine.evaluate(mk(90000, false), defaultSettings(), 90000)))
       .not.toContain('deploy_landing_gear');
-    engine.evaluate(mk(61500, false), defaultSettings(), 61500);
-    expect(keys(engine.evaluate(mk(63500, false), defaultSettings(), 63500)))
+    engine.evaluate(mk(121500, false), defaultSettings(), 121500);
+    expect(keys(engine.evaluate(mk(123500, false), defaultSettings(), 123500)))
       .toContain('deploy_landing_gear');
   });
 
@@ -518,6 +522,20 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     e2.evaluate(mk(0, 'minor_on'), defaultSettings(), 0);
     expect(keys(e2.evaluate(mk(2000, 'minor_on'), defaultSettings(), 2000)))
       .not.toContain('proximity_warning');
+    // 碰撞警告標題；放輪時抑制
+    const e3 = new AlertEngine();
+    const gearDown = (now: number) => shipSnap((x) => {
+      x.ship.annunciators.prox = 'major_flashing'; x.ship.gearDown = true;
+    }, now);
+    e3.evaluate(gearDown(0), defaultSettings(), 0);
+    expect(keys(e3.evaluate(gearDown(2000), defaultSettings(), 2000)))
+      .not.toContain('proximity_warning');
+    const e4 = new AlertEngine();
+    e4.evaluate(mk(0, 'major_on'), defaultSettings(), 0);
+    const collision = e4.evaluate(mk(500, 'major_on'), defaultSettings(), 500)
+      .find((a) => a.key === 'proximity_warning');
+    expect(collision?.titleEn).toBe('COLLISION ALERT');
+    expect(collision?.titleZh).toBe('碰撞警告');
   });
 
   it('intoxication_warning：>=80 警告、79 不警告、戰鬥專注靜音', () => {
@@ -570,5 +588,97 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     // reset 後 prevInShip=null，登船邊緣不成立
     expect(keys(engine.evaluate(ship(5000), defaultSettings(), 5000)))
       .not.toContain('ship_boarding_status');
+  });
+});
+
+describe('TASK-007B 警報修訂', () => {
+  const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
+
+  it('deploy_landing_gear：cooldown 2 分鐘', () => {
+    const engine = new AlertEngine();
+    const mk = (now: number) => shipSnap((x) => {
+      x.ship.gearDown = false; x.ship.radarAltitudeM = 30;
+      x.ship.speedMps = 20; x.ship.verticalSpeedMps = -2;
+    }, now);
+    engine.evaluate(mk(0), defaultSettings(), 0);
+    expect(keys(engine.evaluate(mk(2000), defaultSettings(), 2000)))
+      .toContain('deploy_landing_gear');
+    // 60 秒後仍在 cooldown
+    expect(keys(engine.evaluate(mk(62000), defaultSettings(), 62000)))
+      .not.toContain('deploy_landing_gear');
+    // 2 分鐘後可再警告
+    expect(keys(engine.evaluate(mk(123000), defaultSettings(), 123000)))
+      .toContain('deploy_landing_gear');
+  });
+
+  it('GPWS 速度下限：spd < 50 不觸發 pull_up / sink_rate', () => {
+    const mk = (spd: number, now: number) => shipSnap((x) => {
+      x.ship.radarAltitudeM = 80; x.ship.verticalSpeedMps = -30; x.ship.speedMps = spd;
+    }, now);
+    const slow = new AlertEngine();
+    expect(keys(slow.evaluate(mk(49, 1000), defaultSettings(), 1000)))
+      .not.toContain('pull_up');
+    expect(keys(slow.evaluate(mk(49, 3000), defaultSettings(), 3000)))
+      .not.toContain('sink_rate');
+    const fast = new AlertEngine();
+    expect(keys(fast.evaluate(mk(50, 1000), defaultSettings(), 1000)))
+      .toContain('pull_up');
+  });
+
+  it('Zero-Mute：開機即 0% 不播（shields/oxygen）', () => {
+    const engine = new AlertEngine();
+    const mk = (now: number) => shipSnap((x) => {
+      x.ship.shields = [0, 0, 0, 0]; x.character.oxygenPercent = 0;
+    }, now);
+    expect(keys(engine.evaluate(mk(0), defaultSettings(), 0)))
+      .not.toContain('shields_critical');
+    const later = keys(engine.evaluate(mk(10000), defaultSettings(), 10000));
+    expect(later).not.toContain('shields_critical');
+    expect(later).not.toContain('oxygen_critical');
+  });
+
+  it('Zero-Mute：由正值跌至 0% 只播最後一次，停在 0% 靜音', () => {
+    const engine = new AlertEngine();
+    const mk = (shield: number, now: number) => shipSnap((x) => {
+      x.ship.shields = [shield, 100, 100, 100];
+    }, now);
+    engine.evaluate(mk(50, 0), defaultSettings(), 0); // 見正值
+    engine.evaluate(mk(0, 1000), defaultSettings(), 1000); // debounce 起
+    expect(keys(engine.evaluate(mk(0, 2000), defaultSettings(), 2000)))
+      .toContain('shields_critical'); // 最後一次
+    // cooldown 過後仍靜音（gate 已 latch）
+    expect(keys(engine.evaluate(mk(0, 60000), defaultSettings(), 60000)))
+      .not.toContain('shields_critical');
+  });
+
+  it('Zero-Mute：回到 >0% 持續 5 秒才解除；中斷重新計時', () => {
+    const engine = new AlertEngine();
+    const mk = (shield: number, now: number) => shipSnap((x) => {
+      x.ship.shields = [shield, 100, 100, 100];
+    }, now);
+    engine.evaluate(mk(0, 0), defaultSettings(), 0); // 開機 0% 靜音
+    engine.evaluate(mk(5, 1000), defaultSettings(), 1000); // >0 開始計時（仍危急值）
+    expect(keys(engine.evaluate(mk(5, 4000), defaultSettings(), 4000)))
+      .not.toContain('shields_critical'); // 未滿 5 秒
+    engine.evaluate(mk(0, 5000), defaultSettings(), 5000); // 中斷
+    engine.evaluate(mk(5, 6000), defaultSettings(), 6000); // 重新計時
+    expect(keys(engine.evaluate(mk(5, 10000), defaultSettings(), 10000)))
+      .not.toContain('shields_critical');
+    // 滿 5 秒解除，debounce 後警告
+    engine.evaluate(mk(5, 11000), defaultSettings(), 11000);
+    expect(keys(engine.evaluate(mk(5, 12000), defaultSettings(), 12000)))
+      .toContain('shields_critical');
+  });
+
+  it('Zero-Mute：reset() 清除 gate', () => {
+    const engine = new AlertEngine();
+    const mk = (now: number) => shipSnap((x) => {
+      x.ship.shields = [0, 100, 100, 100];
+    }, now);
+    engine.evaluate(mk(0), defaultSettings(), 0);
+    engine.reset();
+    // reset 後視為開機 0%：仍不播
+    expect(keys(engine.evaluate(mk(10000), defaultSettings(), 10000)))
+      .not.toContain('shields_critical');
   });
 });

@@ -9,8 +9,6 @@ export interface Thresholds {
   shieldCriticalPercent: number;
   hullCriticalPercent: number;
   fuelLowPercent: number;
-  /** 燃料續航估算低門檻（分鐘）；跨入時播 fuel_endurance_low 一次。 */
-  fuelEnduranceLowMinutes: number;
   qtFuelLowPercent: number;
   highG: number;
   gpwsRadarAltitudeM: number;
@@ -32,7 +30,6 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   shieldCriticalPercent: 10,
   hullCriticalPercent: 30,
   fuelLowPercent: 15,
-  fuelEnduranceLowMinutes: 15,
   qtFuelLowPercent: 15,
   highG: 6,
   gpwsRadarAltitudeM: 150,
@@ -58,7 +55,7 @@ export interface AppSettings {
   speechVoiceName: string;
   combatFocus: boolean;
   cueEnabled: Record<string, boolean>;
-  /** cue 預設值版本；<1 強制關遊戲已播報 cue 一次，<2 強制關 high_g 一次。 */
+  /** cue 預設值版本；<1 強制關遊戲已播報 cue，<2 強制關 high_g，<3 強制開 VTOL（各一次）。 */
   cueDefaultsVersion: number;
   /** 門檻預設值版本；<1 時舊氧氣預設 25/10 遷移為 95/50（自訂值保留）。 */
   thresholdsDefaultsVersion: number;
@@ -103,7 +100,7 @@ export function defaultSettings(): AppSettings {
     speechVoiceName: '',
     combatFocus: false,
     cueEnabled,
-    cueDefaultsVersion: 2,
+    cueDefaultsVersion: 3,
     thresholdsDefaultsVersion: 1,
     thresholds: { ...DEFAULT_THRESHOLDS },
     shipProfiles: {},
@@ -137,7 +134,18 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
   if ((partial.cueDefaultsVersion ?? 0) < 2) {
     cueEnabled['high_g'] = false;
   }
-  const thresholds = { ...base.thresholds, ...(partial.thresholds ?? {}) };
+  if ((partial.cueDefaultsVersion ?? 0) < 3) {
+    cueEnabled['vtol_engaged'] = true;
+    cueEnabled['vtol_disengaged'] = true;
+  }
+  // 已移除 cue 的遺留開關不帶入，儲存時即消失。
+  delete cueEnabled['fuel_endurance_low'];
+  // thresholds 只取 DEFAULT_THRESHOLDS 的鍵：遺留鍵（如舊續航門檻）儲存時即消失。
+  const thresholds = { ...base.thresholds };
+  for (const key of Object.keys(DEFAULT_THRESHOLDS) as (keyof Thresholds)[]) {
+    const v = partial.thresholds?.[key];
+    if (typeof v === 'number') thresholds[key] = v;
+  }
   if ((partial.thresholdsDefaultsVersion ?? 0) < 1
     && thresholds.oxygenLowPercent === 25 && thresholds.oxygenCriticalPercent === 10) {
     // 舊預設（未自訂）遷移至 95/50；自訂值不動。
@@ -158,7 +166,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     speechVoiceName: partial.speechVoiceName ?? base.speechVoiceName,
     combatFocus: partial.combatFocus ?? base.combatFocus,
     cueEnabled,
-    cueDefaultsVersion: 2,
+    cueDefaultsVersion: 3,
     thresholdsDefaultsVersion: 1,
     thresholds,
     shipProfiles: partial.shipProfiles ?? {},

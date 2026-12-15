@@ -372,3 +372,16 @@ describe('mapGrpcMessage 4.10.3 真實訊息形狀（Review Round 1）', () => {
     expect(both.ship.vehicleType).toBe('ground');
   });
 });
+
+describe('actorDead gRPC 解析（TASK-007B）', () => {
+  it('events.events type 2 / ACTOR_DEAD 字串', () => {
+    expect(mapGrpcMessage({ events: { events: [{ type: 2 }] } }, 0, 19).actorDead).toBe(true);
+    expect(mapGrpcMessage(
+      { events: { events: [{ type: 'EVENT_TYPE_ACTOR_DEAD' }] } }, 0, 19,
+    ).actorDead).toBe(true);
+    expect(mapGrpcMessage(
+      { events: { events: [{ type: 1 }, { type: 'ACTOR_SPAWNED' }] } }, 0, 19,
+    ).actorDead).toBe(false);
+    expect(mapGrpcMessage({}, 0, 19).actorDead).toBe(false);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MetricTrend, computeBraking, fuelMinutesRemaining, hullDamagePerMin,
+  MetricTrend, computeBraking, hullDamagePerMin,
   shieldRegenEtaSec, slopePerMin, touchdownSec,
 } from '../src/main/engine/shipEstimator';
 import { ShipDataEntry } from '../src/shared/shipData';
@@ -28,11 +28,6 @@ describe('slopePerMin / MetricTrend', () => {
 });
 
 describe('估算器', () => {
-  it('燃料續航', () => {
-    expect(fuelMinutesRemaining(60, -0.5)).toBe(120);
-    expect(fuelMinutesRemaining(60, 0)).toBeNull();
-    expect(fuelMinutesRemaining(null, -0.5)).toBeNull();
-  });
   it('護盾回復 ETA', () => {
     expect(shieldRegenEtaSec(80, 10)).toBe(120);
     expect(shieldRegenEtaSec(100, null)).toBe(0);

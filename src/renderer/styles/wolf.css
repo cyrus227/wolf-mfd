@@ -346,6 +346,13 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 .overlay-banner .banner-title { font-size: 34px; font-weight: 800; letter-spacing: 0.18em; color: #fff; }
 .overlay-banner .banner-detail { color: var(--amber); margin-top: 4px; font-size: 15px; letter-spacing: 0.08em; }
 .overlay-banner .banner-brand { color: var(--muted); font-size: 10px; letter-spacing: 0.34em; margin-bottom: 4px; }
+.overlay-touchdown {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  padding: 6px 18px; border-radius: 999px;
+  background: rgba(8, 18, 24, 0.82); border: 1px solid var(--cyan);
+  color: var(--cyan); font-size: 16px; font-weight: 700; letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 
 /* 第一期估算列（v0.1.17）：取代 SIM 姿態圖空間，四格常駐 */
 .estimate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 0.8vh, 10px); width: 100%; }

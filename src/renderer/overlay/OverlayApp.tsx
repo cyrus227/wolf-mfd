@@ -9,6 +9,7 @@ export function OverlayApp() {
   const [visible, setVisible] = useState(false);
   const [vignette, setVignette] = useState(true);
   const [enabled, setEnabled] = useState(true);
+  const [touchdownSec, setTouchdownSec] = useState<number | null>(null);
 
   useEffect(() => {
     document.body.classList.add('overlay-body');
@@ -17,6 +18,14 @@ export function OverlayApp() {
     const off = window.mfdApi.onState((state: AppState) => {
       setVignette(state.settings.overlayVignette);
       setEnabled(state.settings.overlayEnabled);
+      const td = state.snapshot.estimates.touchdownSec;
+      setTouchdownSec(
+        state.settings.overlayEnabled
+          && state.snapshot.inShip === true
+          && state.snapshot.ship.gearDown !== true
+          && td !== null && td > 0 && td < 20
+          ? td : null,
+      );
       const critical = [...state.newAlerts].reverse().find((a) => a.level === 'CRITICAL');
       if (critical && state.settings.overlayEnabled) {
         setAlert(critical);
@@ -35,9 +44,13 @@ export function OverlayApp() {
   }, []);
 
   const show = visible && enabled && alert !== null;
+  const showTouchdown = !show && enabled && touchdownSec !== null;
   return (
     <div className="overlay-root">
       <div className={`overlay-vignette ${show && vignette ? 'show' : ''}`} />
+      {showTouchdown && (
+        <div className="overlay-touchdown">TOUCHDOWN {Math.ceil(touchdownSec)}s</div>
+      )}
       <div className={`overlay-banner ${show ? 'show' : ''}`}>
         <div className="banner-brand">WOLF MFD</div>
         <div className="banner-title">{alert?.titleEn ?? ''}</div>
