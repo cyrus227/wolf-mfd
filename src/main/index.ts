@@ -12,15 +12,13 @@ import { BridgeServer, generateBridgeToken } from './bridge';
 import { loadLocalization } from './localization';
 import { APP_VERSION } from '../shared/version';
 import { BlackBoxRecorder } from './blackbox';
-import { KeyBindingsStore } from './keyBindings';
 import { UpdaterService } from './updater';
 import { WolfRuntime } from './runtime';
 import { registerIpcHandlers } from './ipcHandlers';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
-// 預設唯讀；座艙一按一鍵為 opt-in 例外（使用者接受風險後開啟），
-// 仍禁 TriggerAction/序列/自動觸發。
+// 嚴格唯讀遙測；禁 TriggerAction/序列/自動觸發。
 
 let windows: WindowHandles | null = null;
 let settingsStore: SettingsStore;
@@ -34,7 +32,6 @@ let flushTimer: NodeJS.Timeout | null = null;
 let tickTimer: NodeJS.Timeout | null = null;
 let blackbox: BlackBoxRecorder | null = null;
 let bridgeServer: BridgeServer | null = null;
-const keyBindingsStore = new KeyBindingsStore();
 let updater: UpdaterService | null = null;
 
 const userData = () => app.getPath('userData');
@@ -104,7 +101,6 @@ function startConnections(): void {
   const s = settingsStore.settings;
   grpc.start(s.grpcHost, s.grpcPort, s.protoPath);
   const gameLogPath = detectGameLogPath(s.gameLogPath);
-  keyBindingsStore.load(gameLogPath, true); // connections restart 後重讀綁定
   // 語言包唯讀載入：翻譯合約名正規化為英文 canonical；找不到降級原文。
   const loaded = loadLocalization(gameLogPath);
   gameLog.setLocalization(loaded.index);
@@ -146,7 +142,6 @@ app.whenReady().then(() => {
     shipDataStore,
     fileStore,
     blackbox,
-    keyBindingsStore,
     getBridgeStatus: () => bridgeStatus(),
     getUpdaterStatus: () => updater?.currentStatus ?? {
       state: 'idle', currentVersion: APP_VERSION, latestVersion: null, notes: '',
@@ -210,7 +205,6 @@ app.whenReady().then(() => {
     runtime,
     settingsStore,
     shipDataStore,
-    keyBindingsStore,
     getWindows: () => windows,
     getUpdater: () => updater,
     getBridgeStatus: () => bridgeStatus(),
@@ -244,7 +238,7 @@ app.whenReady().then(() => {
   // 啟動語音 cue（renderer 依逐條開關決定是否播報）
   runtime.pushAlert({
     id: `boot-${Date.now()}`, key: 'systems_online', level: 'INFO',
-    titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動', detail: settingsStore.settings.keySendEnabled ? '一按一鍵已啟用（opt-in）' : '唯讀模式', value: null, timestamp: Date.now(),
+    titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動', detail: '唯讀模式', value: null, timestamp: Date.now(),
   });
   setTimeout(() => broadcast(true), 800);
 });

@@ -64,7 +64,6 @@ body.overlay-body { background: transparent; }
 .status-chip.warn b { color: var(--amber); }
 .region-chip { border-color: var(--cyan); }
 .region-chip b { color: var(--cyan); letter-spacing: 0.06em; }
-.readonly-badge { color: #0a0f16; background: var(--amber); font-weight: 700; padding: 4px 10px; clip-path: var(--chamfer); font-size: 12px; }
 
 .tabs { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
 .tab-btn, .btn {
@@ -283,7 +282,7 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
   .fit-mode .topbar { padding: 5px 8px; gap: 5px; }
   .fit-mode .brand-mark { width: 26px; height: 26px; }
   .fit-mode .brand h1 { font-size: 12px; }
-  .fit-mode .status-chip, .fit-mode .readonly-badge { padding: 2px 6px; font-size: 11px; }
+  .fit-mode .status-chip { padding: 2px 6px; font-size: 11px; }
   .fit-mode select { padding: 2px 5px; font-size: 12px; }
   .fit-mode .tab-btn, .fit-mode .btn { padding: 4px 8px; font-size: 12px; }
   .content-fit { padding: 7px; }
@@ -413,13 +412,3 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 .bridge-panel-head h2 { margin: 0; flex: 1 1 auto; }
 @media (max-width: 560px) { .income-grid { grid-template-columns: 1fr; } }
 
-/* v0.1.46：座艙一按一鍵（opt-in）按鈕磚；高度維持一屏不捲動 */
-.bb-btn { font: inherit; width: 100%; }
-button.bb-btn:not(:disabled) { cursor: pointer; }
-button.bb-btn:not(:disabled):hover { border-color: var(--cyan); color: var(--white); }
-button.bb-btn:disabled { cursor: not-allowed; opacity: 0.85; }
-.bb-btn .bb-bind { display: block; margin-top: 2px; font-size: 11px; letter-spacing: 0.1em; color: var(--amber); }
-.bb-btn.pressing { border-color: var(--amber); color: var(--amber); }
-.cockpit-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.keysend-badge { background: var(--red); color: #fff; }
-.ship-fit .bb-btn .bb-bind { font-size: clamp(10px, 0.95vh, 12px); }

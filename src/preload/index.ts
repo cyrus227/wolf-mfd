@@ -1,9 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppSettings, AppState, BridgeStatus, CockpitButtonId, KeySendResult, ShipDataStatus, SimulatorScenario, UpdateStatus, UserCfgWriteResult, WizardReport } from '../shared/types';
+import type { AppSettings, AppState, BridgeStatus, ShipDataStatus, SimulatorScenario, UpdateStatus, UserCfgWriteResult, WizardReport } from '../shared/types';
 
 // 安全 IPC 橋接：contextIsolation 開、nodeIntegration 關。
-// 預設唯讀；cockpit:press 為 opt-in 一按一鍵（main 驗證白名單/cooldown），
-// 不暴露 TriggerAction / 任意送鍵通道。
+// 嚴格唯讀；不暴露 TriggerAction / 任意控制通道。
 
 export interface MfdApi {
   onState(cb: (state: AppState) => void): () => void;
@@ -36,7 +35,6 @@ export interface MfdApi {
   exportDebugLog(): Promise<{ file: string; summary: string }>;
   openExportsDir(): Promise<string>;
   copyDebugSummary(): Promise<string>;
-  cockpitPress(button: CockpitButtonId): Promise<KeySendResult>;
   updateCheck(): Promise<UpdateStatus>;
   updateInstall(confirmDependencies: boolean): Promise<UpdateStatus>;
   updateRollback(): Promise<UpdateStatus>;
@@ -77,7 +75,6 @@ const api: MfdApi = {
   exportDebugLog: () => ipcRenderer.invoke('debug:exportLog'),
   openExportsDir: () => ipcRenderer.invoke('debug:openExportsDir'),
   copyDebugSummary: () => ipcRenderer.invoke('debug:copySummary'),
-  cockpitPress: (button) => ipcRenderer.invoke('cockpit:press', button),
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateInstall: (confirmDependencies) => ipcRenderer.invoke('update:install', confirmDependencies),
   updateRollback: () => ipcRenderer.invoke('update:rollback'),

@@ -4,7 +4,6 @@ import type { AlertEvent } from './alerts';
 import type { AppSettings } from './settings';
 import type { BlackBoxStateSummary, FlightSession, RunSegment } from './recorder';
 import type { BlueprintReminder, BridgeStatus, ContractStat, LocalizationStatus, PlaystyleStat, WebsiteImportSummary } from './bridge';
-import type { KeyBindingsState, KeySendResult } from '../keyBindings';
 import type { UpdateStatus } from '../updater';
 
 // ---------- 連線狀態 / IPC 狀態 ----------
@@ -71,12 +70,6 @@ export interface AppState {
   /** 黑盒子最新事件一行摘要（回放明細在 web）。 */
   blackboxSummary: BlackBoxStateSummary;
   blueprintReminder: Nullable<BlueprintReminder>;
-  /** actionmaps.xml 四按鈕綁定狀態（唯讀解析）。 */
-  keyBindings: KeyBindingsState;
-  /** 最近一次一按一鍵結果；尚未送鍵為 null。 */
-  lastKeySend: Nullable<KeySendResult>;
   /** Updater 狀態（公開 release repo；啟動檢查失敗靜默）。 */
   updater: UpdateStatus;
-  /** true = 唯讀（keySendEnabled 關）；false = opt-in 一按一鍵已啟用。 */
-  readonlyMode: boolean;
 }

@@ -1,13 +1,12 @@
-# Wolf MFD — Telemetry 輔助（預設唯讀）
+# Wolf MFD — Telemetry 輔助（嚴格唯讀）
 
 專為 Star Citizen 設計的桌面輔助程式，暗色全息（Dark Holo）風格。
 第二螢幕 Ship MFD / Suit HUD、飛行與 aUEC 紀錄、離線語音警告、主螢幕關鍵警報疊加層。
 介面以繁體中文為主，技術術語保留英文。開發／接手說明見根目錄 `AGENTS.md`。
 
-## 安全與範圍（預設唯讀，opt-in 例外）
+## 安全與範圍（嚴格唯讀）
 
-- **預設唯讀**：不啟用 `TriggerAction` / `TriggerGameAction` 雙向控制；座艙磚預設只顯示狀態與綁定鍵、不可點擊。
-- **座艙一按一鍵（v0.1.46，opt-in，預設關）**：使用者接受 ToS/帳號風險後於設定頁開啟，點擊 GEAR/VTOL/MASTER MODE/QT 磚送出 `actionmaps.xml` 對應鍵盤綁定（無綁定用已知預設 N/K/B，QT 無鍵盤綁定禁用）。限制：一按一鍵、同時只送一鍵、500ms 冷卻、無序列/自動觸發、Simulator 中禁用；不用 TriggerAction、驅動注入、程序注入或記憶體讀寫。送鍵模式：PostMessage（未聚焦優先，只回報已投遞，遊戲是否接受未確認）或切前景後送鍵。官方 ToS 禁止 “auto”/“macro” software，啟用可能導致帳號處罰直至終止，風險自負。
+- **嚴格唯讀**：不啟用 `TriggerAction` / `TriggerGameAction` 雙向控制，不送任何鍵盤或控制指令；座艙磚只顯示狀態、不可點擊。
 - 不注入遊戲記憶體、不 scraping、不讀取遊戲程序。
 - **不內建、不打包從 `StarCitizen.exe` 擷取的 CIG `.proto`**，也不打包 `sc_make_proto` 腳本（GPL-3.0，內嵌會授權傳染；產生的 `.proto` 為 CIG schema）。如需 `.proto`，請在本機自行執行該腳本產生，檔案只留在本機，再於設定頁指定路徑（熱載入 + 能力偵測）；缺 proto、service 不符或連不上時會明確顯示錯誤並降級為 Simulator，**不會假裝連線**。
 - 不使用未授權的 TTS endpoint 產生語音（見下方語音說明）。
@@ -17,7 +16,7 @@
 
 ## 功能
 
-- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT；預設唯讀顯示綁定鍵，opt-in 一按一鍵可點擊）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
+- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT，唯讀顯示）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
 - **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」、≤5 秒 CRITICAL「Brake now」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
 - **Suit HUD**：血量、心率、體溫、氧氣、水分、食物；滑動視窗線性回歸估算剩餘安全時間（補給回升自動重置）；環境重力/大氣壓/氣溫/輻射。
 - **AUTO 分頁**：依 `inShip` 自動切換 Ship MFD / Suit HUD。
@@ -27,7 +26,6 @@
 - **系統列與快捷鍵**：系統列常駐（顯示/隱藏 MFD、戰鬥專注、靜音、結束）、關閉縮至系統列、Telemetry 連線自動喚醒、`Ctrl+Shift+M` 靜音、`Ctrl+Shift+F` 戰鬥專注、`Ctrl+Shift+T` 測試疊加層。
 - **Simulator 模式**：5 種情境（飛船巡航 / GPWS 近地危險 / 飛船戰鬥 / 徒步巡邏 / 徒步環境危害）+ 模擬 aUEC/擊殺/軟死事件，未開遊戲也能完整驗收。
 - **玩法時薪（v0.1.45）**：合約依名稱關鍵字自動分類為貨運/打撈/採礦/賞金/調查/其他，彙總完成次數、收入（含未標記平攤）與實測時薪（無接取→完成耗時依據時顯示 `--`，不編造）；橋接提供全部/近 30 天/近 7 天三窗明細供 web 排行、改分類與排除重算，MFD 網站分頁只顯示最高玩法時薪一行。
-- **座艙一按一鍵（v0.1.46）**：見上方安全與範圍；設定頁可查看四按鈕綁定來源、actionmaps 檔案狀態與最後送鍵結果。
 - **收入卡（v0.1.48）**：網站分頁頂部顯示預估收入、最高實測時薪與最高玩法時薪（無資料顯示 `--`）。預估收入依序以最近完整小時結算 × 1 小時、網站回傳預估、最高玩法/實測時薪 × 1 小時（上限參考）推估，並標示依據，不編造。橋接連線成功（最近成功請求/網站回傳）後橋接面板自動摺疊、保留「展開設定」入口；未連線時展開；手動展開後不會被網站輪詢立即收起，連線狀態變化時才再自動摺疊。
 - **Updater（v0.1.47，v0.1.49 修重啟）**：啟動檢查公開 release repo（`cyrus227/wolf-mfd-releases`）新版，頂欄與設定頁顯示；點更新後下載原始碼完整 zip、SHA-256 校验、路徑穿越防護、備份上一版至 `userData/update-backup`、覆寫專案（保留 `node_modules`、設定與紀錄）、刪 manifest 列明舊檔並重啟；設定頁可手動檢查與回復上一版。相依變更時須先勾選確認，才執行 `npm install`（含 install scripts）；未確認不下載不覆寫。重啟 helper 等舊程序樹（Electron＋dev server＋啟動器）完全退出後才以 `Start Wolf MFD.bat` 重開，確認 helper 已啟動才關閉舊版；全程寫診斷 log 至 `userData/update-restart.log`（遮個人路徑），自動重啟失敗時不關閉、設定頁明示手動重開。
 - **黑盒子（v0.1.45）**：實機 Telemetry 樣本以 4Hz 環形緩衝保留最近 5 分鐘；死亡、載具摧毀或 CRITICAL 警報觸發後續收 60 秒，寫入 `userData/blackbox/<id>.json`（原子寫入、上限 50 筆刪最舊、同類 CRITICAL 冷卻 120 秒防連發洗版）。模擬資料絕不入黑盒子；MFD 網站分頁顯示最新一筆，完整回放明細由 web 經橋接讀取。
@@ -82,7 +80,7 @@ npm run package   # electron-builder 可攜版 .exe（僅手動執行時打包�
 
 ## Simulator 驗收步驟
 
-1. `npm run dev` 啟動，確認副螢幕視窗為 Dark Holo 風格，頂部顯示「唯讀模式」與「SIMULATOR」。
+1. `npm run dev` 啟動，確認副螢幕視窗為 Dark Holo 風格，頂部顯示「SIMULATOR」。
 2. 頂部模擬器選單切換「GPWS 近地危險」：下降中先聽到 Braking margin low、再 Brake now 與 PULL UP 語音（或 chime）、主螢幕上方出現警示橫幅與邊緣光暈，且滑鼠可穿透點擊背景視窗；估算列觸地倒數與煞車餘裕同步變化。
 3. 切換「飛船戰鬥」：護盾下降觸發護盾警報、飛彈鎖定 CRITICAL。
 4. 切換「徒步巡邏」/「徒步環境危害」：AUTO 分頁自動切到 Suit HUD，氧氣剩餘分鐘估算隨消耗出現；危害情境觸發低氧/輻射/低溫警報。

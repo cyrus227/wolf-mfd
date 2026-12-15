@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -7,11 +7,9 @@ import { SettingsStore } from '../src/main/settingsStore';
 import { ShipDataStore } from '../src/main/shipDataStore';
 import { SessionFileStore } from '../src/main/recorder/sessionStore';
 import { BlackBoxRecorder } from '../src/main/blackbox';
-import { KeyBindingsStore } from '../src/main/keyBindings';
 import {
   FlightSession, TelemetrySnapshot, WebsiteImportSummary, emptySnapshot,
 } from '../src/shared/types';
-import { CockpitButtonId, CockpitKeyBinding, KeySendMode, KeySendResult } from '../src/shared/keyBindings';
 
 const T0 = 1_700_000_000_000;
 const dirs: string[] = [];
@@ -28,7 +26,6 @@ interface Harness {
   settingsStore: SettingsStore;
   fileStore: SessionFileStore;
   blackbox: BlackBoxRecorder;
-  sendKey: ReturnType<typeof vi.fn>;
   broadcasts: boolean[];
 }
 
@@ -40,11 +37,8 @@ function makeRuntime(seed?: (h: Omit<Harness, 'runtime'>) => void): Harness {
   const fileStore = new SessionFileStore(path.join(dir, 'sessions'));
   const blackbox = new BlackBoxRecorder(path.join(dir, 'blackbox'));
   blackbox.loadExisting();
-  const sendKey = vi.fn(async (
-    button: CockpitButtonId, _binding: CockpitKeyBinding, mode: KeySendMode,
-  ): Promise<KeySendResult> => ({ ok: true, message: 'sent (fake)', mode, button, at: T0 }));
   const broadcasts: boolean[] = [];
-  const partial = { dir, settingsStore, fileStore, blackbox, sendKey, broadcasts };
+  const partial = { dir, settingsStore, fileStore, blackbox, broadcasts };
   seed?.(partial);
   const runtime = new WolfRuntime({
     userDataDir: dir,
@@ -53,8 +47,6 @@ function makeRuntime(seed?: (h: Omit<Harness, 'runtime'>) => void): Harness {
     shipDataStore,
     fileStore,
     blackbox,
-    keyBindingsStore: new KeyBindingsStore(),
-    sendKey,
     onBroadcast: (force) => { broadcasts.push(force); },
   });
   runtime.initHistoryAndSession(T0);
@@ -191,59 +183,7 @@ describe('WolfRuntime', () => {
     expect(runtime.buildState([], T0 + 1000).blueprintReminder?.missingCount).toBe(1);
   });
 
-  it('5. pressCockpitButton：未啟用 / Simulator / unknown 拒絕；busy/cooldown 無 queue；grpc valid 只送一次', async () => {
-    const { runtime, settingsStore, sendKey } = makeRuntime();
-
-    // keySendEnabled false（唯讀預設）拒絕。
-    const disabled = await runtime.pressCockpitButton('gear', T0);
-    expect(disabled.ok).toBe(false);
-    expect(sendKey).not.toHaveBeenCalled();
-
-    settingsStore.update({ keySendEnabled: true });
-
-    // Simulator source 拒絕。
-    runtime.setSimulatorScenario('ship_cruise');
-    runtime.tick(T0);
-    const sim = await runtime.pressCockpitButton('gear', T0);
-    expect(sim.ok).toBe(false);
-    expect(sendKey).not.toHaveBeenCalled();
-
-    // unknown button 拒絕。
-    const unknown = await runtime.pressCockpitButton('nope', T0);
-    expect(unknown.ok).toBe(false);
-    expect(unknown.button).toBe('unknown');
-    expect(sendKey).not.toHaveBeenCalled();
-
-    // grpc valid：只呼叫 sendKey 一次。
-    runtime.setSimulatorScenario(null);
-    runtime.onGrpcSnapshot(grpcSnap(T0 + 1000));
-    runtime.tick(T0 + 1000);
-    const ok = await runtime.pressCockpitButton('gear', T0 + 1000);
-    expect(ok.ok).toBe(true);
-    expect(sendKey).toHaveBeenCalledTimes(1);
-    expect(sendKey.mock.calls[0][0]).toBe('gear');
-    expect(runtime.lastKeySend?.ok).toBe(true);
-
-    // cooldown 內拒絕、不排隊。
-    const cooling = await runtime.pressCockpitButton('gear', T0 + 1100);
-    expect(cooling.ok).toBe(false);
-    expect(sendKey).toHaveBeenCalledTimes(1);
-
-    // busy（上一鍵未完成）拒絕、不排隊；完成後不再補送。
-    let release!: (r: KeySendResult) => void;
-    sendKey.mockImplementationOnce((button: CockpitButtonId, _b: CockpitKeyBinding, mode: KeySendMode) =>
-      new Promise<KeySendResult>((resolve) => { release = resolve; })
-        .then(() => ({ ok: true, message: 'sent (fake)', mode, button, at: T0 + 2000 })));
-    const pending = runtime.pressCockpitButton('gear', T0 + 2000);
-    const busy = await runtime.pressCockpitButton('vtol', T0 + 2100);
-    expect(busy.ok).toBe(false);
-    expect(sendKey).toHaveBeenCalledTimes(2);
-    release({ ok: true, message: 'sent (fake)', mode: 'postmessage', button: 'gear', at: T0 + 2000 });
-    await expect(pending).resolves.toMatchObject({ ok: true });
-    expect(sendKey).toHaveBeenCalledTimes(2);
-  });
-
-  it('6. updateEventLabel current + historical；finishOnQuit 持久化 finished session 並清 unfinished current file', () => {
+  it('5. updateEventLabel current + historical；finishOnQuit 持久化 finished session 並清 unfinished current file', () => {
     const historical: FlightSession = {
       id: 'hist-1', startedAt: T0 - 7_200_000, endedAt: T0 - 3_600_000,
       shipName: null, startAuec: 1000, endAuec: 2000, netAuec: 1000,
@@ -292,7 +232,7 @@ describe('WolfRuntime', () => {
     expect(fs.existsSync(currentFile)).toBe(false);
   });
 
-  it('7. setWebsiteImport 持久化 website-import.json，新 instance loadWebsiteImport 還原', () => {
+  it('6. setWebsiteImport 持久化 website-import.json，新 instance loadWebsiteImport 還原', () => {
     const { runtime, dir } = makeRuntime();
     const summary: WebsiteImportSummary = {
       blueprintsObtained: 1, blueprintsTotal: 2, trackedItems: 3,
@@ -318,7 +258,6 @@ describe('WolfRuntime', () => {
       shipDataStore: new ShipDataStore(path.join(dir, 'ship-data.json')),
       fileStore: new SessionFileStore(path.join(dir, 'sessions')),
       blackbox: new BlackBoxRecorder(path.join(dir, 'blackbox')),
-      keyBindingsStore: new KeyBindingsStore(),
     });
     expect(fresh.loadWebsiteImport()).toEqual(summary);
     expect(fresh.websiteImport?.updatedAt).toBe(T0);

@@ -6,7 +6,7 @@ import { TelemetrySnapshot, emptySnapshot } from '../../shared/types';
 // gRPC Telemetry client（唯讀）：
 // - 不內建、不打包從 StarCitizen.exe 擷取的 CIG .proto；使用者自備外部 .proto 路徑熱載入。
 // - 缺 proto / service 不符 / 連不上 → 明確錯誤狀態並降級 Simulator，不假裝連線。
-// - 不呼叫任何 TriggerAction / TriggerGameAction 雙向控制（座艙一按一鍵走鍵盤綁定送鍵，見 keySender.ts）。
+// - 不呼叫任何 TriggerAction / TriggerGameAction 雙向控制（嚴格唯讀）。
 // - 欄位映射防禦性 optional chaining + 多種命名變體搜尋；對不到的欄位維持 null（UI 顯示 --）。
 
 export type GrpcState = 'no-proto' | 'connecting' | 'connected' | 'error' | 'disabled';

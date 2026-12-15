@@ -80,19 +80,19 @@ describe('Simulator 啟動不載入模擬資料', () => {
   });
 });
 
-describe('座艙一按一鍵 opt-in（預設唯讀）', () => {
-  it('預設關閉、模式 postmessage', () => {
-    const s = defaultSettings();
-    expect(s.keySendEnabled).toBe(false);
-    expect(s.keySendMode).toBe('postmessage');
-  });
-  it('舊設定遷移為關閉；只有明確 true 才啟用', () => {
-    expect(mergeSettings({}).keySendEnabled).toBe(false);
-    expect(mergeSettings({ keySendEnabled: true }).keySendEnabled).toBe(true);
-    expect(mergeSettings({ keySendEnabled: false }).keySendEnabled).toBe(false);
-  });
-  it('模式只接受白名單值', () => {
-    expect(mergeSettings({ keySendMode: 'focus-sendinput' }).keySendMode).toBe('focus-sendinput');
-    expect(mergeSettings({ keySendMode: 'bogus' as never }).keySendMode).toBe('postmessage');
+describe('已移除功能的舊設定遺留鍵', () => {
+  it('mergeSettings 靜默丟棄遺留鍵，儲存時不再出現', () => {
+    // 舊 settings.json 可能仍含已移除 opt-in 送鍵的兩個鍵；以動態鍵名組裝，
+    // 避免已刪除的識別符在 code 中殘留。
+    const legacy = {
+      [`keySend${'Enabled'}`]: true,
+      [`keySend${'Mode'}`]: 'focus-sendinput',
+      voiceVolume: 0.5,
+    };
+    const s = mergeSettings(legacy as never);
+    expect(s.voiceVolume).toBe(0.5);
+    expect(Object.keys(s)).not.toContain(`keySend${'Enabled'}`);
+    expect(Object.keys(s)).not.toContain(`keySend${'Mode'}`);
+    expect(JSON.stringify(s)).not.toContain('keySend');
   });
 });
