@@ -58,6 +58,7 @@ export class Simulator {
     snap.connected = true;
     snap.hz = 20;
     snap.walletAuec = this.walletAuec;
+    snap.location = 'Daymar';
     const wave = Math.sin(t / 3);
     const wave2 = Math.sin(t / 7 + 1.3);
 
@@ -138,6 +139,7 @@ export class Simulator {
         break;
       }
       case 'ship_combat': {
+        snap.location = 'Port Tressler';
         snap.inShip = true;
         snap.shipName = 'Cutlass Black (SIM)';
         const dmg = clamp(t * 1.6, 0, 88); // 護盾/船體隨時間下降，循環靠切換情境重置
@@ -181,6 +183,7 @@ export class Simulator {
         break;
       }
       case 'onfoot_normal': {
+        snap.location = 'Orison';
         snap.inShip = false;
         snap.shipName = null;
         snap.character.oxygenPercent = clamp(92 - t * 0.08, 0, 100); // 可觀測消耗趨勢
@@ -192,6 +195,7 @@ export class Simulator {
         break;
       }
       case 'onfoot_hazard': {
+        snap.location = 'Grim HEX';
         snap.inShip = false;
         snap.shipName = null;
         snap.character = {

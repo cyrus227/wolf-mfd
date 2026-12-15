@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { parseGameLogLine } from '../src/main/telemetry/gameLogWatcher';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {
+  GameLogWatcher, ShardInfo, parseGameLogLine,
+} from '../src/main/telemetry/gameLogWatcher';
 
 describe('parseGameLogLine', () => {
   it('擊殺 CActor::Kill', () => {
@@ -82,5 +87,70 @@ describe('parseGameLogLine', () => {
   it('無法辨識的行回傳 null（不猜測）', () => {
     expect(parseGameLogLine('[Notice] Some unrelated log line', 0)).toBeNull();
     expect(parseGameLogLine('', 0)).toBeNull();
+  });
+});
+
+describe('GameLogWatcher 初始回掃與位置 polling（TASK-007A）', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    vi.useRealTimers();
+    while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true });
+  });
+
+  function writeLog(lines: string[]): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wolf-gamelog-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'Game.log');
+    fs.writeFileSync(file, lines.join('\n') + '\n');
+    return file;
+  }
+
+  it('>512KB 日誌：回掃找到登入 shard 與最近位置，不重播事件', () => {
+    const filler = '[Notice] filler line padding padding padding padding';
+    const lines = [
+      '<Join PU> address[1.2.3.4] port[64308] shard[pub_ape1a_13165946_090] locationId[1]',
+      '[Notice] <SHUDEvent_OnNotification> Added notification "Entered Hurston Jurisdiction" [1] to queue.',
+      ...Array.from({ length: 20000 }, () => filler), // > 1 MB filler
+      '[Notice] <RequestLocationInventory> Player[Pilot01] Location[RR_MIC_LEO]',
+      ...Array.from({ length: 5000 }, () => filler),
+    ];
+    const file = writeLog(lines);
+    expect(fs.statSync(file).size).toBeGreaterThan(512 * 1024);
+
+    const events: unknown[] = [];
+    const shards: ShardInfo[] = [];
+    const locations: string[] = [];
+    const watcher = new GameLogWatcher(
+      (e) => events.push(e),
+      undefined,
+      (s) => shards.push(s),
+      (loc) => locations.push(loc),
+    );
+    expect(watcher.start(file)).toBe(true);
+    watcher.stop();
+    expect(shards).toEqual([{ shardId: null, shardName: 'pub_ape1a_13165946_090' }]);
+    expect(locations).toEqual(['Port Tressler']); // 最近位置，非舊 Hurston
+    expect(events).toEqual([]); // 初始掃描不重播 activity
+  });
+
+  it('live poll：新行 shard[...] 與位置即時回報', () => {
+    vi.useFakeTimers();
+    const file = writeLog(['[Notice] boot']);
+    const shards: ShardInfo[] = [];
+    const locations: string[] = [];
+    const watcher = new GameLogWatcher(
+      () => undefined,
+      undefined,
+      (s) => shards.push(s),
+      (loc) => locations.push(loc),
+    );
+    expect(watcher.start(file)).toBe(true);
+    fs.appendFileSync(file,
+      '<Join PU> address[1.2.3.4] port[64308] shard[pub_euw1a_13165946_007] locationId[2]\n'
+      + '[Notice] <Spawn Flow> Spawning Player[Pilot01] at Location[Orison]\n');
+    vi.advanceTimersByTime(1600);
+    watcher.stop();
+    expect(shards.at(-1)).toEqual({ shardId: null, shardName: 'pub_euw1a_13165946_007' });
+    expect(locations.at(-1)).toBe('Orison');
   });
 });

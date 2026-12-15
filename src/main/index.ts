@@ -181,6 +181,7 @@ app.whenReady().then(() => {
     (event) => runtime.onActivity(event),
     (name) => { runtime.onDetectedShipName(name); },
     (shard) => { runtime.onLogShard(shard); },
+    (loc) => { runtime.onLogLocation(loc); },
   );
 
   windows = createWindows({

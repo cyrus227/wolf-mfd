@@ -132,6 +132,8 @@ export interface TelemetrySnapshot {
   shardName: Nullable<string>;
   /** shard 資料來源：telemetry=game.debug、gamelog=Game.log fallback、null=無資料。 */
   shardSource: 'telemetry' | 'gamelog' | null;
+  /** 目前位置顯示名（Game.log 解析或 Simulator）；無資料 null，不編造。 */
+  location: Nullable<string>;
   ship: ShipState;
   character: CharacterState;
   environment: EnvironmentState;
@@ -168,6 +170,7 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     shardId: null,
     shardName: null,
     shardSource: null,
+    location: null,
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,
       speedMps: null, gForce: null, shields: [], hullPercent: null, h2FuelPercent: null,

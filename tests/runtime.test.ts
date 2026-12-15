@@ -263,3 +263,27 @@ describe('WolfRuntime', () => {
     expect(fresh.websiteImport?.updatedAt).toBe(T0);
   });
 });
+
+describe('WolfRuntime location（TASK-007A）', () => {
+  it('onLogLocation 填入非 Simulator snapshot；Simulator 隔離不覆寫', () => {
+    const { runtime } = makeRuntime();
+    runtime.onLogLocation('Port Tressler');
+    runtime.onGrpcSnapshot(grpcSnap(T0));
+    expect(runtime.tick(T0 + 100).location).toBe('Port Tressler');
+
+    // Simulator snapshot 保留模擬位置，不被 Game.log 位置覆寫
+    runtime.setSimulatorScenario('ship_cruise');
+    const sim = runtime.tick(T0 + 10000); // gRPC stale -> simulator
+    expect(sim.source).toBe('simulator');
+    expect(sim.location).toBe('Daymar');
+
+    // snapshot 已有 location 時不覆寫
+    runtime.onGrpcSnapshot(grpcSnap(T0 + 20000, (snap) => { snap.location = 'Orison'; }));
+    expect(runtime.tick(T0 + 20100).location).toBe('Orison');
+
+    // null 不清除既有位置
+    runtime.onLogLocation(null);
+    runtime.onGrpcSnapshot(grpcSnap(T0 + 30000));
+    expect(runtime.tick(T0 + 30100).location).toBe('Port Tressler');
+  });
+});
