@@ -7,15 +7,17 @@ export function Bar({ value, warnBelow = 25, critBelow = 10 }: { value: number |
   return <div className={cls}><div style={{ width: `${pct}%` }} /></div>;
 }
 
-export function VitalBar({ label, value, unit = '%', estimateMinutes }: {
+export function VitalBar({ label, value, unit = '%', estimateMinutes, warnBelow = 25, critBelow = 10 }: {
   label: string; value: number | null; unit?: string; estimateMinutes?: number | null;
+  warnBelow?: number; critBelow?: number;
 }) {
+  const isCrit = value !== null && value < critBelow;
   return (
     <div>
       <div className="value-row">
         <span className="label">{label}</span>
         <span>
-          <b>{fmtNum(value)}</b> {unit}
+          <b className={isCrit ? 'crit-glow' : undefined}>{fmtNum(value)}</b> {unit}
           {estimateMinutes !== undefined && (
             <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
               預估剩餘 {estimateMinutes === null ? '--' : `${Math.floor(estimateMinutes)} 分鐘`}
@@ -23,7 +25,7 @@ export function VitalBar({ label, value, unit = '%', estimateMinutes }: {
           )}
         </span>
       </div>
-      <Bar value={value} />
+      <Bar value={value} warnBelow={warnBelow} critBelow={critBelow} />
     </div>
   );
 }

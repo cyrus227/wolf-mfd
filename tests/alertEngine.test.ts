@@ -753,3 +753,54 @@ describe('TASK-007C 體溫過熱/失溫', () => {
     }
   });
 });
+
+describe('CRITICAL cooldown 同步抑制對應 CAUTION', () => {
+  const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
+
+  it('shields_critical 冷卻 20s 內抑制 shields_low，期滿後才可觸發', () => {
+    const engine = new AlertEngine();
+    const mk = (v: number, now: number) => shipSnap((s) => { s.ship.shields = [v, 100, 100, 100]; }, now);
+    engine.evaluate(mk(5, 0), defaultSettings(), 0);
+    expect(keys(engine.evaluate(mk(5, 1000), defaultSettings(), 1000))).toContain('shields_critical');
+    // 回到 CAUTION 帶（15%），critical 冷卻至 21000 前不觸發
+    engine.evaluate(mk(15, 5000), defaultSettings(), 5000);
+    expect(keys(engine.evaluate(mk(15, 20000), defaultSettings(), 20000))).not.toContain('shields_low');
+    expect(keys(engine.evaluate(mk(15, 21000), defaultSettings(), 21000))).toContain('shields_low');
+  });
+
+  it('pull_up 冷卻 30s 內抑制 sink_rate', () => {
+    const engine = new AlertEngine();
+    const mkPull = (now: number) => shipSnap((s) => {
+      s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; s.ship.speedMps = 80;
+    }, now);
+    const mkSink = (now: number) => shipSnap((s) => {
+      s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -15; s.ship.speedMps = 80;
+    }, now);
+    expect(keys(engine.evaluate(mkPull(1000), defaultSettings(), 1000))).toContain('pull_up');
+    engine.evaluate(mkSink(5000), defaultSettings(), 5000);
+    expect(keys(engine.evaluate(mkSink(30000), defaultSettings(), 30000))).not.toContain('sink_rate');
+    expect(keys(engine.evaluate(mkSink(31000), defaultSettings(), 31000))).toContain('sink_rate');
+  });
+
+  it('hypothermia CRITICAL 冷卻 60s 內抑制 CAUTION', () => {
+    const engine = new AlertEngine();
+    const mk = (temp: number, now: number) => shipSnap((s) => { s.character.bodyTempC = temp; }, now);
+    engine.evaluate(mk(32.0, 0), defaultSettings(), 0);
+    expect(engine.evaluate(mk(32.0, 3000), defaultSettings(), 3000)
+      .find((a) => a.key === 'hypothermia_warning')?.level).toBe('CRITICAL');
+    engine.evaluate(mk(35.0, 10000), defaultSettings(), 10000);
+    expect(keys(engine.evaluate(mk(35.0, 62000), defaultSettings(), 62000))).not.toContain('hypothermia_warning');
+    expect(engine.evaluate(mk(35.0, 63000), defaultSettings(), 63000)
+      .find((a) => a.key === 'hypothermia_warning')?.level).toBe('CAUTION');
+  });
+
+  it('oxygen_critical 冷卻 30s 內抑制 oxygen_low', () => {
+    const engine = new AlertEngine();
+    const mk = (o2: number, now: number) => shipSnap((s) => { s.character.oxygenPercent = o2; }, now);
+    engine.evaluate(mk(40, 0), defaultSettings(), 0);
+    expect(keys(engine.evaluate(mk(40, 1500), defaultSettings(), 1500))).toContain('oxygen_critical');
+    engine.evaluate(mk(70, 5000), defaultSettings(), 5000);
+    expect(keys(engine.evaluate(mk(70, 31000), defaultSettings(), 31000))).not.toContain('oxygen_low');
+    expect(keys(engine.evaluate(mk(70, 31500), defaultSettings(), 31500))).toContain('oxygen_low');
+  });
+});

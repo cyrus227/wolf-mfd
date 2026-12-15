@@ -7,6 +7,8 @@
   --white: #ebf7ff;
   --amber: #ff9f1c;
   --red: #ff3b30;
+  --cold: #7dd3fc;
+  --cold-crit: #4f9cff;
   --muted: #7fa3bd;
   --line: rgba(56, 232, 255, 0.28);
   --chamfer: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
@@ -22,6 +24,15 @@ body {
   overflow: hidden;
 }
 body.overlay-body { background: transparent; }
+
+.crit-glow {
+  color: var(--red);
+  text-shadow: 0 0 8px rgba(255, 59, 48, 0.85), 0 0 18px rgba(255, 59, 48, 0.45);
+}
+.crit-cold-glow {
+  color: var(--cold-crit);
+  text-shadow: 0 0 8px rgba(79, 156, 255, 0.85), 0 0 18px rgba(79, 156, 255, 0.45);
+}
 
 .mfd-root {
   height: 100%;
@@ -48,10 +59,9 @@ body.overlay-body { background: transparent; }
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark {
-  width: 34px; height: 34px; display: grid; place-items: center;
-  background: var(--panel-2); color: var(--cyan);
-  clip-path: var(--chamfer); border: 1px solid var(--line);
-  font-weight: 800; letter-spacing: 0.04em;
+  width: 34px; height: 34px; display: block;
+  border-radius: 50%; object-fit: contain;
+  flex-shrink: 0;
 }
 .brand h1 { font-size: 15px; margin: 0; letter-spacing: 0.14em; }
 .brand small { color: var(--muted); letter-spacing: 0.2em; font-size: 10px; }

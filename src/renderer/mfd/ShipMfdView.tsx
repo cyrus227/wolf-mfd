@@ -29,7 +29,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
           <div className="big-num">{fmtNum(ra)} <small>m</small></div>
         </div>
         <div className="value-row"><span className="label">垂直速度 V/S</span>
-          <b style={{ color: vs !== null && vs < t.gpwsSinkRateMps ? 'var(--red)' : undefined }}>
+          <b className={vs !== null && vs < t.gpwsSinkRateMps ? 'crit-glow' : undefined}>
             {vs === null ? '--' : `${vs > 0 ? '+' : ''}${vs.toFixed(1)} m/s`}
           </b></div>
         <div className="value-row"><span className="label">速度 SPEED</span><b>{fmtNum(s.speedMps)} m/s</b></div>
@@ -48,7 +48,9 @@ export function ShipMfdView({ state }: { state: AppState }) {
           </div>
           <div className="estimate-cell">
             <div className="label">觸地倒數 TOUCHDOWN</div>
-            <b style={{ color: est.brakingMarginSec !== null && est.brakingMarginSec <= 5 ? 'var(--red)' : est.brakingMarginSec !== null && est.brakingMarginSec <= 15 ? 'var(--amber)' : undefined }}>
+            <b
+              className={est.brakingMarginSec !== null && est.brakingMarginSec <= 5 ? 'crit-glow' : undefined}
+              style={est.brakingMarginSec !== null && est.brakingMarginSec > 5 && est.brakingMarginSec <= 15 ? { color: 'var(--amber)' } : undefined}>
               {est.touchdownSec === null ? '--' : `${est.touchdownSec.toFixed(0)} s`}
             </b>
             <small>
@@ -76,7 +78,9 @@ export function ShipMfdView({ state }: { state: AppState }) {
               {s.shields.slice(0, 8).map((v, i) => (
                 <div className="shield-face" key={i}>
                   <div className="face-label">FACE {String.fromCharCode(65 + i)}</div>
-                  <div className="face-val" style={{ color: v < t.shieldCriticalPercent ? 'var(--red)' : v < t.shieldLowPercent ? 'var(--amber)' : 'var(--cyan)' }}>
+                  <div
+                    className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                    style={v < t.shieldCriticalPercent ? undefined : { color: v < t.shieldLowPercent ? 'var(--amber)' : 'var(--cyan)' }}>
                     {Math.round(v)}%
                   </div>
                   <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
@@ -86,18 +90,28 @@ export function ShipMfdView({ state }: { state: AppState }) {
           )}
         <div className="fit-mt">
           <div className={`value-row${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}><span className="label">船體 HULL</span>
-            <b>{s.hullPercent === null && liveMissing ? <>--% {liveNote}</> : `${fmtNum(s.hullPercent)}%`}</b></div>
+            <b className={s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent ? 'crit-glow' : undefined}>
+              {s.hullPercent === null && liveMissing ? <>--% {liveNote}</> : `${fmtNum(s.hullPercent)}%`}
+            </b></div>
           <Bar value={s.hullPercent} warnBelow={50} critBelow={t.hullCriticalPercent} />
-          <div className="value-row"><span className="label">H2 燃料</span><b>{s.h2FuelPercent === null ? '--' : `${fmtNum(s.h2FuelPercent)}%`}</b></div>
+          <div className="value-row"><span className="label">H2 燃料</span>
+            <b className={s.h2FuelPercent !== null && s.h2FuelPercent < 8 ? 'crit-glow' : undefined}>
+              {s.h2FuelPercent === null ? '--' : `${fmtNum(s.h2FuelPercent)}%`}
+            </b></div>
           <Bar value={s.h2FuelPercent} warnBelow={t.fuelLowPercent} critBelow={8} />
-          <div className={`value-row${liveMissing && s.qtFuelPercent === null ? ' unsupported-cell' : ''}`}><span className="label">QT 燃料</span><b>{s.qtFuelPercent === null && liveMissing ? <>N/A {liveNote}</> : `${fmtNum(s.qtFuelPercent)}%`}</b></div>
+          <div className={`value-row${liveMissing && s.qtFuelPercent === null ? ' unsupported-cell' : ''}`}><span className="label">QT 燃料</span>
+            <b className={s.qtFuelPercent !== null && s.qtFuelPercent < 8 && !(liveMissing && s.qtFuelPercent === 0) ? 'crit-glow' : undefined}>
+              {s.qtFuelPercent === null && liveMissing ? <>N/A {liveNote}</> : `${fmtNum(s.qtFuelPercent)}%`}
+            </b></div>
           <Bar value={s.qtFuelPercent} warnBelow={t.qtFuelLowPercent} critBelow={8} />
           <div className="value-row"><span className="label">Boost</span><b>{s.boostPercent === null ? '--' : `${fmtNum(s.boostPercent)}%`}</b></div>
           <Bar value={s.boostPercent} />
         </div>
         {s.missileLock !== null && (
           <div className="value-row"><span className="label">飛彈鎖定 MISSILE LOCK</span>
-            <b style={{ color: s.missileLock ? 'var(--red)' : 'var(--muted)' }}>{s.missileLock ? 'LOCK' : 'CLEAR'}</b></div>
+            <b className={s.missileLock ? 'crit-glow' : undefined} style={s.missileLock ? undefined : { color: 'var(--muted)' }}>
+              {s.missileLock ? 'LOCK' : 'CLEAR'}
+            </b></div>
         )}
       </section>
 

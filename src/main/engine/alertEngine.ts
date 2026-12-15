@@ -16,6 +16,7 @@ const COMBAT_KEYS = new Set<VoiceCueKey>([
 interface RuleState {
   since: number | null; // 條件成立起始時間（debounce）
   lastFired: number;
+  cooldownUntil: number;
 }
 
 /**
@@ -126,16 +127,26 @@ export class AlertEngine {
       gate?: ZeroMuteGate; titleEn?: string;
       /** 內部 rule 狀態鍵（同 cue 分級獨立 debounce/cooldown，如體溫 CAUTION/CRITICAL）。 */
       ruleKey?: string; speechEnOverride?: string;
+      /** 若任一指定高階（CRITICAL）規則仍在冷卻中，本低階規則亦不觸發。 */
+      blockedByCooldownOf?: string[];
     } = {},
   ): void {
     const ruleKey = opts.ruleKey ?? key;
     let st = this.rules.get(ruleKey);
-    if (!st) { st = { since: null, lastFired: Number.NEGATIVE_INFINITY }; this.rules.set(ruleKey, st); }
+    if (!st) {
+      st = { since: null, lastFired: Number.NEGATIVE_INFINITY, cooldownUntil: Number.NEGATIVE_INFINITY };
+      this.rules.set(ruleKey, st);
+    }
     if (!condition || opts.gate?.muted) { st.since = null; return; }
     if (st.since === null) st.since = now;
     if (now - st.since < debounceMs) return;
     if (now - st.lastFired < cooldownMs) return;
+    if (opts.blockedByCooldownOf?.some((k) => {
+      const parent = this.rules.get(k);
+      return parent !== undefined && now < parent.cooldownUntil;
+    })) return;
     st.lastFired = now;
+    st.cooldownUntil = now + cooldownMs;
     const alert = makeAlert(key, level, detail, value, now);
     if (opts.titleEn) alert.titleEn = opts.titleEn;
     if (opts.speechEnOverride) alert.speechEnOverride = opts.speechEnOverride;
@@ -184,7 +195,8 @@ export class AlertEngine {
         `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, { gate: this.zeroMute.shields });
       this.check(out, 'shields_low', 'CAUTION',
         minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
-        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000, { gate: this.zeroMute.shields });
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000,
+        { gate: this.zeroMute.shields, blockedByCooldownOf: ['shields_critical'] });
       this.check(out, 'hull_critical', 'CRITICAL',
         s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent,
         `船體 ${s.hullPercent?.toFixed(0)}%`, s.hullPercent, now, 500, 30000, { gate: this.zeroMute.hull });
@@ -242,7 +254,8 @@ export class AlertEngine {
       this.check(out, 'terrain', 'CRITICAL', terrain,
         `雷達高度 ${ra?.toFixed(0)} m · 速度 ${spd?.toFixed(0)} m/s`, ra, now, 0, 10000);
       this.check(out, 'sink_rate', 'CAUTION', sink,
-        `V/S ${vs?.toFixed(0)} m/s`, vs, now, 500, 30000);
+        `V/S ${vs?.toFixed(0)} m/s`, vs, now, 500, 30000,
+        { blockedByCooldownOf: ['pull_up', 'terrain'] });
 
       // 煞車餘裕：僅下降率明顯超過安全觸地剖面才警告，避免正常降落誤報。
       // 允許下降率 = 5 + ra/40（ra 0→5、200→10、1000→30 m/s）；
@@ -261,7 +274,8 @@ export class AlertEngine {
         `煞車餘裕 ${margin?.toFixed(0)} 秒 · 雷達高度 ${ra?.toFixed(0)} m`, null, now, 0, 8000);
       this.check(out, 'braking_margin_low', 'CAUTION',
         brakingContext && margin > 5 && margin <= 15,
-        `煞車餘裕 ${margin?.toFixed(0)} 秒`, null, now, 0, 20000);
+        `煞車餘裕 ${margin?.toFixed(0)} 秒`, null, now, 0, 20000,
+        { blockedByCooldownOf: ['brake_now'] });
 
       // ---- 4.10.3 新增警報 ----
       const notCrew = c.crewRole !== 'gunner' && c.crewRole !== 'crew';
@@ -331,7 +345,8 @@ export class AlertEngine {
       `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 1000, 30000, { gate: this.zeroMute.oxygen });
     this.check(out, 'oxygen_low', 'CAUTION',
       c.oxygenPercent !== null && c.oxygenPercent >= t.oxygenCriticalPercent && c.oxygenPercent < t.oxygenLowPercent,
-      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000, { gate: this.zeroMute.oxygen });
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000,
+      { gate: this.zeroMute.oxygen, blockedByCooldownOf: ['oxygen_critical'] });
     this.check(out, 'hydration_low', 'CAUTION',
       c.hydrationPercent !== null && c.hydrationPercent < t.hydrationLowPercent,
       `水分 ${c.hydrationPercent?.toFixed(0)}%`, c.hydrationPercent, now, 3000, 180000, { gate: this.zeroMute.hydration });
@@ -354,7 +369,7 @@ export class AlertEngine {
     this.check(out, 'hypothermia_warning', 'CAUTION',
       bodyTempValid && bodyTemp > t.bodyTempCriticalLowC && bodyTemp <= t.bodyTempLowC,
       `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 3000, 120000,
-      { ruleKey: 'hypothermia_warning:caution', titleEn: 'HYPOTHERMIA WARNING' });
+      { ruleKey: 'hypothermia_warning:caution', titleEn: 'HYPOTHERMIA WARNING', blockedByCooldownOf: ['hypothermia_warning:critical'] });
     this.check(out, 'overheat_warning', 'CRITICAL',
       bodyTempValid && bodyTemp >= t.bodyTempCriticalHighC,
       `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 2000, 60000,
@@ -362,7 +377,7 @@ export class AlertEngine {
     this.check(out, 'overheat_warning', 'CAUTION',
       bodyTempValid && bodyTemp < t.bodyTempCriticalHighC && bodyTemp >= t.bodyTempHighC,
       `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 3000, 120000,
-      { ruleKey: 'overheat_warning:caution', titleEn: 'OVERHEAT WARNING' });
+      { ruleKey: 'overheat_warning:caution', titleEn: 'OVERHEAT WARNING', blockedByCooldownOf: ['overheat_warning:critical'] });
 
     // intoxication_warning：醉酒等級 >= 80（船上/徒步皆監測）。
     this.check(out, 'intoxication_warning', 'CAUTION',

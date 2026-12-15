@@ -14,6 +14,7 @@ import { SuitHudView } from './SuitHudView';
 import { RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
 import { WebsiteView } from './WebsiteView';
+import wolfIcon from '../assets/wolf-icon.png';
 
 type Tab = 'auto' | 'ship' | 'suit' | 'recorder' | 'website' | 'settings';
 
@@ -95,7 +96,7 @@ export function App() {
     <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark">W</div>
+          <img className="brand-mark" src={wolfIcon} alt="Wolf MFD" />
           <div>
             <h1>WOLF MFD <span className="app-version">v{APP_VERSION}</span></h1>
             <small>TELEMETRY · STAR CITIZEN</small>

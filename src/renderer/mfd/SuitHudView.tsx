@@ -1,8 +1,20 @@
 import React, { useEffect, useRef } from 'react';
 import { Activity, Thermometer } from 'lucide-react';
-import { AppState, fmtNum } from '../../shared/types';
+import { AppState, fmtNum, Thresholds } from '../../shared/types';
 import { VitalBar } from './components';
 import { beatsPerSecond, ecgValue } from '../../shared/ecg';
+
+export function bodyTempState(
+  tempC: number | null,
+  t: Pick<Thresholds, 'bodyTempCriticalLowC' | 'bodyTempLowC' | 'bodyTempHighC' | 'bodyTempCriticalHighC'>,
+): { color?: string; className?: string } {
+  if (tempC === null || tempC <= 0) return {};
+  if (tempC <= t.bodyTempCriticalLowC) return { className: 'crit-cold-glow' };
+  if (tempC <= t.bodyTempLowC) return { color: 'var(--cold)' };
+  if (tempC >= t.bodyTempCriticalHighC) return { className: 'crit-glow' };
+  if (tempC >= t.bodyTempHighC) return { color: 'var(--amber)' };
+  return {};
+}
 
 /** ECG 掃描：canvas 捲動波形，相位依 bpm 推進（60bpm=1拍/秒），無資料平線。 */
 function EcgCanvas({ bpm }: { bpm: number | null }) {
@@ -59,26 +71,26 @@ export function SuitHudView({ state }: { state: AppState }) {
   const c = state.snapshot.character;
   const e = state.snapshot.environment;
   const est = state.snapshot.estimates;
+  const t = state.settings.thresholds;
+  const bodyTemp = bodyTempState(c.bodyTempC, t);
+  const hrCrit = c.heartRateBpm !== null && c.heartRateBpm >= 160;
+  const hrWarn = c.heartRateBpm !== null && c.heartRateBpm >= 90 && !hrCrit;
+  const radCrit = e.radiation !== null && e.radiation > t.radiationHigh;
   return (
     <div className="grid-2 fit-page suit-fit">
       <section className="panel vitals-panel">
         <h2><Activity size={15} /> 太空衣生理 SUIT VITALS</h2>
         <div className="value-row heart-row"><span className="label">心率 HEART RATE</span>
-          <span className="big-num">{fmtNum(c.heartRateBpm)} <small>bpm</small></span></div>
+          <span className={`big-num${hrCrit ? ' crit-glow' : ''}`} style={hrWarn ? { color: 'var(--amber)' } : undefined}>
+            {fmtNum(c.heartRateBpm)} <small>bpm</small>
+          </span></div>
         <EcgCanvas bpm={c.heartRateBpm} />
-        <VitalBar label="血量 HEALTH" value={c.healthPercent} />
-        <VitalBar label="氧氣 OXYGEN" value={c.oxygenPercent} estimateMinutes={est.oxygenMinutes} />
-        <VitalBar label="水分 HYDRATION" value={c.hydrationPercent} estimateMinutes={est.hydrationMinutes} />
-        <VitalBar label="食物 NUTRITION" value={c.nutritionPercent} estimateMinutes={est.nutritionMinutes} />
+        <VitalBar label="血量 HEALTH" value={c.healthPercent} warnBelow={50} critBelow={t.healthLowPercent} />
+        <VitalBar label="氧氣 OXYGEN" value={c.oxygenPercent} estimateMinutes={est.oxygenMinutes} warnBelow={t.oxygenLowPercent} critBelow={t.oxygenCriticalPercent} />
+        <VitalBar label="水分 HYDRATION" value={c.hydrationPercent} estimateMinutes={est.hydrationMinutes} warnBelow={t.hydrationLowPercent} critBelow={10} />
+        <VitalBar label="食物 NUTRITION" value={c.nutritionPercent} estimateMinutes={est.nutritionMinutes} warnBelow={t.nutritionLowPercent} critBelow={10} />
         <div className="value-row"><span className="label">體溫 BODY TEMP</span>
-          <b style={{ color: c.bodyTempC !== null && c.bodyTempC > 0
-            && (c.bodyTempC <= state.settings.thresholds.bodyTempCriticalLowC
-              || c.bodyTempC >= state.settings.thresholds.bodyTempCriticalHighC)
-            ? 'var(--red)'
-            : c.bodyTempC !== null && c.bodyTempC > 0
-              && (c.bodyTempC <= state.settings.thresholds.bodyTempLowC
-                || c.bodyTempC >= state.settings.thresholds.bodyTempHighC)
-              ? 'var(--amber)' : undefined }}>
+          <b className={bodyTemp.className} style={bodyTemp.color ? { color: bodyTemp.color } : undefined}>
             {c.bodyTempC === null ? '--' : `${c.bodyTempC.toFixed(1)} °C`}
           </b></div>
         <p className="note">剩餘時間以滑動視窗線性回歸估算消耗速率；補給回升或無消耗時顯示 --，不做假精確預測。</p>
@@ -95,7 +107,7 @@ export function SuitHudView({ state }: { state: AppState }) {
             {e.ambientTempC === null ? '--' : `${e.ambientTempC.toFixed(0)} °C`}
           </b></div>
         <div className="value-row"><span className="label">輻射 RADIATION</span>
-          <b style={{ color: e.radiation !== null && e.radiation > state.settings.thresholds.radiationHigh ? 'var(--red)' : undefined }}>
+          <b className={radCrit ? 'crit-glow' : undefined}>
             {e.radiation === null ? '--' : e.radiation.toFixed(0)}{e.radiationLabel ? ` (${e.radiationLabel})` : ''}
           </b></div>
         <div className="value-row"><span className="label">所在狀態</span>
