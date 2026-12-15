@@ -1,4 +1,4 @@
-// 第一期即時估算：燃料續航、護盾回復 ETA、受損速率、觸地倒數、煞車餘裕。
+// 第一期即時估算：護盾回復 ETA、受損速率、觸地倒數、煞車餘裕。
 // 全部為滑動視窗線性回歸 / 物理模型估算，非遊戲保證值；缺資料回傳 null。
 import { CONSERVATIVE_DECEL_MPS2, ShipDataEntry } from '../../shared/shipData';
 
@@ -46,13 +46,6 @@ export class MetricTrend {
 }
 
 const EPS = 1e-3;
-
-/** H2 燃料剩餘分鐘（消耗率回歸）。無消耗/資料不足回傳 null。 */
-export function fuelMinutesRemaining(currentPercent: number | null, slopePctPerMin: number | null): number | null {
-  if (currentPercent === null || slopePctPerMin === null || slopePctPerMin >= -EPS) return null;
-  if (currentPercent <= 0) return 0;
-  return currentPercent / -slopePctPerMin;
-}
 
 /** 最弱護盾面回復至 100% 的 ETA 秒數。未回復中回傳 null，已滿回傳 0。 */
 export function shieldRegenEtaSec(minShieldPercent: number | null, slopePctPerMin: number | null): number | null {

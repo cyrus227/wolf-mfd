@@ -134,6 +134,8 @@ export interface TelemetrySnapshot {
   shardSource: 'telemetry' | 'gamelog' | null;
   /** 目前位置顯示名（Game.log 解析或 Simulator）；無資料 null，不編造。 */
   location: Nullable<string>;
+  /** gRPC events 含 ACTOR_DEAD 時 true（死亡語音觸發來源之一）。 */
+  actorDead: boolean;
   ship: ShipState;
   character: CharacterState;
   environment: EnvironmentState;
@@ -145,7 +147,6 @@ export interface TelemetrySnapshot {
     hydrationMinutes: Nullable<number>;
     nutritionMinutes: Nullable<number>;
     /** 第一期估算（滑動視窗回歸/煞車模型，缺資料 null）。 */
-    fuelMinutes: Nullable<number>;
     shieldRegenEtaSec: Nullable<number>;
     hullDamagePerMin: Nullable<number>;
     touchdownSec: Nullable<number>;
@@ -171,6 +172,7 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     shardName: null,
     shardSource: null,
     location: null,
+    actorDead: false,
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,
       speedMps: null, gForce: null, shields: [], hullPercent: null, h2FuelPercent: null,
@@ -200,7 +202,7 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     simAttitude: null,
     estimates: {
       oxygenMinutes: null, hydrationMinutes: null, nutritionMinutes: null,
-      fuelMinutes: null, shieldRegenEtaSec: null, hullDamagePerMin: null,
+      shieldRegenEtaSec: null, hullDamagePerMin: null,
       touchdownSec: null, brakingMarginSec: null, brakingRequiredAltitudeM: null,
       horizontalBrakingDistM: null, brakingShipName: null,
       brakingShipSource: 'default', brakingVerticalIsProxy: true,

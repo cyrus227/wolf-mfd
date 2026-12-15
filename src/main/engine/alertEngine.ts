@@ -18,6 +18,45 @@ interface RuleState {
   lastFired: number;
 }
 
+/**
+ * Zero-Mute Gate：耗竭型 % 錶停在 0% 時不重複播報。
+ * 開機即 0%（從未見正值）立即靜音；由正值跌至 0% 最多播最後一次警告後靜音；
+ * 回到 >0% 持續 5 秒才解除靜音。null 不改變狀態。
+ */
+interface ZeroMuteGate {
+  seenPositive: boolean;
+  muted: boolean;
+  positiveSince: number | null;
+}
+
+type MeterKey = 'shields' | 'hull' | 'h2Fuel' | 'qtFuel'
+  | 'oxygen' | 'hydration' | 'nutrition' | 'health';
+
+function newZeroMuteGates(): Record<MeterKey, ZeroMuteGate> {
+  const gate = (): ZeroMuteGate => ({ seenPositive: false, muted: false, positiveSince: null });
+  return {
+    shields: gate(), hull: gate(), h2Fuel: gate(), qtFuel: gate(),
+    oxygen: gate(), hydration: gate(), nutrition: gate(), health: gate(),
+  };
+}
+
+function updateZeroMuteGate(g: ZeroMuteGate, value: number | null, now: number): void {
+  if (value === null) return;
+  if (value <= 0) {
+    g.positiveSince = null;
+    if (!g.seenPositive) g.muted = true;
+    return;
+  }
+  g.seenPositive = true;
+  if (g.muted) {
+    if (g.positiveSince === null) g.positiveSince = now;
+    if (now - g.positiveSince >= 5000) {
+      g.muted = false;
+      g.positiveSince = null;
+    }
+  }
+}
+
 /** 百分比數字片段鍵（與語音引擎 percentFragmentKeys 相同組合規則）。 */
 function percentClipKeys(value: number): string[] {
   const n = Math.max(0, Math.min(100, Math.round(value)));
@@ -48,17 +87,15 @@ export class AlertEngine {
   private shieldWasLow = false;
   private shieldRestoredSince: number | null = null;
   private shieldRestoredLastFired = Number.NEGATIVE_INFINITY;
-  // fuel_endurance_low：跨入低門檻的邊緣觸發；回升至門檻+5 分鐘才重新武裝（遲滯防估算抖動）。
-  private fuelEnduranceArmed: boolean | null = null; // null = 尚未觀測到估算值
-  private fuelEnduranceSince: number | null = null;
-  // ship_boarding_status：只認 false -> true 邊緣，延遲 1.5 秒等船欄位填入。
+  // ship_boarding_status：只認 false -> true 邊緣，等 H2 燃料欄位填入才回報。
   private prevInShip: boolean | null = null;
-  private boardingPendingSince: number | null = null;
+  private boardingWaiting = false;
   private boardingLastFired = Number.NEGATIVE_INFINITY;
-  // deploy_landing_gear：gear true -> false 後 60 秒抑制（起飛收輪不提醒）。
+  // deploy_landing_gear：gear true -> false 後 2 分鐘抑制（起飛收輪不提醒）。
   private prevGearDown: boolean | null = null;
   private gearRetractedAt = Number.NEGATIVE_INFINITY;
   // countermeasures_low：曾高於門檻才算「耗低」；離船/換船重置。
+  private zeroMute = newZeroMuteGates();
   private sawDecoyAbove3 = false;
   private sawNoiseAbove1 = false;
   private prevShipName: string | null = null;
@@ -69,16 +106,15 @@ export class AlertEngine {
     this.shieldWasLow = false;
     this.shieldRestoredSince = null;
     this.shieldRestoredLastFired = Number.NEGATIVE_INFINITY;
-    this.fuelEnduranceArmed = null;
-    this.fuelEnduranceSince = null;
     this.prevInShip = null;
-    this.boardingPendingSince = null;
+    this.boardingWaiting = false;
     this.boardingLastFired = Number.NEGATIVE_INFINITY;
     this.prevGearDown = null;
     this.gearRetractedAt = Number.NEGATIVE_INFINITY;
     this.sawDecoyAbove3 = false;
     this.sawNoiseAbove1 = false;
     this.prevShipName = null;
+    this.zeroMute = newZeroMuteGates();
   }
 
   /** 條件型警報：debounceMs 持續成立才觸發，cooldownMs 內不重複。 */
@@ -86,15 +122,20 @@ export class AlertEngine {
     out: AlertEvent[], key: VoiceCueKey, level: AlertLevel, condition: boolean,
     detail: string, value: number | null, now: number,
     debounceMs = 800, cooldownMs = 30000,
+    gate?: ZeroMuteGate, titleEn?: string,
   ): void {
     let st = this.rules.get(key);
     if (!st) { st = { since: null, lastFired: Number.NEGATIVE_INFINITY }; this.rules.set(key, st); }
-    if (!condition) { st.since = null; return; }
+    if (!condition || gate?.muted) { st.since = null; return; }
     if (st.since === null) st.since = now;
     if (now - st.since < debounceMs) return;
     if (now - st.lastFired < cooldownMs) return;
     st.lastFired = now;
-    out.push(makeAlert(key, level, detail, value, now));
+    const alert = makeAlert(key, level, detail, value, now);
+    if (titleEn) alert.titleEn = titleEn;
+    out.push(alert);
+    // 跌至 0% 的最後一次警告播出後立即靜音，直到 >0% 持續 5 秒。
+    if (gate && value !== null && value <= 0) gate.muted = true;
   }
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
@@ -119,20 +160,31 @@ export class AlertEngine {
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
     if (s.gearDown !== null) this.prevGearDown = s.gearDown;
 
+    // Zero-Mute Gate：8 個耗竭型 % 錶每幀更新（null 不改變狀態）。
+    const minShieldAll = s.shields.length ? Math.min(...s.shields) : null;
+    updateZeroMuteGate(this.zeroMute.shields, minShieldAll, now);
+    updateZeroMuteGate(this.zeroMute.hull, s.hullPercent, now);
+    updateZeroMuteGate(this.zeroMute.h2Fuel, s.h2FuelPercent, now);
+    updateZeroMuteGate(this.zeroMute.qtFuel, s.qtFuelPercent, now);
+    updateZeroMuteGate(this.zeroMute.oxygen, c.oxygenPercent, now);
+    updateZeroMuteGate(this.zeroMute.hydration, c.hydrationPercent, now);
+    updateZeroMuteGate(this.zeroMute.nutrition, c.nutritionPercent, now);
+    updateZeroMuteGate(this.zeroMute.health, c.healthPercent, now);
+
     if (snapshot.inShip) {
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
       this.check(out, 'shields_critical', 'CRITICAL',
         minShield !== null && minShield < t.shieldCriticalPercent,
-        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000);
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, this.zeroMute.shields);
       this.check(out, 'shields_low', 'CAUTION',
         minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
-        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000);
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000, this.zeroMute.shields);
       this.check(out, 'hull_critical', 'CRITICAL',
         s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent,
-        `船體 ${s.hullPercent?.toFixed(0)}%`, s.hullPercent, now, 500, 30000);
+        `船體 ${s.hullPercent?.toFixed(0)}%`, s.hullPercent, now, 500, 30000, this.zeroMute.hull);
       this.check(out, 'fuel_low', 'CAUTION',
         s.h2FuelPercent !== null && s.h2FuelPercent < t.fuelLowPercent,
-        `H2 燃料 ${s.h2FuelPercent?.toFixed(0)}%`, s.h2FuelPercent, now, 2000, 120000);
+        `H2 燃料 ${s.h2FuelPercent?.toFixed(0)}%`, s.h2FuelPercent, now, 2000, 120000, this.zeroMute.h2Fuel);
       // 護盾回復：曾低於警戒（shieldLowPercent）後，最弱面回復至 >=95% 持續 2 秒播一次；
       // 從未低過不播（開機滿盾不誤報），播後需再次跌破警戒才會再播。
       if (minShield !== null) {
@@ -152,33 +204,11 @@ export class AlertEngine {
         }
       }
 
-      // 燃料續航：估算跨入低門檻（持續 3 秒確認，防估算抖動）只播一次；
-      // 首次觀測已低於門檻不播（無跨越事件），回升至門檻+5 分鐘才重新武裝。
-      const fuelMin = snapshot.estimates.fuelMinutes;
-      if (fuelMin !== null) {
-        if (this.fuelEnduranceArmed === null) {
-          this.fuelEnduranceArmed = fuelMin >= t.fuelEnduranceLowMinutes;
-        } else if (!this.fuelEnduranceArmed && fuelMin >= t.fuelEnduranceLowMinutes + 5) {
-          this.fuelEnduranceArmed = true;
-          this.fuelEnduranceSince = null;
-        } else if (this.fuelEnduranceArmed && fuelMin < t.fuelEnduranceLowMinutes) {
-          if (this.fuelEnduranceSince === null) this.fuelEnduranceSince = now;
-          if (now - this.fuelEnduranceSince >= 3000) {
-            this.fuelEnduranceArmed = false;
-            this.fuelEnduranceSince = null;
-            out.push(makeAlert('fuel_endurance_low', 'CAUTION',
-              `燃料續航估算 ${fuelMin.toFixed(0)} 分鐘`, null, now));
-          }
-        } else {
-          this.fuelEnduranceSince = null;
-        }
-      }
-
       // 4.10.3 QT 燃料恆 0 = 無資料，gRPC live 不語音；Simulator 的 0 為真值照常警告。
       this.check(out, 'quantum_fuel_low', 'CAUTION',
         s.qtFuelPercent !== null && s.qtFuelPercent < t.qtFuelLowPercent
           && !(snapshot.source === 'grpc' && s.qtFuelPercent === 0),
-        `QT 燃料 ${s.qtFuelPercent?.toFixed(0)}%`, s.qtFuelPercent, now, 2000, 120000);
+        `QT 燃料 ${s.qtFuelPercent?.toFixed(0)}%`, s.qtFuelPercent, now, 2000, 120000, this.zeroMute.qtFuel);
       this.check(out, 'high_g', 'CAUTION',
         s.gForce !== null && Math.abs(s.gForce) > t.highG,
         `${s.gForce?.toFixed(1)} G`, s.gForce, now, 1500, 30000);
@@ -192,12 +222,13 @@ export class AlertEngine {
       // braking/sink_rate 完全不觸發；pull_up/terrain 僅極端下墜（vs<-25 且 ra<300）保留。
       const landingIntent = s.gearDown === true;
       const extremeSink = gpwsData && vs < -25 && ra < 300;
-      const pullUp = landingIntent ? extremeSink
-        : gpwsData && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps;
+      const gpwsSpeedOk = !(spd !== null && spd < 50); // 低速（<50 m/s）不觸發 pull_up/sink_rate
+      const pullUp = gpwsSpeedOk && (landingIntent ? extremeSink
+        : gpwsData && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps);
       const terrain = landingIntent ? (extremeSink && !pullUp && spd !== null && spd > 150)
         : gpwsData && !pullUp && ra < t.gpwsRadarAltitudeM * 2 && vs < t.gpwsSinkRateMps / 2
           && spd !== null && spd > 150;
-      const sink = !landingIntent && gpwsData && !pullUp && !terrain
+      const sink = gpwsSpeedOk && !landingIntent && gpwsData && !pullUp && !terrain
         && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps / 2
         && ((spd !== null && spd > 30) || ra > 30); // v0.1.26 落地低速低空不觸發
       this.check(out, 'pull_up', 'CRITICAL', pullUp,
@@ -229,13 +260,13 @@ export class AlertEngine {
       // ---- 4.10.3 新增警報 ----
       const notCrew = c.crewRole !== 'gunner' && c.crewRole !== 'crew';
 
-      // deploy_landing_gear：低空 + 低速或下降 + 未放輪（收輪後 60 秒抑制）。
+      // deploy_landing_gear：低空 + 低速或下降 + 未放輪（收輪後 2 分鐘抑制、cooldown 2 分鐘）。
       this.check(out, 'deploy_landing_gear', 'CAUTION',
         notCrew && s.gearDown === false
           && ra !== null && ra < t.gearReminderAltitudeM
           && ((spd !== null && spd < 60) || (vs !== null && vs < -0.5))
-          && now - this.gearRetractedAt >= 60000,
-        `雷達高度 ${ra?.toFixed(0)} m · 起落架未放下`, ra, now, 1500, 20000);
+          && now - this.gearRetractedAt >= 120000,
+        `雷達高度 ${ra?.toFixed(0)} m · 起落架未放下`, ra, now, 1500, 120000);
 
       // countermeasures_low：曾高於門檻後耗低才警告（開機已低不誤報）。
       const decoy = s.countermeasures.decoy;
@@ -255,11 +286,11 @@ export class AlertEngine {
           && ((spd !== null && spd > 10) || (ra !== null && ra > 15)),
         '船門開啟', null, now, 2000, 30000);
 
-      // proximity_warning：prox annunciator major 才警告。
+      // proximity_warning（碰撞警告）：prox annunciator major 才警告；放輪時抑制。
       const prox = s.annunciators.prox;
       this.check(out, 'proximity_warning', 'CAUTION',
-        prox === 'major_on' || prox === 'major_flashing',
-        '接近警告（PROX）', null, now, 300, 10000);
+        s.gearDown !== true && (prox === 'major_on' || prox === 'major_flashing'),
+        '碰撞警告（PROX）', null, now, 300, 10000, undefined, 'COLLISION ALERT');
 
       // 座艙狀態變化 callout（欄位存在才觸發，首次觀測不播報）
       const p = this.prev;
@@ -291,19 +322,19 @@ export class AlertEngine {
     // 徒步生存與環境（在船上也監測氧氣等，欄位存在才判斷）
     this.check(out, 'oxygen_critical', 'CRITICAL',
       c.oxygenPercent !== null && c.oxygenPercent < t.oxygenCriticalPercent,
-      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 1000, 30000);
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 1000, 30000, this.zeroMute.oxygen);
     this.check(out, 'oxygen_low', 'CAUTION',
       c.oxygenPercent !== null && c.oxygenPercent >= t.oxygenCriticalPercent && c.oxygenPercent < t.oxygenLowPercent,
-      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000);
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000, this.zeroMute.oxygen);
     this.check(out, 'hydration_low', 'CAUTION',
       c.hydrationPercent !== null && c.hydrationPercent < t.hydrationLowPercent,
-      `水分 ${c.hydrationPercent?.toFixed(0)}%`, c.hydrationPercent, now, 3000, 180000);
+      `水分 ${c.hydrationPercent?.toFixed(0)}%`, c.hydrationPercent, now, 3000, 180000, this.zeroMute.hydration);
     this.check(out, 'nutrition_low', 'CAUTION',
       c.nutritionPercent !== null && c.nutritionPercent < t.nutritionLowPercent,
-      `食物 ${c.nutritionPercent?.toFixed(0)}%`, c.nutritionPercent, now, 3000, 180000);
+      `食物 ${c.nutritionPercent?.toFixed(0)}%`, c.nutritionPercent, now, 3000, 180000, this.zeroMute.nutrition);
     this.check(out, 'health_low', 'CRITICAL',
       c.healthPercent !== null && c.healthPercent < t.healthLowPercent,
-      `血量 ${c.healthPercent?.toFixed(0)}%`, c.healthPercent, now, 1000, 30000);
+      `血量 ${c.healthPercent?.toFixed(0)}%`, c.healthPercent, now, 1000, 30000, this.zeroMute.health);
     this.check(out, 'radiation_warning', 'CAUTION',
       e.radiation !== null && e.radiation > t.radiationHigh,
       `輻射 ${e.radiation?.toFixed(0)}`, e.radiation, now, 2000, 60000);
@@ -318,14 +349,13 @@ export class AlertEngine {
       `醉酒等級 ${c.intoxicationLevel?.toFixed(0)}`, c.intoxicationLevel, now, 1500, 60000);
 
     // ship_boarding_status：僅 false -> true 邊緣（null -> true 開機/重連不觸發），
-    // 等 1.5 秒讓船欄位填入後回報；全 null 靜默；15 秒 cooldown。
+    // 等 H2 燃料欄位填入（非 null）才回報；等待中離船即取消；15 秒 cooldown。
     if (this.prevInShip === false && snapshot.inShip === true) {
-      this.boardingPendingSince = now;
+      this.boardingWaiting = true;
     }
-    if (snapshot.inShip === false) this.boardingPendingSince = null;
-    if (this.boardingPendingSince !== null && snapshot.inShip === true
-      && now - this.boardingPendingSince >= 1500) {
-      this.boardingPendingSince = null;
+    if (snapshot.inShip === false) this.boardingWaiting = false;
+    if (this.boardingWaiting && snapshot.inShip === true && s.h2FuelPercent !== null) {
+      this.boardingWaiting = false;
       if (now - this.boardingLastFired >= 15000) {
         const parts: { clip: string; speech: string; detail: string; value: number }[] = [];
         if (s.h2FuelPercent !== null) {

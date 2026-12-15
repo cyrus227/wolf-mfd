@@ -548,6 +548,13 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     intoxicationLevel: ratioPct(getPath(vitals, 'intoxication_level') ?? getPath(vitals, 'intoxication'))
       ?? pct(pickNumber(actor ?? msg, ['intoxication_level', 'intoxicationLevel', 'intoxication'])),
   };
+  // events.events 含 ACTOR_DEAD（type 2 或字串含 ACTOR_DEAD）→ 死亡語音觸發。
+  const eventList = getPath(msg, 'events.events');
+  snap.actorDead = Array.isArray(eventList) && eventList.some((ev) => {
+    if (!isObj(ev)) return false;
+    const type = unwrapAvailability(ev.type);
+    return type === 2 || String(type).toUpperCase().includes('ACTOR_DEAD');
+  });
   snap.environment = {
     gravityG: asNum(getPath(vitals, 'gravity')) ?? pickNumber(actor ?? msg, ['gravity', 'gravity_g', 'gravityG']),
     pressureKpa: asNum(getPath(vitals, 'pressure')) ?? pickNumber(actor ?? msg, ['pressure', 'pressure_kpa', 'atmospheric_pressure']),

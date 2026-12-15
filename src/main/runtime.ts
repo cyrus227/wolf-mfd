@@ -17,7 +17,7 @@ import type { SettingsStore } from './settingsStore';
 import type { ShipDataStore } from './shipDataStore';
 import { findShip } from '../shared/shipData';
 import {
-  MetricTrend, computeBraking, fuelMinutesRemaining, hullDamagePerMin,
+  MetricTrend, computeBraking, hullDamagePerMin,
   shieldRegenEtaSec, touchdownSec,
 } from './engine/shipEstimator';
 import { GreetingGate } from './greeting';
@@ -81,6 +81,11 @@ export class WolfRuntime {
   private detectedShipName: string | null = null;
   private logShard: { shardId: string | null; shardName: string | null } = { shardId: null, shardName: null };
   private logLocation: string | null = null;
+  // player_death 語音：20 秒去重、離船 3 秒內死亡仍算船上、隨機不重複上一句。
+  private lastInShipAt = Number.NEGATIVE_INFINITY;
+  private lastDeathVoiceAt = Number.NEGATIVE_INFINITY;
+  private lastDeathOnFootIdx = -1;
+  private lastDeathOnShipIdx = -1;
   private latestGrpc: TelemetrySnapshot | null = null;
   private grpcStatusState: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   private gameLogPathState = '';
@@ -352,7 +357,40 @@ export class WolfRuntime {
     }
   }
 
+  /** 死亡語音（player_death，預設關）：徒步/船上各 3 句隨機、不重複上一句、20 秒去重。 */
+  private emitDeathVoice(now: number, inShip: boolean | null): void {
+    if (now - this.lastDeathVoiceAt < 20000) return;
+    const onShip = inShip === true || (now - this.lastInShipAt <= 3000);
+    const pool = onShip
+      ? [
+        { clip: 'death_onship_1', speech: 'Vessel lost. Filing an insurance claim.' },
+        { clip: 'death_onship_2', speech: 'Ship destroyed. Hope you had insurance.' },
+        { clip: 'death_onship_3', speech: 'Catastrophic failure 404. Ship not found.' },
+      ]
+      : [
+        { clip: 'death_onfoot_1', speech: 'Vital signs lost. Enjoy the hospital gown.' },
+        { clip: 'death_onfoot_2', speech: 'Operator down. Back to the medbay.' },
+        { clip: 'death_onfoot_3', speech: 'Snake? Snake? Snaaaaake!' },
+      ];
+    const lastIdx = onShip ? this.lastDeathOnShipIdx : this.lastDeathOnFootIdx;
+    let idx = Math.floor(Math.random() * pool.length);
+    if (idx === lastIdx) idx = (idx + 1) % pool.length;
+    if (onShip) this.lastDeathOnShipIdx = idx; else this.lastDeathOnFootIdx = idx;
+    this.lastDeathVoiceAt = now;
+    const chosen = pool[idx];
+    this.pushAlert({
+      id: `death-${now}`, key: 'player_death', level: 'INFO',
+      titleEn: onShip ? 'VESSEL LOST' : 'OPERATOR DOWN',
+      titleZh: onShip ? '飛船摧毀死亡' : '徒步死亡',
+      detail: chosen.speech, value: null, timestamp: now,
+      voiceClips: [chosen.clip], speechEnOverride: chosen.speech,
+    });
+  }
+
   onActivity(event: ActivityEvent): void {
+    if (event.type === 'DEATH' && !isSimulatorEvent(event)) {
+      this.emitDeathVoice(event.timestamp, this.lastSnapshotState?.inShip ?? null);
+    }
     this.recorder.addEvent(event);
     // 黑盒子：活動事件記入（模擬事件排除）；死亡/載具摧毀觸發擷取。
     if (this.blackbox && !isSimulatorEvent(event)) {
@@ -409,7 +447,6 @@ export class WolfRuntime {
       oxygenMinutes: this.vitals.estimateMinutes('oxygen'),
       hydrationMinutes: this.vitals.estimateMinutes('hydration'),
       nutritionMinutes: this.vitals.estimateMinutes('nutrition'),
-      fuelMinutes: fuelMinutesRemaining(snap.ship.h2FuelPercent, this.shipTrend.slope('h2')),
       shieldRegenEtaSec: shieldRegenEtaSec(minShield, this.shipTrend.slope('shieldMin')),
       hullDamagePerMin: hullDamagePerMin(this.shipTrend.slope('hull')),
       touchdownSec: touchdownSec(snap.ship.radarAltitudeM, snap.ship.verticalSpeedMps),
@@ -429,6 +466,8 @@ export class WolfRuntime {
     }
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
     if (snap.source !== 'simulator') this.recorder.update(snap);
+    if (snap.inShip === true) this.lastInShipAt = now;
+    if (snap.source === 'grpc' && snap.actorDead) this.emitDeathVoice(now, snap.inShip);
     const alerts = this.alertEngine.evaluate(snap, this.settingsStore.settings, now);
     for (const a of alerts) this.pushAlert(a);
     if (this.greetingGate.poll(now)) {

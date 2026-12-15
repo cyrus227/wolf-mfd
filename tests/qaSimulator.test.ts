@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Simulator } from '../src/shared/simulator';
 import { AlertEngine } from '../src/main/engine/alertEngine';
 import {
-  MetricTrend, computeBraking, fuelMinutesRemaining, hullDamagePerMin,
+  MetricTrend, computeBraking, hullDamagePerMin,
   shieldRegenEtaSec, touchdownSec,
 } from '../src/main/engine/shipEstimator';
 import { BUNDLED_SHIP_DATA, findShip } from '../src/shared/shipData';
@@ -35,7 +35,6 @@ function runScenario(scenario: SimulatorScenario, seconds: number) {
     });
     snap.estimates = {
       ...snap.estimates,
-      fuelMinutes: fuelMinutesRemaining(snap.ship.h2FuelPercent, trend.slope('h2')),
       shieldRegenEtaSec: shieldRegenEtaSec(minShield, trend.slope('shieldMin')),
       hullDamagePerMin: hullDamagePerMin(trend.slope('hull')),
       touchdownSec: touchdownSec(snap.ship.radarAltitudeM, snap.ship.verticalSpeedMps),
@@ -53,11 +52,11 @@ function runScenario(scenario: SimulatorScenario, seconds: number) {
 }
 
 describe('QA Simulator 五情境', () => {
-  it('巡航：無 CRITICAL，護盾回復 ETA 與燃料續航有值', () => {
+  it('巡航：無 CRITICAL，estimates 無 fuelMinutes（H2 ENDURANCE 已移除）', () => {
     const { keys, lastEstimates } = runScenario('ship_cruise', 30);
     expect(keys).not.toContain('pull_up');
     expect(keys).not.toContain('brake_now');
-    expect(lastEstimates?.fuelMinutes).not.toBeNull();
+    expect(lastEstimates && 'fuelMinutes' in lastEstimates).toBe(false);
   });
 
   it('GPWS：煞車兩段警告依序觸發（margin_low 先於 brake_now）', () => {

@@ -7,7 +7,6 @@ const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[
   { key: 'shieldCriticalPercent', label: '護盾危急門檻 %' },
   { key: 'hullCriticalPercent', label: '船體危急門檻 %' },
   { key: 'fuelLowPercent', label: 'H2 燃料不足 %' },
-  { key: 'fuelEnduranceLowMinutes', label: '燃料續航低門檻 分鐘' },
   { key: 'qtFuelLowPercent', label: 'QT 燃料不足 %' },
   { key: 'highG', label: '高 G 力門檻 G', step: 0.5 },
   { key: 'gpwsRadarAltitudeM', label: 'GPWS 雷達高度門檻 m' },

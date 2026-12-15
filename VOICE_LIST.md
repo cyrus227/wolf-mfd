@@ -1,6 +1,6 @@
 # VOICE_LIST — Wolf MFD custom voice pack spec
 
-Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 61 files (31 cue/label clips + 29 number fragments + 1 percent). Cues the game already announces or sounds itself (systems online, missile lock, landing gear, VTOL, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 68 files (38 cue/label clips + 29 number fragments + 1 percent). Cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
 
 ## Output rules
 
@@ -10,7 +10,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 61 
 - Format: mono, 44100 Hz or 48000 Hz, consistent loudness across all files (about -16 LUFS), no clipping.
 - Trim leading/trailing silence to 0.05-0.10 s. Number fragments especially need short silence so stitching sounds natural.
 - No reverb, no background music, no chime. The app adds its own chime and cockpit bandpass filter at playback.
-- Same voice, same speed, same tone for all 61 files. Calm ship-announcement delivery.
+- Same voice, same speed, same tone for all 68 files. Calm ship-announcement delivery.
 
 ## Playback / stitching logic (for reference)
 
@@ -21,7 +21,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 61 
 - `pull_up` never gets a number suffix. Missing fragments are skipped silently.
 - Boarding status is compound: the app plays `boarding_h2` / `boarding_qt` / `boarding_hull_damaged` label clips, each followed by number fragments + `percent`, only for values that are known (hull only when below 99). Example: `boarding_h2.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3` ("Welcome aboard. Hydrogen fuel at seventy six percent"). If the label clips are missing, the app speaks the whole report with system TTS instead. Record the three boarding label clips with continuing, non-final intonation, as a number follows immediately.
 
-## Cue files (31)
+## Cue files (38)
 
 | file | text |
 |---|---|
@@ -32,7 +32,6 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 61 
 | `shields_restored.mp3` | Shields restored. |
 | `hull_critical.mp3` | Hull critical. |
 | `fuel_low.mp3` | Fuel low. |
-| `fuel_endurance_low.mp3` | Fuel endurance low. |
 | `quantum_fuel_low.mp3` | Quantum fuel low. |
 | `high_g.mp3` | High G warning. |
 | `pull_up.mp3` | Pull up. Pull up. |
@@ -54,8 +53,18 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 61 
 | `deploy_landing_gear.mp3` | Deploy landing gear. |
 | `countermeasures_low.mp3` | Countermeasures low. |
 | `doors_open.mp3` | Warning. Ship doors are open. |
-| `proximity_warning.mp3` | Proximity warning. |
+| `proximity_warning.mp3` | Collision alert. |
 | `intoxication_warning.mp3` | Intoxication level critical. |
+| `vtol_engaged.mp3` | VTOL engaged. |
+| `vtol_disengaged.mp3` | VTOL disengaged. |
+| `death_onfoot_1.mp3` | Vital signs lost. Enjoy the hospital gown. |
+| `death_onfoot_2.mp3` | Operator down. Back to the medbay. |
+| `death_onfoot_3.mp3` | Snake? Snake? Snaaaaake! |
+| `death_onship_1.mp3` | Vessel lost. Filing an insurance claim. |
+| `death_onship_2.mp3` | Ship destroyed. Hope you had insurance. |
+| `death_onship_3.mp3` | Catastrophic failure 404. Ship not found. |
+
+The six `death_*` clips are optional: the `player_death` cue is default-off in the app; when enabled, one of the three on-foot or three on-ship lines is picked at random (never repeating the previous line). Missing death clips fall back to system TTS.
 
 ## Number fragments (29) + percent (1)
 
