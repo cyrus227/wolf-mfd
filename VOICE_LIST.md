@@ -1,6 +1,6 @@
-# VOICE_LIST — Wolf MFD custom voice pack spec
+# VOICE_LIST — Wolf MFD modular custom voice pack spec
 
-Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 68 files (38 cue/label clips + 29 number fragments + 1 percent). Cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 69 files (23 modular word clips + 16 unique phrase clips + 29 number fragments + 1 percent). Most alerts are composed at playback from modular word clips (subject + state, e.g. `shields.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`), so far fewer recordings cover every cue. Cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
 
 ## Output rules
 
@@ -8,55 +8,100 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 68 
 - One file per row. Speak only the text in the `text` column, nothing else.
 - Language: English (en-US). Numbers are spelled out in the `text` column; speak them as written.
 - Format: mono, 44100 Hz or 48000 Hz, consistent loudness across all files (about -16 LUFS), no clipping.
-- Trim leading/trailing silence to 0.05-0.10 s. Number fragments especially need short silence so stitching sounds natural.
+- Trim leading/trailing silence to 0.05-0.10 s. Word/number fragments especially need short silence so stitching sounds natural.
 - No reverb, no background music, no chime. The app adds its own chime and cockpit bandpass filter at playback.
-- Same voice, same speed, same tone for all 68 files. Calm ship-announcement delivery.
+- Same voice, same speed, same tone for all 69 files. Calm ship-announcement delivery.
+- Record modular word clips with continuing, non-final intonation, as another word (or a number) follows immediately.
 
 ## Playback / stitching logic (for reference)
 
-- The app plays the cue file first. If the alert carries a percent value, it then plays number fragments followed by `percent`, where n = round(value) clamped to 0-100.
-- Composition: 0-19, round tens (20/30/.../90) and 100 are single fragments. Other values play tens then ones: 32 -> `num_30.mp3` + `num_2.mp3` + `percent.mp3` ("thirty two percent").
-- Example: shields at 76% -> `shields_low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`.
-- Record tens fragments (`num_20` to `num_90`) with continuing, non-final intonation, as if another word follows immediately. Trim silence tightly so tens + ones sounds like one number, not two separate announcements.
-- `pull_up` never gets a number suffix. Missing fragments are skipped silently.
-- Boarding status is compound: the app plays `boarding_h2` / `boarding_qt` / `boarding_hull_damaged` label clips, each followed by number fragments + `percent`, only for values that are known (hull only when below 99). Example: `boarding_h2.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3` ("Welcome aboard. Hydrogen fuel at seventy six percent"). If the label clips are missing, the app speaks the whole report with system TTS instead. Record the three boarding label clips with continuing, non-final intonation, as a number follows immediately.
+Priority order in the app:
 
-## Cue files (38)
+1. Compound clips attached to the alert (boarding report, death lines): played as planned segments; a segment plays only if all its label clips exist.
+2. Modular word clips: if every clip in the composition exists, they play in order, followed by number fragments + `percent` when the alert carries a percent value.
+3. Legacy single-file fallback: `<cue_key>.mp3` (e.g. `shields_low.mp3` from an older voice pack) still works if present, followed by number fragments + `percent`.
+4. System TTS fallback when no custom audio matches.
+
+Number composition: 0-19, round tens (20/30/.../90) and 100 are single fragments. Other values play tens then ones: 32 -> `num_30.mp3` + `num_2.mp3` + `percent.mp3` ("thirty two percent"). Example: shields at 76% -> `shields.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`. `pull_up` never gets a number suffix. Missing number fragments are skipped silently.
+
+Boarding status is compound: `hydrogen` / `quantum` / `hull` + `damaged` label clips, each followed by number fragments + `percent`, only for values that are known (hull only when below 99). Example: `hydrogen.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`. If the label clips are missing, the app speaks the whole report with system TTS instead.
+
+## Modular composition table
+
+| cue | clips |
+|---|---|
+| `shields_low` | `shields` + `low` |
+| `shields_critical` | `shields` + `critical` |
+| `shields_restored` | `shields` + `restored` |
+| `hull_critical` | `hull` + `critical` |
+| `fuel_low` | `hydrogen` + `low` |
+| `quantum_fuel_low` | `quantum` + `low` |
+| `oxygen_low` | `oxygen` + `low` |
+| `oxygen_critical` | `oxygen` + `critical` |
+| `hydration_low` | `hydration` + `low` |
+| `nutrition_low` | `nutrition` + `low` |
+| `health_low` | `health` + `low` |
+| `countermeasures_low` | `countermeasures` + `low` |
+| `braking_margin_low` | `braking_margin` + `low` |
+| `radiation_warning` | `radiation` + `warning` |
+| `high_g` | `high_g` + `warning` |
+| `intoxication_warning` | `blood_drug_level` + `critical` |
+| `vtol_engaged` | `vtol` + `engaged` |
+| `vtol_disengaged` | `vtol` + `disengaged` |
+| `overheat_warning` | `overheat` + `warning` (CAUTION) / `overheat` + `critical` (CRITICAL) |
+| `hypothermia_warning` | `hypothermia` + `warning` (CAUTION) / `hypothermia` + `critical` (CRITICAL) |
+
+## Modular word clips (23)
+
+State words (7):
+
+| file | text |
+|---|---|
+| `low.mp3` | low |
+| `critical.mp3` | critical |
+| `warning.mp3` | warning |
+| `restored.mp3` | restored |
+| `damaged.mp3` | damaged |
+| `engaged.mp3` | engaged |
+| `disengaged.mp3` | disengaged |
+
+Subject words (16):
+
+| file | text |
+|---|---|
+| `shields.mp3` | Shields |
+| `hull.mp3` | Hull |
+| `hydrogen.mp3` | Hydrogen |
+| `quantum.mp3` | Quantum |
+| `oxygen.mp3` | Oxygen |
+| `hydration.mp3` | Hydration |
+| `nutrition.mp3` | Nutrition |
+| `health.mp3` | Health |
+| `countermeasures.mp3` | Countermeasures |
+| `braking_margin.mp3` | Braking margin |
+| `radiation.mp3` | Radiation |
+| `high_g.mp3` | High G |
+| `overheat.mp3` | Overheat |
+| `hypothermia.mp3` | Hypothermia |
+| `blood_drug_level.mp3` | Blood drug level |
+| `vtol.mp3` | Vee-tol |
+
+Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spelled out letter by letter.
+
+## Unique phrase clips (16)
 
 | file | text |
 |---|---|
 | `telemetry_connected.mp3` | Welcome back. Telemetry connected. |
 | `telemetry_lost.mp3` | Telemetry lost. |
-| `shields_low.mp3` | Shields low. |
-| `shields_critical.mp3` | Shields critical. |
-| `shields_restored.mp3` | Shields restored. |
-| `hull_critical.mp3` | Hull critical. |
-| `fuel_low.mp3` | Fuel low. |
-| `quantum_fuel_low.mp3` | Quantum fuel low. |
-| `high_g.mp3` | High G warning. |
 | `pull_up.mp3` | Pull up. Pull up. |
 | `terrain.mp3` | Terrain. Terrain. |
 | `sink_rate.mp3` | Sink rate. |
-| `braking_margin_low.mp3` | Braking margin low. |
 | `brake_now.mp3` | Brake now. |
-| `oxygen_low.mp3` | Oxygen low. |
-| `oxygen_critical.mp3` | Oxygen critical. |
-| `hydration_low.mp3` | Hydration low. |
-| `nutrition_low.mp3` | Nutrition low. |
-| `radiation_warning.mp3` | Radiation warning. |
-| `extreme_temperature.mp3` | Extreme temperature. |
-| `health_low.mp3` | Health low. |
 | `blueprint_drop_reminder.mp3` | Blueprint drop reminder. This contract can drop a blueprint you do not have. |
-| `boarding_h2.mp3` | Welcome aboard. Hydrogen fuel at |
-| `boarding_qt.mp3` | Quantum fuel at |
-| `boarding_hull_damaged.mp3` | Warning. Hull damaged, at |
 | `deploy_landing_gear.mp3` | Deploy landing gear. |
-| `countermeasures_low.mp3` | Countermeasures low. |
 | `doors_open.mp3` | Warning. Ship doors are open. |
 | `proximity_warning.mp3` | Collision alert. |
-| `intoxication_warning.mp3` | Intoxication level critical. |
-| `vtol_engaged.mp3` | VTOL engaged. |
-| `vtol_disengaged.mp3` | VTOL disengaged. |
 | `death_onfoot_1.mp3` | Vital signs lost. Enjoy the hospital gown. |
 | `death_onfoot_2.mp3` | Operator down. Back to the medbay. |
 | `death_onfoot_3.mp3` | Snake? Snake? Snaaaaake! |

@@ -20,8 +20,11 @@ export interface Thresholds {
   hydrationLowPercent: number;
   nutritionLowPercent: number;
   radiationHigh: number;
-  tempLowC: number;
-  tempHighC: number;
+  /** 體溫門檻 °C：失溫警告/危急、過熱警告/危急。 */
+  bodyTempLowC: number;
+  bodyTempCriticalLowC: number;
+  bodyTempHighC: number;
+  bodyTempCriticalHighC: number;
   healthLowPercent: number;
 }
 
@@ -40,8 +43,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   hydrationLowPercent: 20,
   nutritionLowPercent: 20,
   radiationHigh: 50,
-  tempLowC: -40,
-  tempHighC: 60,
+  bodyTempLowC: 35.5,
+  bodyTempCriticalLowC: 33.0,
+  bodyTempHighC: 38.5,
+  bodyTempCriticalHighC: 40.5,
   healthLowPercent: 30,
 };
 
@@ -140,6 +145,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
   }
   // 已移除 cue 的遺留開關不帶入，儲存時即消失。
   delete cueEnabled['fuel_endurance_low'];
+  delete cueEnabled['extreme_temperature'];
   // thresholds 只取 DEFAULT_THRESHOLDS 的鍵：遺留鍵（如舊續航門檻）儲存時即消失。
   const thresholds = { ...base.thresholds };
   for (const key of Object.keys(DEFAULT_THRESHOLDS) as (keyof Thresholds)[]) {

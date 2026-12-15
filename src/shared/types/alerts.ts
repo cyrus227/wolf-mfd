@@ -10,7 +10,7 @@ export type VoiceCueKey =
   | 'landing_gear_deployed' | 'landing_gear_retracted' | 'vtol_engaged' | 'vtol_disengaged'
   | 'mode_scm' | 'mode_nav' | 'quantum_ready' | 'quantum_active'
   | 'oxygen_low' | 'oxygen_critical' | 'hydration_low' | 'nutrition_low'
-  | 'radiation_warning' | 'extreme_temperature' | 'health_low'
+  | 'radiation_warning' | 'overheat_warning' | 'hypothermia_warning' | 'health_low'
   | 'blueprint_drop_reminder'
   | 'ship_boarding_status' | 'deploy_landing_gear' | 'countermeasures_low'
   | 'doors_open' | 'proximity_warning' | 'intoxication_warning' | 'player_death';
@@ -54,8 +54,8 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'brake_now', labelZh: '立即煞車', categoryZh: 'GPWS 近地', speechEn: 'Brake now.' },
   { key: 'landing_gear_deployed', labelZh: '起落架放下', categoryZh: '座艙狀態回報', speechEn: 'Landing gear deployed.' },
   { key: 'landing_gear_retracted', labelZh: '起落架收起', categoryZh: '座艙狀態回報', speechEn: 'Landing gear retracted.' },
-  { key: 'vtol_engaged', labelZh: 'VTOL 啟用', categoryZh: '座艙狀態回報', speechEn: 'VTOL engaged.' },
-  { key: 'vtol_disengaged', labelZh: 'VTOL 停用', categoryZh: '座艙狀態回報', speechEn: 'VTOL disengaged.' },
+  { key: 'vtol_engaged', labelZh: 'VTOL 啟用', categoryZh: '座艙狀態回報', speechEn: 'Vee-tol engaged.' },
+  { key: 'vtol_disengaged', labelZh: 'VTOL 停用', categoryZh: '座艙狀態回報', speechEn: 'Vee-tol disengaged.' },
   { key: 'mode_scm', labelZh: 'SCM 模式', categoryZh: '座艙狀態回報', speechEn: 'S C M mode.' },
   { key: 'mode_nav', labelZh: 'NAV 模式', categoryZh: '座艙狀態回報', speechEn: 'Nav mode.' },
   { key: 'quantum_ready', labelZh: '量子跳躍就緒', categoryZh: '座艙狀態回報', speechEn: 'Quantum ready.' },
@@ -65,7 +65,8 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'hydration_low', labelZh: '水分不足', categoryZh: '徒步生存與環境', speechEn: 'Hydration low.' },
   { key: 'nutrition_low', labelZh: '食物不足', categoryZh: '徒步生存與環境', speechEn: 'Nutrition low.' },
   { key: 'radiation_warning', labelZh: '輻射警告', categoryZh: '徒步生存與環境', speechEn: 'Radiation warning.' },
-  { key: 'extreme_temperature', labelZh: '極端溫度', categoryZh: '徒步生存與環境', speechEn: 'Extreme temperature.' },
+  { key: 'overheat_warning', labelZh: '過熱警告', categoryZh: '徒步生存與環境', speechEn: 'Overheat warning.' },
+  { key: 'hypothermia_warning', labelZh: '失溫警告', categoryZh: '徒步生存與環境', speechEn: 'Hypothermia warning.' },
   { key: 'health_low', labelZh: '血量偏低', categoryZh: '徒步生存與環境', speechEn: 'Health low.' },
   { key: 'blueprint_drop_reminder', labelZh: '藍圖掉落提醒', categoryZh: '合約', speechEn: 'Blueprint drop reminder. This contract can drop a blueprint you do not have.' },
   { key: 'ship_boarding_status', labelZh: '登船狀態回報', categoryZh: '座艙狀態回報', speechEn: 'Welcome aboard.' },
@@ -88,7 +89,7 @@ export interface AlertEvent {
   detail: string;
   value: Nullable<number>;
   timestamp: number;
-  /** 組合式自訂語音片段鍵（如 boarding_h2 + num_76 + percent）；缺檔時走 TTS。 */
+  /** 組合式自訂語音片段鍵（如 hydrogen + num_70 + num_6 + percent）；缺檔時走 TTS。 */
   voiceClips?: string[];
   /** TTS fallback 專用英文台詞（覆寫 cue 預設 speechEn）。 */
   speechEnOverride?: string;

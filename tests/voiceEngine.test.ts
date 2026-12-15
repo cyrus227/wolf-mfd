@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SerialQueue, SpeechTextDeduper, englishSpeechText, numberToEnglishWords, percentFragmentKeys,
-  pickEnglishVoice, pickFallbackVoice, planCompoundClips, shouldFallbackToSapi,
-  valueFragmentKeys, valueSpeechText,
+  SerialQueue, SpeechTextDeduper, WolfVoiceEngine, englishSpeechText, numberToEnglishWords,
+  percentFragmentKeys, pickEnglishVoice, pickFallbackVoice, planCompoundClips,
+  resolveModularClips, shouldFallbackToSapi, valueFragmentKeys, valueSpeechText,
 } from '../src/renderer/audio/wolfVoiceEngine';
+import { AlertEvent, defaultSettings } from '../src/shared/types';
 import { sanitizeSpeechText } from '../src/main/systemTts';
 
 describe('numberToEnglishWords', () => {
@@ -203,5 +204,118 @@ describe('planCompoundClips（登船組合片段）', () => {
   it('無任何 label → 空計畫（呼叫端走 TTS fallback）', () => {
     expect(planCompoundClips(clips, new Set(['num_70', 'percent']))).toEqual([]);
     expect(planCompoundClips([], new Set())).toEqual([]);
+  });
+});
+
+describe('resolveModularClips（TASK-007C）', () => {
+  it('subject + state 組合', () => {
+    expect(resolveModularClips({ key: 'shields_low', level: 'CAUTION' })).toEqual(['shields', 'low']);
+    expect(resolveModularClips({ key: 'fuel_low', level: 'CAUTION' })).toEqual(['hydrogen', 'low']);
+    expect(resolveModularClips({ key: 'intoxication_warning', level: 'CAUTION' }))
+      .toEqual(['blood_drug_level', 'critical']);
+    expect(resolveModularClips({ key: 'vtol_engaged', level: 'INFO' })).toEqual(['vtol', 'engaged']);
+    expect(resolveModularClips({ key: 'braking_margin_low', level: 'CAUTION' }))
+      .toEqual(['braking_margin', 'low']);
+  });
+  it('overheat/hypothermia 依 level 切換 warning/critical', () => {
+    expect(resolveModularClips({ key: 'overheat_warning', level: 'CAUTION' }))
+      .toEqual(['overheat', 'warning']);
+    expect(resolveModularClips({ key: 'overheat_warning', level: 'CRITICAL' }))
+      .toEqual(['overheat', 'critical']);
+    expect(resolveModularClips({ key: 'hypothermia_warning', level: 'CAUTION' }))
+      .toEqual(['hypothermia', 'warning']);
+    expect(resolveModularClips({ key: 'hypothermia_warning', level: 'CRITICAL' }))
+      .toEqual(['hypothermia', 'critical']);
+  });
+  it('非模組化 cue 回傳 null', () => {
+    expect(resolveModularClips({ key: 'pull_up', level: 'CRITICAL' })).toBeNull();
+    expect(resolveModularClips({ key: 'player_death', level: 'INFO' })).toBeNull();
+    expect(resolveModularClips({ key: 'ship_boarding_status', level: 'INFO' })).toBeNull();
+  });
+});
+
+describe('planCompoundClips 多 label segment（TASK-007C）', () => {
+  const clips = [
+    'hydrogen', 'num_70', 'num_6', 'percent',
+    'quantum', 'num_40', 'percent',
+    'hull', 'damaged', 'num_80', 'num_2', 'percent',
+  ];
+  it('全部存在 → 原序', () => {
+    expect(planCompoundClips(clips, new Set(clips))).toEqual(clips);
+  });
+  it('hull+damaged 任一缺失 → 整段（含數字）略過', () => {
+    const noDamaged = new Set(clips.filter((c) => c !== 'damaged'));
+    expect(planCompoundClips(clips, noDamaged)).toEqual([
+      'hydrogen', 'num_70', 'num_6', 'percent',
+      'quantum', 'num_40', 'percent',
+    ]);
+    const noHull = new Set(clips.filter((c) => c !== 'hull'));
+    expect(planCompoundClips(clips, noHull)).not.toContain('damaged');
+    expect(planCompoundClips(clips, noHull)).not.toContain('num_80');
+  });
+});
+
+describe('模組化播放與 legacy fallback（TASK-007C）', () => {
+  async function playWithAvailable(available: Set<string>): Promise<string[]> {
+    const played: string[] = [];
+    const gain = () => ({
+      gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+      connect() {},
+    });
+    class FakeAudioContext {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      createGain = gain;
+      createBiquadFilter = () => ({ type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {} });
+      createOscillator = () => ({
+        type: '', frequency: { value: 0 }, connect() {}, start() {}, stop() {},
+      });
+      createBufferSource = () => ({
+        buffer: null as unknown, onended: null as null | (() => void),
+        connect() {},
+        start(this: { onended: null | (() => void) }) {
+          queueMicrotask(() => this.onended?.());
+        },
+        stop() {},
+      });
+      decodeAudioData = async () => ({});
+      resume = async () => undefined;
+    }
+    const g = globalThis as unknown as Record<string, unknown>;
+    const prevWindow = g.window; const prevAudio = g.AudioContext; const prevFetch = g.fetch;
+    g.AudioContext = FakeAudioContext;
+    g.window = {
+      mfdApi: {
+        getCustomAudio: async (key: string) => (available.has(key) ? `audio://${key}` : null),
+      },
+    };
+    g.fetch = async (url: string) => {
+      played.push(url.replace('audio://', ''));
+      return { arrayBuffer: async () => new ArrayBuffer(0) };
+    };
+    try {
+      const engine = new WolfVoiceEngine();
+      const alert: AlertEvent = {
+        id: `test-${Math.random()}`, key: 'shields_low', level: 'CAUTION',
+        titleEn: 'SHIELDS LOW', titleZh: '護盾偏低', detail: '', value: 20, timestamp: 0,
+      };
+      const settings = { ...defaultSettings(), chimeEnabled: false };
+      engine.enqueueAlerts([alert], settings);
+      await new Promise((r) => setTimeout(r, 50));
+      return played;
+    } finally {
+      g.window = prevWindow; g.AudioContext = prevAudio; g.fetch = prevFetch;
+    }
+  }
+
+  it('模組化片段齊全 → shields + low + 數字', async () => {
+    const played = await playWithAvailable(new Set(['shields', 'low', 'num_20', 'percent']));
+    expect(played).toEqual(['shields', 'low', 'num_20', 'percent']);
+  });
+
+  it('模組化缺失 → legacy 單檔 shields_low + 數字', async () => {
+    const played = await playWithAvailable(new Set(['shields_low', 'num_20', 'percent']));
+    expect(played).toEqual(['shields_low', 'num_20', 'percent']);
   });
 });

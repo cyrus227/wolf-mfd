@@ -71,7 +71,16 @@ export function SuitHudView({ state }: { state: AppState }) {
         <VitalBar label="水分 HYDRATION" value={c.hydrationPercent} estimateMinutes={est.hydrationMinutes} />
         <VitalBar label="食物 NUTRITION" value={c.nutritionPercent} estimateMinutes={est.nutritionMinutes} />
         <div className="value-row"><span className="label">體溫 BODY TEMP</span>
-          <b>{c.bodyTempC === null ? '--' : `${c.bodyTempC.toFixed(1)} °C`}</b></div>
+          <b style={{ color: c.bodyTempC !== null && c.bodyTempC > 0
+            && (c.bodyTempC <= state.settings.thresholds.bodyTempCriticalLowC
+              || c.bodyTempC >= state.settings.thresholds.bodyTempCriticalHighC)
+            ? 'var(--red)'
+            : c.bodyTempC !== null && c.bodyTempC > 0
+              && (c.bodyTempC <= state.settings.thresholds.bodyTempLowC
+                || c.bodyTempC >= state.settings.thresholds.bodyTempHighC)
+              ? 'var(--amber)' : undefined }}>
+            {c.bodyTempC === null ? '--' : `${c.bodyTempC.toFixed(1)} °C`}
+          </b></div>
         <p className="note">剩餘時間以滑動視窗線性回歸估算消耗速率；補給回升或無消耗時顯示 --，不做假精確預測。</p>
       </section>
 
@@ -82,7 +91,7 @@ export function SuitHudView({ state }: { state: AppState }) {
         <div className="value-row"><span className="label">大氣壓 PRESSURE</span>
           <b>{e.pressureKpa === null ? '--' : `${e.pressureKpa.toFixed(0)} kPa`}</b></div>
         <div className="value-row"><span className="label">環境溫度 AMBIENT TEMP</span>
-          <b style={{ color: e.ambientTempC !== null && (e.ambientTempC < state.settings.thresholds.tempLowC || e.ambientTempC > state.settings.thresholds.tempHighC) ? 'var(--amber)' : undefined }}>
+          <b>
             {e.ambientTempC === null ? '--' : `${e.ambientTempC.toFixed(0)} °C`}
           </b></div>
         <div className="value-row"><span className="label">輻射 RADIATION</span>

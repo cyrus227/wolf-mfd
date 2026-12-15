@@ -77,7 +77,7 @@ function makeAlert(key: VoiceCueKey, level: AlertLevel, detail: string, value: n
 }
 
 export class AlertEngine {
-  private rules = new Map<VoiceCueKey, RuleState>();
+  private rules = new Map<string, RuleState>();
   private prev: {
     gearDown: boolean | null; vtol: boolean | null;
     masterMode: string | null; quantumReady: boolean | null; quantumActive: boolean | null;
@@ -122,20 +122,26 @@ export class AlertEngine {
     out: AlertEvent[], key: VoiceCueKey, level: AlertLevel, condition: boolean,
     detail: string, value: number | null, now: number,
     debounceMs = 800, cooldownMs = 30000,
-    gate?: ZeroMuteGate, titleEn?: string,
+    opts: {
+      gate?: ZeroMuteGate; titleEn?: string;
+      /** 內部 rule 狀態鍵（同 cue 分級獨立 debounce/cooldown，如體溫 CAUTION/CRITICAL）。 */
+      ruleKey?: string; speechEnOverride?: string;
+    } = {},
   ): void {
-    let st = this.rules.get(key);
-    if (!st) { st = { since: null, lastFired: Number.NEGATIVE_INFINITY }; this.rules.set(key, st); }
-    if (!condition || gate?.muted) { st.since = null; return; }
+    const ruleKey = opts.ruleKey ?? key;
+    let st = this.rules.get(ruleKey);
+    if (!st) { st = { since: null, lastFired: Number.NEGATIVE_INFINITY }; this.rules.set(ruleKey, st); }
+    if (!condition || opts.gate?.muted) { st.since = null; return; }
     if (st.since === null) st.since = now;
     if (now - st.since < debounceMs) return;
     if (now - st.lastFired < cooldownMs) return;
     st.lastFired = now;
     const alert = makeAlert(key, level, detail, value, now);
-    if (titleEn) alert.titleEn = titleEn;
+    if (opts.titleEn) alert.titleEn = opts.titleEn;
+    if (opts.speechEnOverride) alert.speechEnOverride = opts.speechEnOverride;
     out.push(alert);
     // 跌至 0% 的最後一次警告播出後立即靜音，直到 >0% 持續 5 秒。
-    if (gate && value !== null && value <= 0) gate.muted = true;
+    if (opts.gate && value !== null && value <= 0) opts.gate.muted = true;
   }
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
@@ -175,16 +181,16 @@ export class AlertEngine {
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
       this.check(out, 'shields_critical', 'CRITICAL',
         minShield !== null && minShield < t.shieldCriticalPercent,
-        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, this.zeroMute.shields);
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, { gate: this.zeroMute.shields });
       this.check(out, 'shields_low', 'CAUTION',
         minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
-        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000, this.zeroMute.shields);
+        `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000, { gate: this.zeroMute.shields });
       this.check(out, 'hull_critical', 'CRITICAL',
         s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent,
-        `船體 ${s.hullPercent?.toFixed(0)}%`, s.hullPercent, now, 500, 30000, this.zeroMute.hull);
+        `船體 ${s.hullPercent?.toFixed(0)}%`, s.hullPercent, now, 500, 30000, { gate: this.zeroMute.hull });
       this.check(out, 'fuel_low', 'CAUTION',
         s.h2FuelPercent !== null && s.h2FuelPercent < t.fuelLowPercent,
-        `H2 燃料 ${s.h2FuelPercent?.toFixed(0)}%`, s.h2FuelPercent, now, 2000, 120000, this.zeroMute.h2Fuel);
+        `H2 燃料 ${s.h2FuelPercent?.toFixed(0)}%`, s.h2FuelPercent, now, 2000, 120000, { gate: this.zeroMute.h2Fuel });
       // 護盾回復：曾低於警戒（shieldLowPercent）後，最弱面回復至 >=95% 持續 2 秒播一次；
       // 從未低過不播（開機滿盾不誤報），播後需再次跌破警戒才會再播。
       if (minShield !== null) {
@@ -208,7 +214,7 @@ export class AlertEngine {
       this.check(out, 'quantum_fuel_low', 'CAUTION',
         s.qtFuelPercent !== null && s.qtFuelPercent < t.qtFuelLowPercent
           && !(snapshot.source === 'grpc' && s.qtFuelPercent === 0),
-        `QT 燃料 ${s.qtFuelPercent?.toFixed(0)}%`, s.qtFuelPercent, now, 2000, 120000, this.zeroMute.qtFuel);
+        `QT 燃料 ${s.qtFuelPercent?.toFixed(0)}%`, s.qtFuelPercent, now, 2000, 120000, { gate: this.zeroMute.qtFuel });
       this.check(out, 'high_g', 'CAUTION',
         s.gForce !== null && Math.abs(s.gForce) > t.highG,
         `${s.gForce?.toFixed(1)} G`, s.gForce, now, 1500, 30000);
@@ -290,7 +296,7 @@ export class AlertEngine {
       const prox = s.annunciators.prox;
       this.check(out, 'proximity_warning', 'CAUTION',
         s.gearDown !== true && (prox === 'major_on' || prox === 'major_flashing'),
-        '碰撞警告（PROX）', null, now, 300, 10000, undefined, 'COLLISION ALERT');
+        '碰撞警告（PROX）', null, now, 300, 10000, { titleEn: 'COLLISION ALERT' });
 
       // 座艙狀態變化 callout（欄位存在才觸發，首次觀測不播報）
       const p = this.prev;
@@ -322,26 +328,41 @@ export class AlertEngine {
     // 徒步生存與環境（在船上也監測氧氣等，欄位存在才判斷）
     this.check(out, 'oxygen_critical', 'CRITICAL',
       c.oxygenPercent !== null && c.oxygenPercent < t.oxygenCriticalPercent,
-      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 1000, 30000, this.zeroMute.oxygen);
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 1000, 30000, { gate: this.zeroMute.oxygen });
     this.check(out, 'oxygen_low', 'CAUTION',
       c.oxygenPercent !== null && c.oxygenPercent >= t.oxygenCriticalPercent && c.oxygenPercent < t.oxygenLowPercent,
-      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000, this.zeroMute.oxygen);
+      `氧氣 ${c.oxygenPercent?.toFixed(0)}%`, c.oxygenPercent, now, 2000, 90000, { gate: this.zeroMute.oxygen });
     this.check(out, 'hydration_low', 'CAUTION',
       c.hydrationPercent !== null && c.hydrationPercent < t.hydrationLowPercent,
-      `水分 ${c.hydrationPercent?.toFixed(0)}%`, c.hydrationPercent, now, 3000, 180000, this.zeroMute.hydration);
+      `水分 ${c.hydrationPercent?.toFixed(0)}%`, c.hydrationPercent, now, 3000, 180000, { gate: this.zeroMute.hydration });
     this.check(out, 'nutrition_low', 'CAUTION',
       c.nutritionPercent !== null && c.nutritionPercent < t.nutritionLowPercent,
-      `食物 ${c.nutritionPercent?.toFixed(0)}%`, c.nutritionPercent, now, 3000, 180000, this.zeroMute.nutrition);
+      `食物 ${c.nutritionPercent?.toFixed(0)}%`, c.nutritionPercent, now, 3000, 180000, { gate: this.zeroMute.nutrition });
     this.check(out, 'health_low', 'CRITICAL',
       c.healthPercent !== null && c.healthPercent < t.healthLowPercent,
-      `血量 ${c.healthPercent?.toFixed(0)}%`, c.healthPercent, now, 1000, 30000, this.zeroMute.health);
+      `血量 ${c.healthPercent?.toFixed(0)}%`, c.healthPercent, now, 1000, 30000, { gate: this.zeroMute.health });
     this.check(out, 'radiation_warning', 'CAUTION',
       e.radiation !== null && e.radiation > t.radiationHigh,
       `輻射 ${e.radiation?.toFixed(0)}`, e.radiation, now, 2000, 60000);
-    const temp = e.ambientTempC;
-    this.check(out, 'extreme_temperature', 'CAUTION',
-      temp !== null && (temp < t.tempLowC || temp > t.tempHighC),
-      `環境溫度 ${temp?.toFixed(0)} °C`, temp, now, 3000, 120000);
+    // 體溫兩級監測（CAUTION/CRITICAL rule 狀態分開，升級不被 CAUTION cooldown 擋）。
+    const bodyTemp = c.bodyTempC;
+    const bodyTempValid = bodyTemp !== null && bodyTemp > 0;
+    this.check(out, 'hypothermia_warning', 'CRITICAL',
+      bodyTempValid && bodyTemp <= t.bodyTempCriticalLowC,
+      `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 2000, 60000,
+      { ruleKey: 'hypothermia_warning:critical', titleEn: 'HYPOTHERMIA CRITICAL', speechEnOverride: 'Hypothermia critical.' });
+    this.check(out, 'hypothermia_warning', 'CAUTION',
+      bodyTempValid && bodyTemp > t.bodyTempCriticalLowC && bodyTemp <= t.bodyTempLowC,
+      `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 3000, 120000,
+      { ruleKey: 'hypothermia_warning:caution', titleEn: 'HYPOTHERMIA WARNING' });
+    this.check(out, 'overheat_warning', 'CRITICAL',
+      bodyTempValid && bodyTemp >= t.bodyTempCriticalHighC,
+      `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 2000, 60000,
+      { ruleKey: 'overheat_warning:critical', titleEn: 'OVERHEAT CRITICAL', speechEnOverride: 'Overheat critical.' });
+    this.check(out, 'overheat_warning', 'CAUTION',
+      bodyTempValid && bodyTemp < t.bodyTempCriticalHighC && bodyTemp >= t.bodyTempHighC,
+      `體溫 ${bodyTemp?.toFixed(1)} °C`, bodyTemp, now, 3000, 120000,
+      { ruleKey: 'overheat_warning:caution', titleEn: 'OVERHEAT WARNING' });
 
     // intoxication_warning：醉酒等級 >= 80（船上/徒步皆監測）。
     this.check(out, 'intoxication_warning', 'CAUTION',
@@ -357,22 +378,22 @@ export class AlertEngine {
     if (this.boardingWaiting && snapshot.inShip === true && s.h2FuelPercent !== null) {
       this.boardingWaiting = false;
       if (now - this.boardingLastFired >= 15000) {
-        const parts: { clip: string; speech: string; detail: string; value: number }[] = [];
+        const parts: { clips: string[]; speech: string; detail: string; value: number }[] = [];
         if (s.h2FuelPercent !== null) {
-          parts.push({ clip: 'boarding_h2', speech: 'Welcome aboard. Hydrogen fuel at', detail: `H2 ${Math.round(s.h2FuelPercent)}%`, value: s.h2FuelPercent });
+          parts.push({ clips: ['hydrogen'], speech: 'Welcome aboard. Hydrogen fuel at', detail: `H2 ${Math.round(s.h2FuelPercent)}%`, value: s.h2FuelPercent });
         }
         if (s.qtFuelPercent !== null) {
-          parts.push({ clip: 'boarding_qt', speech: 'Quantum fuel at', detail: `QT ${Math.round(s.qtFuelPercent)}%`, value: s.qtFuelPercent });
+          parts.push({ clips: ['quantum'], speech: 'Quantum fuel at', detail: `QT ${Math.round(s.qtFuelPercent)}%`, value: s.qtFuelPercent });
         }
         if (s.hullPercent !== null && s.hullPercent < 99) {
-          parts.push({ clip: 'boarding_hull_damaged', speech: 'Warning. Hull damaged, at', detail: `船體 ${Math.round(s.hullPercent)}%`, value: s.hullPercent });
+          parts.push({ clips: ['hull', 'damaged'], speech: 'Warning. Hull damaged, at', detail: `船體 ${Math.round(s.hullPercent)}%`, value: s.hullPercent });
         }
         if (parts.length) {
           this.boardingLastFired = now;
           const alert = makeAlert('ship_boarding_status', 'INFO',
             parts.map((x) => x.detail).join(' · '), null, now);
           alert.voiceClips = parts.flatMap((x) => [
-            x.clip,
+            ...x.clips,
             ...percentClipKeys(x.value),
           ]);
           alert.speechEnOverride = parts
