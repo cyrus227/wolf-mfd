@@ -13,7 +13,7 @@ export function SettingsView({ state, update }: {
 }) {
   const s = state.settings;
   return (
-    <div>
+    <div className="settings-page">
       <UpdaterDebugSection updater={state.updater} />
 
       <section className="panel">
@@ -53,7 +53,7 @@ export function SettingsView({ state, update }: {
         </div>
         <div className="setting-row">
           <label>疊加層顯示秒數</label>
-          <input type="number" min={2} max={30} value={s.overlaySeconds} style={{ width: 80 }}
+          <input type="number" min={2} max={30} value={s.overlaySeconds} className="num-input-sm"
             onChange={(e) => update({ overlaySeconds: Number(e.target.value) })} />
         </div>
         <div className="setting-row">

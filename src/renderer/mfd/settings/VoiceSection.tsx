@@ -32,7 +32,7 @@ export function VoiceSection({ settings, customAudioDir, update }: {
         </div>
         <div className="setting-row">
           <label>主音量 {Math.round(s.voiceVolume * 100)}%</label>
-          <input type="range" min={0} max={1} step={0.05} value={s.voiceVolume}
+          <input type="range" min={0} max={1} step={0.05} value={s.voiceVolume} className="range-input"
             onChange={(e) => update({ voiceVolume: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
@@ -41,7 +41,7 @@ export function VoiceSection({ settings, customAudioDir, update }: {
         </div>
         <div className="setting-row">
           <label>艙內濾波強度 {Math.round(s.filterStrength * 100)}%<small>帶通濾波 320Hz–4200Hz，僅作用於提示音與自訂音檔；系統 TTS 無法經此濾波</small></label>
-          <input type="range" min={0} max={1} step={0.05} value={s.filterStrength}
+          <input type="range" min={0} max={1} step={0.05} value={s.filterStrength} className="range-input"
             onChange={(e) => update({ filterStrength: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
@@ -51,7 +51,7 @@ export function VoiceSection({ settings, customAudioDir, update }: {
         </div>
         <div className="setting-row">
           <label>英文語音 Voice<small>自動 = 優先 en-US/en-GB 女聲；選最接近艦船播報的聲音。系統 TTS 無法完全複製 Wolf MFD 原聲，最接近需自訂錄音放入下方資料夾</small></label>
-          <select value={s.speechVoiceName} style={{ maxWidth: 300 }}
+          <select value={s.speechVoiceName} className="select-wide"
             onChange={(e) => update({ speechVoiceName: e.target.value })}>
             <option value="">自動（英文女聲優先）</option>
             {enVoices.map((v) => (
@@ -86,12 +86,12 @@ export function VoiceSection({ settings, customAudioDir, update }: {
           以 cue 名稱命名放入上方資料夾即可覆寫。
         </p>
         {categories.map((cat) => (
-          <div key={cat} style={{ marginTop: 14 }}>
-            <div className="label" style={{ marginBottom: 6 }}>{cat}</div>
+          <div key={cat} className="cue-category">
+            <div className="label cue-category-label">{cat}</div>
             <div className="cue-grid">
               {VOICE_CUES.filter((c) => c.categoryZh === cat).map((cue) => (
-                <div className="setting-row" key={cue.key} style={{ borderBottom: 'none', padding: '3px 0' }}>
-                  <label style={{ flex: '1 1 auto' }}>{cue.labelZh} <small>{cue.key}{GAME_DUPLICATED_CUES.has(cue.key) ? ' · 遊戲已有音效，預設關' : DEFAULT_OFF_CUES.has(cue.key) ? ' · 預設關' : ''}</small></label>
+                <div className="setting-row cue-row" key={cue.key}>
+                  <label>{cue.labelZh} <small>{cue.key}{GAME_DUPLICATED_CUES.has(cue.key) ? ' · 遊戲已有音效，預設關' : DEFAULT_OFF_CUES.has(cue.key) ? ' · 預設關' : ''}</small></label>
                   <button className="btn" title="試聽" onClick={() => voiceEngine.preview(cue.key, s)}>
                     <Play size={13} />
                   </button>
