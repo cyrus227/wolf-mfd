@@ -1,9 +1,39 @@
-import { SimulatorScenario, TelemetrySnapshot, emptySnapshot } from './types';
+import { ShipState, SimulatorScenario, TelemetrySnapshot, emptySnapshot } from './types';
 
 // 內建模擬器：未連上遊戲也能完整驗收 MFD / HUD / 語音 / 疊加層。
 // simAttitude 僅模擬器提供，UI 必須標示 SIM ONLY；live 資料沒有 pitch/roll。
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+type ShipExtras = Pick<ShipState,
+  'annunciators' | 'manufacturer' | 'vehicleType' | 'isLanded' | 'lightsEnabled'
+  | 'doorsOpen' | 'doorsLocked' | 'transformation' | 'atmosphericDensity'
+  | 'ifcs' | 'countermeasures' | 'weapons'>;
+
+/** 4.10.3 新欄位的模擬預設（巡航常態）；各情境覆寫差異。 */
+function shipExtras(over: Partial<ShipExtras> = {}): ShipExtras {
+  return {
+    annunciators: {
+      pwr: 'nominal', wpn: 'nominal', thr: 'nominal', shld: 'nominal', cool: 'nominal',
+      qdrv: 'nominal', radr: 'nominal', prox: 'nominal', hit: 'nominal', misl: 'nominal',
+    },
+    manufacturer: 'Drake Interplanetary',
+    vehicleType: 'ship',
+    isLanded: false,
+    lightsEnabled: false,
+    doorsOpen: false,
+    doorsLocked: true,
+    transformation: 'flight',
+    atmosphericDensity: 0.42,
+    ifcs: {
+      coupled: true, esp: true, gSafe: true, cruise: false,
+      speedLimiter: true, proximityAssist: true, lightAmplification: false,
+    },
+    countermeasures: { decoy: 12, noise: 6 },
+    weapons: { presetName: 'default', gimbalsLocked: false, count: 4, readyCount: 4 },
+    ...over,
+  };
+}
 
 export class Simulator {
   scenario: SimulatorScenario = 'ship_cruise';
@@ -39,9 +69,11 @@ export class Simulator {
       oxygenPercent: 88,
       hydrationPercent: clamp(74 - t * 0.02, 0, 100),
       nutritionPercent: clamp(68 - t * 0.012, 0, 100),
+      locomotion: 'seated', crewRole: 'pilot', intoxicationLevel: 0,
     };
     snap.environment = {
       gravityG: 0.98, pressureKpa: 84, ambientTempC: 18, radiation: 4, radiationLabel: 'LOW',
+      breathableAtmosphere: true,
     };
 
     switch (this.scenario) {
@@ -67,6 +99,7 @@ export class Simulator {
             { name: 'Weapons', on: true }, { name: 'Shields', on: true },
             { name: 'Thrusters', on: true }, { name: 'Lights', on: false },
           ],
+          ...shipExtras(),
         };
         break;
       }
@@ -93,6 +126,14 @@ export class Simulator {
             { name: 'Weapons', on: true }, { name: 'Shields', on: true },
             { name: 'Thrusters', on: true }, { name: 'Lights', on: true },
           ],
+          ...shipExtras({
+            lightsEnabled: true,
+            atmosphericDensity: 0.85,
+            annunciators: {
+              pwr: 'nominal', wpn: 'nominal', thr: 'minor_on', shld: 'nominal', cool: 'nominal',
+              qdrv: 'off', radr: 'nominal', prox: 'minor_flashing', hit: 'nominal', misl: 'nominal',
+            },
+          }),
         };
         break;
       }
@@ -119,6 +160,22 @@ export class Simulator {
             { name: 'Weapons', on: true }, { name: 'Shields', on: true },
             { name: 'Thrusters', on: true }, { name: 'Lights', on: false },
           ],
+          ...shipExtras({
+            atmosphericDensity: 0.08,
+            countermeasures: {
+              decoy: Math.max(2, 12 - Math.floor(t / 4)),
+              noise: Math.max(1, 6 - Math.floor(t / 6)),
+            },
+            weapons: { presetName: 'default', gimbalsLocked: true, count: 4, readyCount: 3 },
+            annunciators: {
+              pwr: 'nominal', wpn: 'minor_on', thr: 'nominal',
+              shld: dmg > 50 ? 'major_on' : 'minor_on', cool: 'nominal',
+              qdrv: 'off', radr: 'nominal',
+              prox: Math.sin(t / 4) > 0.55 ? 'major_on' : 'minor_on',
+              hit: dmg > 30 ? 'minor_flashing' : 'nominal',
+              misl: Math.sin(t / 4) > 0.55 ? 'major_on' : 'nominal',
+            },
+          }),
         };
         snap.character.heartRateBpm = Math.round(104 + wave * 10);
         break;
@@ -129,7 +186,9 @@ export class Simulator {
         snap.character.oxygenPercent = clamp(92 - t * 0.08, 0, 100); // 可觀測消耗趨勢
         snap.character.hydrationPercent = clamp(80 - t * 0.05, 0, 100);
         snap.character.nutritionPercent = clamp(72 - t * 0.03, 0, 100);
-        snap.environment = { gravityG: 0.92, pressureKpa: 61, ambientTempC: 12, radiation: 6, radiationLabel: 'LOW' };
+        snap.character.locomotion = 'walking';
+        snap.character.crewRole = null;
+        snap.environment = { gravityG: 0.92, pressureKpa: 61, ambientTempC: 12, radiation: 6, radiationLabel: 'LOW', breathableAtmosphere: true };
         break;
       }
       case 'onfoot_hazard': {
@@ -142,8 +201,9 @@ export class Simulator {
           oxygenPercent: clamp(21 - t * 0.06, 2, 100),
           hydrationPercent: 16,
           nutritionPercent: 14,
+          locomotion: 'running', crewRole: null, intoxicationLevel: 12,
         };
-        snap.environment = { gravityG: 0.34, pressureKpa: 3, ambientTempC: -68, radiation: 86, radiationLabel: 'HIGH' };
+        snap.environment = { gravityG: 0.34, pressureKpa: 3, ambientTempC: -68, radiation: 86, radiationLabel: 'HIGH', breathableAtmosphere: false };
         break;
       }
     }

@@ -11,7 +11,9 @@ export type VoiceCueKey =
   | 'mode_scm' | 'mode_nav' | 'quantum_ready' | 'quantum_active'
   | 'oxygen_low' | 'oxygen_critical' | 'hydration_low' | 'nutrition_low'
   | 'radiation_warning' | 'extreme_temperature' | 'health_low'
-  | 'blueprint_drop_reminder';
+  | 'blueprint_drop_reminder'
+  | 'ship_boarding_status' | 'deploy_landing_gear' | 'countermeasures_low'
+  | 'doors_open' | 'proximity_warning' | 'intoxication_warning';
 
 /** 遊戲本身已有明確音效／播報的 cue：預設關閉，避免與遊戲雙聲；設定頁可手動重開。 */
 export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
@@ -68,6 +70,12 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'extreme_temperature', labelZh: '極端溫度', categoryZh: '徒步生存與環境', speechEn: 'Extreme temperature.' },
   { key: 'health_low', labelZh: '血量偏低', categoryZh: '徒步生存與環境', speechEn: 'Health low.' },
   { key: 'blueprint_drop_reminder', labelZh: '藍圖掉落提醒', categoryZh: '合約', speechEn: 'Blueprint drop reminder. This contract can drop a blueprint you do not have.' },
+  { key: 'ship_boarding_status', labelZh: '登船狀態回報', categoryZh: '座艙狀態回報', speechEn: 'Welcome aboard.' },
+  { key: 'deploy_landing_gear', labelZh: '起落架未放下提醒', categoryZh: '飛船警報', speechEn: 'Deploy landing gear.' },
+  { key: 'countermeasures_low', labelZh: '反制措施不足', categoryZh: '飛船警報', speechEn: 'Countermeasures low.' },
+  { key: 'doors_open', labelZh: '船門未關警告', categoryZh: '飛船警報', speechEn: 'Warning. Ship doors are open.' },
+  { key: 'proximity_warning', labelZh: '接近警告', categoryZh: '飛船警報', speechEn: 'Proximity warning.' },
+  { key: 'intoxication_warning', labelZh: '醉酒警告', categoryZh: '徒步生存與環境', speechEn: 'Intoxication level critical.' },
 ];
 
 export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';
@@ -81,4 +89,8 @@ export interface AlertEvent {
   detail: string;
   value: Nullable<number>;
   timestamp: number;
+  /** 組合式自訂語音片段鍵（如 boarding_h2 + num_76 + percent）；缺檔時走 TTS。 */
+  voiceClips?: string[];
+  /** TTS fallback 專用英文台詞（覆寫 cue 預設 speechEn）。 */
+  speechEnOverride?: string;
 }

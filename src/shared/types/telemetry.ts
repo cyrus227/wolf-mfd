@@ -20,6 +20,45 @@ export interface SubsystemState {
   on: Nullable<boolean>;
 }
 
+/** 座艙 annunciator 燈號狀態（4.10.3 gRPC enum；未知/缺欄位 null）。 */
+export type AnnunciatorState =
+  | 'nominal' | 'off' | 'minor_flashing' | 'minor_on' | 'major_flashing' | 'major_on';
+
+export interface Annunciators {
+  pwr: Nullable<AnnunciatorState>;
+  wpn: Nullable<AnnunciatorState>;
+  thr: Nullable<AnnunciatorState>;
+  shld: Nullable<AnnunciatorState>;
+  cool: Nullable<AnnunciatorState>;
+  qdrv: Nullable<AnnunciatorState>;
+  radr: Nullable<AnnunciatorState>;
+  prox: Nullable<AnnunciatorState>;
+  hit: Nullable<AnnunciatorState>;
+  misl: Nullable<AnnunciatorState>;
+}
+
+export interface IfcsState {
+  coupled: Nullable<boolean>;
+  esp: Nullable<boolean>;
+  gSafe: Nullable<boolean>;
+  cruise: Nullable<boolean>;
+  speedLimiter: Nullable<boolean>;
+  proximityAssist: Nullable<boolean>;
+  lightAmplification: Nullable<boolean>;
+}
+
+export interface CountermeasuresState {
+  decoy: Nullable<number>;
+  noise: Nullable<number>;
+}
+
+export interface WeaponsState {
+  presetName: Nullable<string>;
+  gimbalsLocked: Nullable<boolean>;
+  count: Nullable<number>;
+  readyCount: Nullable<number>;
+}
+
 export interface ShipState {
   headingDeg: Nullable<number>;
   radarAltitudeM: Nullable<number>;
@@ -41,6 +80,19 @@ export interface ShipState {
   quantumActive: Nullable<boolean>;
   missileLock: Nullable<boolean>;
   subsystems: SubsystemState[];
+  /** 4.10.3 新增欄位（缺欄位一律 null，不編造）。 */
+  annunciators: Annunciators;
+  manufacturer: Nullable<string>;
+  vehicleType: Nullable<string>;
+  isLanded: Nullable<boolean>;
+  lightsEnabled: Nullable<boolean>;
+  doorsOpen: Nullable<boolean>;
+  doorsLocked: Nullable<boolean>;
+  transformation: Nullable<string>;
+  atmosphericDensity: Nullable<number>;
+  ifcs: IfcsState;
+  countermeasures: CountermeasuresState;
+  weapons: WeaponsState;
 }
 
 export interface CharacterState {
@@ -50,6 +102,12 @@ export interface CharacterState {
   oxygenPercent: Nullable<number>;
   hydrationPercent: Nullable<number>;
   nutritionPercent: Nullable<number>;
+  /** 例如 'seated' / 'walking'（小寫正規化）；缺欄位 null。 */
+  locomotion: Nullable<string>;
+  /** 例如 'pilot' / 'gunner' / 'crew'（小寫正規化）；缺欄位 null。 */
+  crewRole: Nullable<string>;
+  /** 0-100；缺欄位 null。 */
+  intoxicationLevel: Nullable<number>;
 }
 
 export interface EnvironmentState {
@@ -59,6 +117,7 @@ export interface EnvironmentState {
   /** 輻射等級數值（單位依來源，未確認前僅顯示數值）。 */
   radiation: Nullable<number>;
   radiationLabel: Nullable<string>;
+  breathableAtmosphere: Nullable<boolean>;
 }
 
 export interface TelemetrySnapshot {
@@ -115,12 +174,25 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
       qtFuelPercent: null, boostPercent: null, gearDown: null, vtol: null,
       masterMode: null, quantumReady: null, quantumActive: null, missileLock: null,
       subsystems: [],
+      annunciators: {
+        pwr: null, wpn: null, thr: null, shld: null, cool: null,
+        qdrv: null, radr: null, prox: null, hit: null, misl: null,
+      },
+      manufacturer: null, vehicleType: null, isLanded: null, lightsEnabled: null,
+      doorsOpen: null, doorsLocked: null, transformation: null, atmosphericDensity: null,
+      ifcs: {
+        coupled: null, esp: null, gSafe: null, cruise: null,
+        speedLimiter: null, proximityAssist: null, lightAmplification: null,
+      },
+      countermeasures: { decoy: null, noise: null },
+      weapons: { presetName: null, gimbalsLocked: null, count: null, readyCount: null },
     },
     character: {
       healthPercent: null, heartRateBpm: null, bodyTempC: null,
       oxygenPercent: null, hydrationPercent: null, nutritionPercent: null,
+      locomotion: null, crewRole: null, intoxicationLevel: null,
     },
-    environment: { gravityG: null, pressureKpa: null, ambientTempC: null, radiation: null, radiationLabel: null },
+    environment: { gravityG: null, pressureKpa: null, ambientTempC: null, radiation: null, radiationLabel: null, breathableAtmosphere: null },
     walletAuec: null,
     simAttitude: null,
     estimates: {

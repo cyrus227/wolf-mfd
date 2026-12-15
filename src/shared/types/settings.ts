@@ -14,6 +14,8 @@ export interface Thresholds {
   qtFuelLowPercent: number;
   highG: number;
   gpwsRadarAltitudeM: number;
+  /** 起落架未放下提醒雷達高度門檻（m）；低於此高度且低速/下降時提醒。 */
+  gearReminderAltitudeM: number;
   gpwsSinkRateMps: number; // 負值，例如 -18
   oxygenLowPercent: number;
   oxygenCriticalPercent: number;
@@ -34,6 +36,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   qtFuelLowPercent: 15,
   highG: 6,
   gpwsRadarAltitudeM: 150,
+  gearReminderAltitudeM: 50,
   gpwsSinkRateMps: -18,
   oxygenLowPercent: 95,
   oxygenCriticalPercent: 50,

@@ -1,7 +1,10 @@
 import * as fs from 'node:fs';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
-import { TelemetrySnapshot, emptySnapshot } from '../../shared/types';
+import {
+  AnnunciatorState, Annunciators, CountermeasuresState, IfcsState,
+  TelemetrySnapshot, WeaponsState, emptySnapshot,
+} from '../../shared/types';
 
 // gRPC Telemetry client（唯讀）：
 // - 不內建、不打包從 StarCitizen.exe 擷取的 CIG .proto；使用者自備外部 .proto 路徑熱載入。
@@ -101,8 +104,23 @@ function getPath(root: unknown, path: string): unknown {
   return cur;
 }
 
+/**
+ * Availability 包裝：{available:false,...} = 無資料（undefined）；
+ * {available:true, value/current/state} 取內層值。無 available 欄位原樣回傳。
+ */
+function unwrapAvailability(v: unknown): unknown {
+  if (!isObj(v)) return v;
+  const avail = v.available ?? v.is_available ?? v.isAvailable ?? v.has_value ?? v.hasValue;
+  if (typeof avail === 'boolean') {
+    if (!avail) return undefined;
+    return v.value ?? v.current ?? v.state ?? v.data ?? v;
+  }
+  return v;
+}
+
 /** 數值 | 數字字串 | {current} → number；FLT_MAX 哨兵（>1e30）視為 null。 */
 function asNum(v: unknown): number | null {
+  v = unwrapAvailability(v);
   if (isObj(v)) return asNum(v.current);
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
   return Number.isFinite(n) && Math.abs(n) <= 1e30 ? n : null;
@@ -119,21 +137,36 @@ function ratioPct(v: unknown): number | null {
 }
 
 function asBool(v: unknown): boolean | null {
+  v = unwrapAvailability(v);
   if (typeof v === 'boolean') return v;
   if (typeof v === 'number') return v !== 0;
   if (typeof v === 'string') {
     const t = v.trim().toUpperCase();
-    if (['TRUE', 'ON', 'DEPLOYED', 'DEPLOYING', 'ACTIVE', 'ENGAGED'].includes(t)) return true;
-    if (['FALSE', 'OFF', 'RETRACTED', 'RETRACTING', 'INACTIVE', 'DISENGAGED'].includes(t)) return false;
+    if (['TRUE', 'ON', 'DEPLOYED', 'DEPLOYING', 'ACTIVE', 'ENGAGED', 'ENABLED', 'OPEN', 'LOCKED'].includes(t)) return true;
+    if (['FALSE', 'OFF', 'RETRACTED', 'RETRACTING', 'INACTIVE', 'DISENGAGED', 'DISABLED', 'CLOSED', 'UNLOCKED'].includes(t)) return false;
   }
-  if (isObj(v)) return asBool(v.on ?? v.enabled ?? v.active ?? v.state);
+  if (isObj(v)) return asBool(v.on ?? v.enabled ?? v.active ?? v.state ?? v.value);
   return null;
 }
 
 function asStr(v: unknown): string | null {
+  v = unwrapAvailability(v);
   if (typeof v === 'string' && v.trim() !== '') return v;
-  if (isObj(v)) return asStr(v.mode ?? v.name ?? v.state);
+  if (isObj(v)) return asStr(v.mode ?? v.name ?? v.state ?? v.value);
   return null;
+}
+
+/** 小寫 snake_case 正規化（enum 字串用）；缺值 null。 */
+function asEnumStr(v: unknown): string | null {
+  const raw = asStr(v);
+  return raw === null ? null : raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+/** 計數欄位：數值 | {count/remaining/available_count/current/value} → number。 */
+function asCount(v: unknown): number | null {
+  v = unwrapAvailability(v);
+  if (isObj(v)) return asNum(v.count ?? v.remaining ?? v.available_count ?? v.current ?? v.value);
+  return asNum(v);
 }
 
 /** 護盾 faces：元素可為數值、{current,max}、{percent/value/level}。 */
@@ -165,18 +198,136 @@ function subsystemsFrom(power: unknown): { name: string; on: boolean | null }[] 
   return out;
 }
 
-function missileFromAnnunciators(ann: unknown): boolean | null {
-  if (!isObj(ann)) return null;
-  for (const [k, v] of Object.entries(ann)) {
-    if (!/misl|missile/i.test(k)) continue;
-    if (isObj(v)) {
-      const major = asBool(v.major_on); const minor = asBool(v.minor_on);
-      if (major !== null || minor !== null) return major === true || minor === true;
-    }
-    const b = asBool(v);
-    if (b !== null) return b;
+// ---- 4.10.3 新增欄位解析（annunciators / IFCS / 反制 / 武器）----
+// proto3 string enum（enums:String）、numeric enum、Availability 包裝、
+// legacy 物件形狀（{major_on, minor_on} 等）皆支援；對不到維持 null。
+
+const ANNUNCIATOR_ORDER: AnnunciatorState[] = [
+  'nominal', 'off', 'minor_flashing', 'minor_on', 'major_flashing', 'major_on',
+];
+
+export function asAnnunciator(v: unknown): AnnunciatorState | null {
+  v = unwrapAvailability(v);
+  if (typeof v === 'number') {
+    return Number.isInteger(v) ? ANNUNCIATOR_ORDER[v] ?? null : null;
+  }
+  if (typeof v === 'boolean') return v ? 'major_on' : 'off';
+  if (typeof v === 'string') {
+    const t = v.trim().toLowerCase().replace(/[\s-]+/g, '_')
+      .replace(/^(annunciator_state_|annunciator_|state_|ann_)/, '');
+    if ((ANNUNCIATOR_ORDER as string[]).includes(t)) return t as AnnunciatorState;
+    if (t === 'minor') return 'minor_on';
+    if (t === 'major') return 'major_on';
+    if (t === 'flashing_minor') return 'minor_flashing';
+    if (t === 'flashing_major') return 'major_flashing';
+    return null;
+  }
+  if (isObj(v)) {
+    const inner = asAnnunciator(v.state ?? v.status ?? v.value ?? v.mode);
+    if (inner !== null) return inner;
+    // legacy 布林欄位形狀：嚴重度優先序 major_flashing > major_on > minor_* > off > nominal
+    if (asBool(v.major_flashing) === true) return 'major_flashing';
+    if (asBool(v.major_on) === true) return 'major_on';
+    if (asBool(v.minor_flashing) === true) return 'minor_flashing';
+    if (asBool(v.minor_on) === true) return 'minor_on';
+    if (asBool(v.off) === true) return 'off';
+    if (asBool(v.nominal) === true) return 'nominal';
+    if (v.major_on !== undefined || v.minor_on !== undefined
+      || v.major_flashing !== undefined || v.minor_flashing !== undefined) return 'nominal';
   }
   return null;
+}
+
+const ANNUNCIATOR_ALIASES: [keyof Annunciators, string[]][] = [
+  ['pwr', ['pwr', 'power']],
+  ['wpn', ['wpn', 'weapons', 'weapon']],
+  ['thr', ['thr', 'thrusters', 'thrust']],
+  ['shld', ['shld', 'shields', 'shield']],
+  ['cool', ['cool', 'cooling', 'coolers']],
+  ['qdrv', ['qdrv', 'quantum_drive', 'qdrive', 'quantum']],
+  ['radr', ['radr', 'radar']],
+  ['prox', ['prox', 'proximity']],
+  ['hit', ['hit']],
+  ['misl', ['misl', 'missile', 'missiles']],
+];
+
+export function annunciatorsFrom(ann: unknown): Annunciators {
+  const out = emptySnapshot().ship.annunciators;
+  if (!isObj(ann)) return out;
+  for (const [key, aliases] of ANNUNCIATOR_ALIASES) {
+    for (const alias of aliases) {
+      if (alias in ann) { out[key] = asAnnunciator(ann[alias]); break; }
+    }
+  }
+  return out;
+}
+
+function missileFromAnnunciators(ann: unknown): boolean | null {
+  const misl = annunciatorsFrom(ann).misl;
+  if (misl === null) return null;
+  return misl.startsWith('minor_') || misl.startsWith('major_');
+}
+
+function ifcsFrom(candidates: unknown[], vehicle: unknown): IfcsState {
+  const obj = candidates.find((c) => isObj(c)) as AnyObj | undefined;
+  const field = (aliases: string[]): boolean | null => {
+    if (obj) {
+      for (const a of aliases) if (a in obj) return asBool(obj[a]);
+      return null;
+    }
+    return pickBool(vehicle, aliases);
+  };
+  return {
+    coupled: field(['coupled', 'coupled_mode', 'is_coupled']),
+    esp: field(['esp', 'esp_enabled']),
+    gSafe: field(['g_safe', 'gsafe', 'gSafe', 'g_safe_enabled']),
+    cruise: field(['cruise', 'cruise_control', 'cruise_enabled']),
+    speedLimiter: field(['speed_limiter', 'speedLimiter', 'limiter', 'speed_limiter_enabled']),
+    proximityAssist: field(['proximity_assist', 'proximityAssist', 'prox_assist']),
+    lightAmplification: field(['light_amplification', 'lightAmplification', 'light_amp']),
+  };
+}
+
+function countermeasuresFrom(cm: unknown, vehicle: unknown): CountermeasuresState {
+  if (isObj(cm)) {
+    return {
+      decoy: asCount(cm.decoy ?? cm.decoys ?? cm.decoy_count),
+      noise: asCount(cm.noise ?? cm.noises ?? cm.noise_count),
+    };
+  }
+  return {
+    decoy: pickNumber(vehicle, ['decoy_count', 'decoys', 'decoy']),
+    noise: pickNumber(vehicle, ['noise_count', 'noises', 'noise']),
+  };
+}
+
+function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
+  if (Array.isArray(w)) {
+    const readyKnown = w.some((i) => isObj(i) && ('ready' in i || 'is_ready' in i));
+    const first = w.find((i) => isObj(i)) as AnyObj | undefined;
+    return {
+      presetName: first ? asStr(first.preset_name ?? first.presetName ?? first.preset) : null,
+      gimbalsLocked: pickBool(vehicle, ['gimbals_locked', 'gimbal_locked', 'gimbalsLocked']),
+      count: w.length,
+      readyCount: readyKnown
+        ? w.filter((i) => isObj(i) && asBool(i.ready ?? i.is_ready) === true).length
+        : null,
+    };
+  }
+  if (isObj(w)) {
+    return {
+      presetName: asStr(w.preset_name ?? w.presetName ?? w.preset ?? w.name),
+      gimbalsLocked: asBool(w.gimbals_locked ?? w.gimbal_locked ?? w.gimbalsLocked ?? w.locked),
+      count: asCount(w.count ?? w.total ?? w.weapon_count),
+      readyCount: asCount(w.ready_count ?? w.readyCount ?? w.ready),
+    };
+  }
+  return {
+    presetName: pickString(vehicle, ['weapon_preset', 'preset_name', 'presetName']),
+    gimbalsLocked: pickBool(vehicle, ['gimbals_locked', 'gimbal_locked', 'gimbalsLocked']),
+    count: pickNumber(vehicle, ['weapon_count', 'weapons_count']),
+    readyCount: pickNumber(vehicle, ['weapons_ready_count', 'ready_weapon_count']),
+  };
 }
 
 /**
@@ -246,6 +397,54 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     missileLock: missileFromAnnunciators(getPath(vState, 'annunciators'))
       ?? pickBool(vehicle ?? msg, ['missile_lock', 'missileLock', 'missile_warning', 'locked_by_missile']),
     subsystems: subsystemsFrom(getPath(vState, 'power')),
+    annunciators: annunciatorsFrom(getPath(vState, 'annunciators')),
+    manufacturer: asStr(getPath(vState, 'manufacturer'))
+      ?? pickString(vehicle ?? msg, ['manufacturer', 'manufacturer_name', 'make']),
+    vehicleType: asStr(getPath(vState, 'vehicle_type'))
+      ?? pickString(vehicle ?? msg, ['vehicle_type', 'vehicleType', 'ship_type', 'vehicle_class']),
+    isLanded: asBool(getPath(fState, 'is_landed')) ?? asBool(getPath(vState, 'is_landed'))
+      ?? pickBool(vehicle ?? msg, ['is_landed', 'isLanded', 'landed']),
+    lightsEnabled: asBool(getPath(vState, 'lights_enabled')) ?? asBool(getPath(fState, 'lights'))
+      ?? asBool(getPath(vState, 'lights'))
+      ?? pickBool(vehicle ?? msg, ['lights_enabled', 'lightsEnabled', 'lights_on', 'exterior_lights']),
+    doorsOpen: (() => {
+      const doors = getPath(vState, 'doors') ?? getPath(fState, 'doors');
+      if (isObj(doors)) {
+        const open = asBool(doors.open ?? doors.is_open);
+        if (open !== null) return open;
+        const st = asEnumStr(doors.state ?? doors.status);
+        if (st === 'open' || st === 'opening') return true;
+        if (st === 'closed' || st === 'closing' || st === 'locked') return false;
+      }
+      return pickBool(vehicle ?? msg, ['doors_open', 'doorsOpen', 'door_open', 'is_door_open']);
+    })(),
+    doorsLocked: (() => {
+      const doors = getPath(vState, 'doors') ?? getPath(fState, 'doors');
+      if (isObj(doors)) {
+        const locked = asBool(doors.locked ?? doors.is_locked);
+        if (locked !== null) return locked;
+        const st = asEnumStr(doors.state ?? doors.status);
+        if (st === 'locked') return true;
+        if (st === 'unlocked' || st === 'open') return false;
+      }
+      return pickBool(vehicle ?? msg, ['doors_locked', 'doorsLocked', 'door_locked', 'is_door_locked']);
+    })(),
+    transformation: asEnumStr(getPath(vState, 'transformation'))
+      ?? asEnumStr(getPath(fState, 'transformation'))
+      ?? asEnumStr(pickString(vehicle ?? msg, ['transformation_state', 'transformationState'])),
+    atmosphericDensity: asNum(getPath(inst, 'atmospheric_density'))
+      ?? asNum(getPath(vState, 'atmospheric_density'))
+      ?? asNum(getPath(env, 'atmospheric_density'))
+      ?? pickNumber(vehicle ?? msg, ['atmospheric_density', 'atmosphericDensity', 'air_density']),
+    ifcs: ifcsFrom([
+      getPath(vState, 'ifcs'), getPath(fState, 'ifcs'),
+      getPath(flight, 'ifcs'), getPath(vState, 'flight.ifcs'),
+    ], vehicle ?? msg),
+    countermeasures: countermeasuresFrom(
+      getPath(vState, 'countermeasures') ?? getPath(vState, 'weapons.countermeasures'),
+      vehicle ?? msg,
+    ),
+    weapons: weaponsFrom(getPath(vState, 'weapons') ?? getPath(vState, 'weapon'), vehicle ?? msg),
   };
   // 引擎/電力關閉時燃料回傳 0（實機）：視為未知，不觸發 fuel 語音、不顯示 0%。
   const powerOff = snap.ship.subsystems.some((x) => (x.name === '引擎' || x.name === '電力核心') && x.on === false);
@@ -259,6 +458,12 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     oxygenPercent: ratioPct(getPath(vitals, 'oxygen')) ?? pct(pickNumber(actor ?? msg, ['oxygen_percent', 'oxygenPercent', 'o2_percent'])),
     hydrationPercent: ratioPct(getPath(vitals, 'thirst')) ?? pct(pickNumber(actor ?? msg, ['hydration_percent', 'hydrationPercent', 'hydration', 'water_percent'])),
     nutritionPercent: ratioPct(getPath(vitals, 'hunger')) ?? pct(pickNumber(actor ?? msg, ['nutrition_percent', 'nutritionPercent', 'nutrition', 'food_percent'])),
+    locomotion: asEnumStr(getPath(actor, 'state.locomotion'))
+      ?? asEnumStr(pickString(actor ?? msg, ['locomotion', 'locomotion_state', 'movement_state'])),
+    crewRole: asEnumStr(getPath(actor, 'state.crew_role'))
+      ?? asEnumStr(pickString(actor ?? msg, ['crew_role', 'crewRole', 'seat_role'])),
+    intoxicationLevel: ratioPct(getPath(vitals, 'intoxication_level') ?? getPath(vitals, 'intoxication'))
+      ?? pct(pickNumber(actor ?? msg, ['intoxication_level', 'intoxicationLevel', 'intoxication'])),
   };
   snap.environment = {
     gravityG: asNum(getPath(vitals, 'gravity')) ?? pickNumber(actor ?? msg, ['gravity', 'gravity_g', 'gravityG']),
@@ -266,6 +471,8 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     ambientTempC: asNum(getPath(env, 'external_temperature')) ?? pickNumber(actor ?? msg, ['ambient_temp', 'ambientTemp', 'temperature', 'env_temperature']),
     radiation: asNum(getPath(env, 'ambient_radiation_rate')) ?? pickNumber(actor ?? msg, ['radiation', 'radiation_level', 'radiationLevel']),
     radiationLabel: pickString(actor ?? msg, ['radiation_label', 'radiationLabel']),
+    breathableAtmosphere: asBool(getPath(env, 'breathable_atmosphere'))
+      ?? pickBool(actor ?? msg, ['breathable_atmosphere', 'breathableAtmosphere', 'breathable']),
   };
   return snap;
 }

@@ -11,6 +11,7 @@ const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[
   { key: 'qtFuelLowPercent', label: 'QT 燃料不足 %' },
   { key: 'highG', label: '高 G 力門檻 G', step: 0.5 },
   { key: 'gpwsRadarAltitudeM', label: 'GPWS 雷達高度門檻 m' },
+  { key: 'gearReminderAltitudeM', label: '起落架提醒高度 m' },
   { key: 'gpwsSinkRateMps', label: 'GPWS 下墜率門檻 m/s（負值）' },
   { key: 'oxygenLowPercent', label: '氧氣不足 %' },
   { key: 'oxygenCriticalPercent', label: '氧氣危急 %' },
@@ -66,7 +67,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
         {profileShip && (
           <>
             <div className="cue-grid">
-              {THRESHOLD_FIELDS.slice(0, 8).map((f) => (
+              {THRESHOLD_FIELDS.slice(0, 9).map((f) => (
                 <div className="setting-row" key={f.key} style={{ borderBottom: 'none' }}>
                   <label>{f.label}</label>
                   <input type="number" step={f.step ?? 1} style={{ width: 96 }}

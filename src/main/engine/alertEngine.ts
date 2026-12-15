@@ -10,11 +10,19 @@ import {
 const COMBAT_KEYS = new Set<VoiceCueKey>([
   'shields_low', 'shields_critical', 'hull_critical', 'pull_up', 'terrain',
   'sink_rate', 'missile_lock', 'high_g', 'oxygen_critical', 'health_low', 'brake_now',
+  'countermeasures_low', 'proximity_warning',
 ]);
 
 interface RuleState {
   since: number | null; // 條件成立起始時間（debounce）
   lastFired: number;
+}
+
+/** 百分比數字片段鍵（與語音引擎 percentFragmentKeys 相同組合規則）。 */
+function percentClipKeys(value: number): string[] {
+  const n = Math.max(0, Math.min(100, Math.round(value)));
+  if (n < 20 || n === 100 || n % 10 === 0) return [`num_${n}`, 'percent'];
+  return [`num_${Math.floor(n / 10) * 10}`, `num_${n % 10}`, 'percent'];
 }
 
 let seq = 0;
@@ -43,6 +51,17 @@ export class AlertEngine {
   // fuel_endurance_low：跨入低門檻的邊緣觸發；回升至門檻+5 分鐘才重新武裝（遲滯防估算抖動）。
   private fuelEnduranceArmed: boolean | null = null; // null = 尚未觀測到估算值
   private fuelEnduranceSince: number | null = null;
+  // ship_boarding_status：只認 false -> true 邊緣，延遲 1.5 秒等船欄位填入。
+  private prevInShip: boolean | null = null;
+  private boardingPendingSince: number | null = null;
+  private boardingLastFired = Number.NEGATIVE_INFINITY;
+  // deploy_landing_gear：gear true -> false 後 60 秒抑制（起飛收輪不提醒）。
+  private prevGearDown: boolean | null = null;
+  private gearRetractedAt = Number.NEGATIVE_INFINITY;
+  // countermeasures_low：曾高於門檻才算「耗低」；離船/換船重置。
+  private sawDecoyAbove3 = false;
+  private sawNoiseAbove1 = false;
+  private prevShipName: string | null = null;
 
   reset(): void {
     this.rules.clear();
@@ -52,6 +71,14 @@ export class AlertEngine {
     this.shieldRestoredLastFired = Number.NEGATIVE_INFINITY;
     this.fuelEnduranceArmed = null;
     this.fuelEnduranceSince = null;
+    this.prevInShip = null;
+    this.boardingPendingSince = null;
+    this.boardingLastFired = Number.NEGATIVE_INFINITY;
+    this.prevGearDown = null;
+    this.gearRetractedAt = Number.NEGATIVE_INFINITY;
+    this.sawDecoyAbove3 = false;
+    this.sawNoiseAbove1 = false;
+    this.prevShipName = null;
   }
 
   /** 條件型警報：debounceMs 持續成立才觸發，cooldownMs 內不重複。 */
@@ -76,6 +103,21 @@ export class AlertEngine {
     const s = snapshot.ship;
     const c = snapshot.character;
     const e = snapshot.environment;
+
+    // 跨幀追蹤先行：countermeasures saw 旗標離船/換船重置；
+    // gear 收起時刻供 deploy_landing_gear 60 秒抑制。
+    if (snapshot.inShip === false) {
+      this.sawDecoyAbove3 = false;
+      this.sawNoiseAbove1 = false;
+    }
+    if (snapshot.shipName !== null && this.prevShipName !== null
+      && snapshot.shipName !== this.prevShipName) {
+      this.sawDecoyAbove3 = false;
+      this.sawNoiseAbove1 = false;
+    }
+    if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
+    if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
+    if (s.gearDown !== null) this.prevGearDown = s.gearDown;
 
     if (snapshot.inShip) {
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
@@ -184,6 +226,41 @@ export class AlertEngine {
         brakingContext && margin > 5 && margin <= 15,
         `煞車餘裕 ${margin?.toFixed(0)} 秒`, null, now, 0, 20000);
 
+      // ---- 4.10.3 新增警報 ----
+      const notCrew = c.crewRole !== 'gunner' && c.crewRole !== 'crew';
+
+      // deploy_landing_gear：低空 + 低速或下降 + 未放輪（收輪後 60 秒抑制）。
+      this.check(out, 'deploy_landing_gear', 'CAUTION',
+        notCrew && s.gearDown === false
+          && ra !== null && ra < t.gearReminderAltitudeM
+          && ((spd !== null && spd < 60) || (vs !== null && vs < -0.5))
+          && now - this.gearRetractedAt >= 60000,
+        `雷達高度 ${ra?.toFixed(0)} m · 起落架未放下`, ra, now, 1500, 20000);
+
+      // countermeasures_low：曾高於門檻後耗低才警告（開機已低不誤報）。
+      const decoy = s.countermeasures.decoy;
+      const noise = s.countermeasures.noise;
+      if (decoy !== null && decoy > 3) this.sawDecoyAbove3 = true;
+      if (noise !== null && noise > 1) this.sawNoiseAbove1 = true;
+      const decoyLow = decoy !== null && decoy <= 3 && this.sawDecoyAbove3;
+      const noiseLow = noise !== null && noise <= 1 && this.sawNoiseAbove1;
+      this.check(out, 'countermeasures_low', 'CAUTION', decoyLow || noiseLow,
+        [decoyLow ? `Decoy ${decoy}` : null, noiseLow ? `Noise ${noise}` : null]
+          .filter(Boolean).join(' · '),
+        decoyLow ? decoy : noise, now, 800, 30000);
+
+      // doors_open：未落地且移動中/高空時船門開啟。
+      this.check(out, 'doors_open', 'CAUTION',
+        notCrew && s.doorsOpen === true && s.isLanded !== true
+          && ((spd !== null && spd > 10) || (ra !== null && ra > 15)),
+        '船門開啟', null, now, 2000, 30000);
+
+      // proximity_warning：prox annunciator major 才警告。
+      const prox = s.annunciators.prox;
+      this.check(out, 'proximity_warning', 'CAUTION',
+        prox === 'major_on' || prox === 'major_flashing',
+        '接近警告（PROX）', null, now, 300, 10000);
+
       // 座艙狀態變化 callout（欄位存在才觸發，首次觀測不播報）
       const p = this.prev;
       if (s.gearDown !== null && p.gearDown !== null && s.gearDown !== p.gearDown) {
@@ -234,6 +311,48 @@ export class AlertEngine {
     this.check(out, 'extreme_temperature', 'CAUTION',
       temp !== null && (temp < t.tempLowC || temp > t.tempHighC),
       `環境溫度 ${temp?.toFixed(0)} °C`, temp, now, 3000, 120000);
+
+    // intoxication_warning：醉酒等級 >= 80（船上/徒步皆監測）。
+    this.check(out, 'intoxication_warning', 'CAUTION',
+      c.intoxicationLevel !== null && c.intoxicationLevel >= 80,
+      `醉酒等級 ${c.intoxicationLevel?.toFixed(0)}`, c.intoxicationLevel, now, 1500, 60000);
+
+    // ship_boarding_status：僅 false -> true 邊緣（null -> true 開機/重連不觸發），
+    // 等 1.5 秒讓船欄位填入後回報；全 null 靜默；15 秒 cooldown。
+    if (this.prevInShip === false && snapshot.inShip === true) {
+      this.boardingPendingSince = now;
+    }
+    if (snapshot.inShip === false) this.boardingPendingSince = null;
+    if (this.boardingPendingSince !== null && snapshot.inShip === true
+      && now - this.boardingPendingSince >= 1500) {
+      this.boardingPendingSince = null;
+      if (now - this.boardingLastFired >= 15000) {
+        const parts: { clip: string; speech: string; detail: string; value: number }[] = [];
+        if (s.h2FuelPercent !== null) {
+          parts.push({ clip: 'boarding_h2', speech: 'Welcome aboard. Hydrogen fuel at', detail: `H2 ${Math.round(s.h2FuelPercent)}%`, value: s.h2FuelPercent });
+        }
+        if (s.qtFuelPercent !== null) {
+          parts.push({ clip: 'boarding_qt', speech: 'Quantum fuel at', detail: `QT ${Math.round(s.qtFuelPercent)}%`, value: s.qtFuelPercent });
+        }
+        if (s.hullPercent !== null && s.hullPercent < 99) {
+          parts.push({ clip: 'boarding_hull_damaged', speech: 'Warning. Hull damaged, at', detail: `船體 ${Math.round(s.hullPercent)}%`, value: s.hullPercent });
+        }
+        if (parts.length) {
+          this.boardingLastFired = now;
+          const alert = makeAlert('ship_boarding_status', 'INFO',
+            parts.map((x) => x.detail).join(' · '), null, now);
+          alert.voiceClips = parts.flatMap((x) => [
+            x.clip,
+            ...percentClipKeys(x.value),
+          ]);
+          alert.speechEnOverride = parts
+            .map((x) => `${x.speech} ${Math.round(x.value)} percent.`)
+            .join(' ');
+          out.push(alert);
+        }
+      }
+    }
+    if (snapshot.inShip !== null) this.prevInShip = snapshot.inShip;
 
     if (!settings.combatFocus) return out;
     // 戰鬥專注：過濾 INFO 與非戰鬥 CAUTION，保留 CRITICAL 與戰鬥相關。
