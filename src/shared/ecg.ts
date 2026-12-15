@@ -30,17 +30,38 @@ export function ecgBpmColor(bpm: number | null | undefined): string {
 export interface EcgColumnPeak { min: number; max: number }
 
 /**
- * 單一像素欄的 peak-preserving 取樣：在欄位 phase 範圍內 oversample，
- * 保留 min/max 包絡，窄 R 波（寬 ~0.008 phase）在高 BPM 不縮水。
- * phaseSpan 為該欄涵蓋的 phase 寬度（心搏數）。
+ * 生理時間軸 ECG（以實際秒數定義 P-QRS-T 寬度）：
+ * 在 ~130 BPM 以下波群寬度維持固定秒數（只縮短心跳間平線休止期，不把波群壓扁），
+ * 極高心率（>130 BPM）才等比微調避免 T 波撞到下一拍 P 波。
  */
-export function ecgColumnPeak(centerPhase: number, phaseSpan: number): EcgColumnPeak {
+export function ecgValuePhysio(phase: number, bps: number): number {
+  if (bps <= 0) return 0;
+  const periodSec = 1 / bps;
+  const t = (((phase % 1) + 1) % 1) * periodSec;
+  const scale = Math.min(1, periodSec / 0.46);
+  const ts = t / scale;
+  return (
+    gauss(ts, 0.10, 0.017, 0.14) +   // P 波
+    gauss(ts, 0.195, 0.006, -0.12) + // Q
+    gauss(ts, 0.212, 0.0065, 1.0) +  // R
+    gauss(ts, 0.230, 0.007, -0.24) + // S
+    gauss(ts, 0.355, 0.027, 0.26)    // T 波
+  );
+}
+
+/**
+ * 單一像素欄的 peak-preserving 取樣：在欄位 phase 範圍內 oversample，
+ * 保留 min/max 包絡，窄 R 波在高 BPM 不縮水。
+ * phaseSpan 為該欄涵蓋的 phase 寬度（心搏數）；傳入 bps 時使用生理固定秒數波群。
+ */
+export function ecgColumnPeak(centerPhase: number, phaseSpan: number, bps?: number): EcgColumnPeak {
   const span = Math.abs(phaseSpan);
   const subSteps = Math.min(64, Math.max(8, Math.ceil(span / 0.002)));
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i <= subSteps; i++) {
-    const v = ecgValue(centerPhase - span / 2 + (span * i) / subSteps);
+    const p = centerPhase - span / 2 + (span * i) / subSteps;
+    const v = bps && bps > 0 ? ecgValuePhysio(p, bps) : ecgValue(p);
     if (v < min) min = v;
     if (v > max) max = v;
   }
@@ -64,7 +85,7 @@ export function ecgPeakColumns(
   const phaseSpan = (windowSec * bps) / columns;
   for (let x = 0; x < columns; x++) {
     const center = endPhase - ((columns - 1 - x) + 0.5) * phaseSpan;
-    out.push(ecgColumnPeak(center, phaseSpan));
+    out.push(ecgColumnPeak(center, phaseSpan, bps));
   }
   return out;
 }

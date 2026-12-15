@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Activity, Thermometer } from 'lucide-react';
 import { AppState, fmtNum, Thresholds } from '../../shared/types';
 import { VitalBar } from './components';
-import { beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValue } from '../../shared/ecg';
+import { beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio } from '../../shared/ecg';
 
 export function bodyTempState(
   tempC: number | null,
@@ -23,32 +23,88 @@ function hexAlpha(hex: string, alpha: number): string {
 }
 
 /**
- * 醫院病人監視器 ECG：左→右 phosphor sweep（~4 秒一圈）、亮 leading dot、
+ * 醫院病人監視器 ECG：左→右持久緩衝 phosphor sweep（~4 秒一圈）、亮 leading dot、
  * cursor 前方 11% dark erase gap、後方 phosphor decay、faint medical grid。
- * 每像素欄 peak-preserving oversample，高 BPM R 波不縮水。
+ * 已畫出的欄位凍結在緩衝區，BPM 變動時舊波絕不滑動或縮放，只由掃描頭逐欄覆寫新心率。
  */
 function EcgCanvas({ bpm }: { bpm: number | null }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const bpmRef = useRef(bpm);
   bpmRef.current = bpm;
   useEffect(() => {
+    const wrap = wrapRef.current;
     const canvas = ref.current;
-    if (!canvas) return;
+    if (!wrap || !canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    let raf = 0; let phase = 0; let last = performance.now();
+
+    let raf = 0;
+    let phase = 0;
+    let last = performance.now();
     const WINDOW_SEC = 4;
+
+    let bufW = 0;
+    let bufMin = new Float32Array(0);
+    let bufMax = new Float32Array(0);
+    let sweepFloat = 0;
+    let prevCol = 0;
+    let lastDotVal = 0;
+
+    const resetBuffer = (w: number) => {
+      bufW = w;
+      bufMin = new Float32Array(w).fill(Number.NaN);
+      bufMax = new Float32Array(w).fill(Number.NaN);
+      sweepFloat = 0;
+      prevCol = 0;
+      lastDotVal = 0;
+    };
+
     const draw = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const bps = beatsPerSecond(bpmRef.current);
-      phase += bps * dt;
-      const w = Math.floor(canvas.clientWidth), h = canvas.clientHeight;
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+      last = now;
+      const w = Math.max(1, Math.round(wrap.clientWidth));
+      const h = Math.max(1, Math.round(wrap.clientHeight));
       const dpr = window.devicePixelRatio || 1;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      const targetW = Math.round(w * dpr);
+      const targetH = Math.round(h * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
+      if (bufW !== w) resetBuffer(w);
+
+      const bps = beatsPerSecond(bpmRef.current);
+      const nextSweep = sweepFloat + (dt / WINDOW_SEC) * w;
+      const colsCrossed = Math.min(w, Math.floor(nextSweep) - Math.floor(sweepFloat));
+      const phaseSpan = bps > 0 ? (WINDOW_SEC * bps) / w : 0;
+
+      if (colsCrossed > 0) {
+        const startPhase = phase;
+        const totalPhaseDelta = bps * dt;
+        for (let i = 1; i <= colsCrossed; i++) {
+          const col = (prevCol + i) % w;
+          const frac = i / colsCrossed;
+          const colPhase = startPhase + totalPhaseDelta * frac;
+          if (bps > 0) {
+            const peak = ecgColumnPeak(colPhase, phaseSpan, bps);
+            bufMin[col] = peak.min;
+            bufMax[col] = peak.max;
+            lastDotVal = ecgValuePhysio(colPhase, bps);
+          } else {
+            bufMin[col] = 0;
+            bufMax[col] = 0;
+            lastDotVal = 0;
+          }
+        }
+        prevCol = (prevCol + colsCrossed) % w;
+      }
+      phase += bps * dt;
+      sweepFloat = nextSweep % w;
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
+
       // faint medical grid
       ctx.strokeStyle = 'rgba(56, 232, 255, 0.06)';
       ctx.lineWidth = 1;
@@ -59,32 +115,30 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
 
       const mid = h * 0.62, amp = h * 0.52;
       const color = ecgBpmColor(bpmRef.current);
-      const sweepX = ((now / (WINDOW_SEC * 1000)) % 1) * w;
-      const gapPx = w * 0.11; // cursor 前方 erase gap
-      const phaseSpan = bps > 0 ? (WINDOW_SEC * bps) / Math.max(1, w) : 0;
-      ctx.lineWidth = 2; ctx.lineCap = 'round';
+      const gapPx = Math.max(8, Math.round(w * 0.11)); // cursor 前方 erase gap
+
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
       for (let x = 0; x < w; x++) {
-        const ahead = (x - sweepX + w) % w;
-        if (ahead < gapPx) continue; // erase gap：不畫
-        const behind = (sweepX - x + w) % w;
-        const ageSec = (behind / w) * WINDOW_SEC;
-        const alpha = 0.28 + 0.72 * (1 - ageSec / WINDOW_SEC);
-        const peak = bps > 0
-          ? ecgColumnPeak(phase - ageSec * bps, phaseSpan)
-          : { min: 0, max: 0 };
+        if (Number.isNaN(bufMin[x])) continue;
+        const ahead = (x - prevCol + w) % w;
+        if (ahead > 0 && ahead <= gapPx) continue; // erase gap：不畫
+        const behind = (prevCol - x + w) % w;
+        const alpha = 0.28 + 0.72 * (1 - behind / w);
         ctx.strokeStyle = hexAlpha(color, alpha);
         ctx.beginPath();
-        ctx.moveTo(x + 0.5, mid - peak.max * amp);
-        ctx.lineTo(x + 0.5, mid - peak.min * amp + 0.5);
+        ctx.moveTo(x + 0.5, mid - bufMax[x] * amp);
+        ctx.lineTo(x + 0.5, mid - bufMin[x] * amp + 0.5);
         ctx.stroke();
       }
+
       // bright leading dot
-      const dotY = mid - (bps > 0 ? ecgValue(phase) : 0) * amp;
+      const dotY = mid - lastDotVal * amp;
       ctx.save();
       ctx.shadowColor = color; ctx.shadowBlur = 10;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(sweepX, dotY, 3, 0, Math.PI * 2);
+      ctx.arc(prevCol + 0.5, dotY, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       raf = requestAnimationFrame(draw);
@@ -92,7 +146,11 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, []);
-  return <canvas ref={ref} className="heart-wave" aria-hidden="true" />;
+  return (
+    <div ref={wrapRef} className="ecg-wrap" aria-hidden="true">
+      <canvas ref={ref} className="heart-wave" />
+    </div>
+  );
 }
 
 export function SuitHudView({ state }: { state: AppState }) {
