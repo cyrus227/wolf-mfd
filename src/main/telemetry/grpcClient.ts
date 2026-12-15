@@ -1,7 +1,10 @@
 import * as fs from 'node:fs';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
-import { TelemetrySnapshot, emptySnapshot } from '../../shared/types';
+import {
+  AnnunciatorState, Annunciators, CountermeasuresState, IfcsState,
+  TelemetrySnapshot, WeaponsState, emptySnapshot,
+} from '../../shared/types';
 
 // gRPC Telemetry client（唯讀）：
 // - 不內建、不打包從 StarCitizen.exe 擷取的 CIG .proto；使用者自備外部 .proto 路徑熱載入。
@@ -101,8 +104,23 @@ function getPath(root: unknown, path: string): unknown {
   return cur;
 }
 
+/**
+ * Availability 包裝：{available:false,...} = 無資料（undefined）；
+ * {available:true, value/current/state} 取內層值。無 available 欄位原樣回傳。
+ */
+function unwrapAvailability(v: unknown): unknown {
+  if (!isObj(v)) return v;
+  const avail = v.available ?? v.is_available ?? v.isAvailable ?? v.has_value ?? v.hasValue;
+  if (typeof avail === 'boolean') {
+    if (!avail) return undefined;
+    return v.value ?? v.current ?? v.state ?? v.data ?? v;
+  }
+  return v;
+}
+
 /** 數值 | 數字字串 | {current} → number；FLT_MAX 哨兵（>1e30）視為 null。 */
 function asNum(v: unknown): number | null {
+  v = unwrapAvailability(v);
   if (isObj(v)) return asNum(v.current);
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
   return Number.isFinite(n) && Math.abs(n) <= 1e30 ? n : null;
@@ -119,21 +137,51 @@ function ratioPct(v: unknown): number | null {
 }
 
 function asBool(v: unknown): boolean | null {
+  v = unwrapAvailability(v);
   if (typeof v === 'boolean') return v;
   if (typeof v === 'number') return v !== 0;
   if (typeof v === 'string') {
     const t = v.trim().toUpperCase();
-    if (['TRUE', 'ON', 'DEPLOYED', 'DEPLOYING', 'ACTIVE', 'ENGAGED'].includes(t)) return true;
-    if (['FALSE', 'OFF', 'RETRACTED', 'RETRACTING', 'INACTIVE', 'DISENGAGED'].includes(t)) return false;
+    if (['TRUE', 'ON', 'DEPLOYED', 'DEPLOYING', 'ACTIVE', 'ENGAGED', 'ENABLED', 'OPEN', 'LOCKED'].includes(t)) return true;
+    if (['FALSE', 'OFF', 'RETRACTED', 'RETRACTING', 'INACTIVE', 'DISENGAGED', 'DISABLED', 'CLOSED', 'UNLOCKED'].includes(t)) return false;
   }
-  if (isObj(v)) return asBool(v.on ?? v.enabled ?? v.active ?? v.state);
+  if (isObj(v)) return asBool(v.on ?? v.enabled ?? v.active ?? v.state ?? v.value);
   return null;
 }
 
 function asStr(v: unknown): string | null {
+  v = unwrapAvailability(v);
   if (typeof v === 'string' && v.trim() !== '') return v;
-  if (isObj(v)) return asStr(v.mode ?? v.name ?? v.state);
+  if (isObj(v)) return asStr(v.mode ?? v.name ?? v.state ?? v.value);
   return null;
+}
+
+/** 小寫 snake_case 正規化（enum 字串用）；缺值 null。 */
+function asEnumStr(v: unknown): string | null {
+  const raw = asStr(v);
+  return raw === null ? null : raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+/**
+ * proto3 enum（字串或 numeric）→ 小寫值：字串去除指定 prefix，
+ * numeric 以對照表映射（0 = UNSPECIFIED → null）；未知字串原樣保留。
+ */
+function asMappedEnum(
+  v: unknown, prefix: string, numeric: Record<number, string>,
+): string | null {
+  v = unwrapAvailability(v);
+  if (typeof v === 'number') return numeric[v] ?? null;
+  const raw = asEnumStr(v);
+  if (raw === null) return null;
+  const stripped = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+  return stripped === 'unspecified' || stripped === '' ? null : stripped;
+}
+
+/** 計數欄位：數值 | {count/remaining/available_count/current/value} → number。 */
+function asCount(v: unknown): number | null {
+  v = unwrapAvailability(v);
+  if (isObj(v)) return asNum(v.count ?? v.remaining ?? v.available_count ?? v.current ?? v.value);
+  return asNum(v);
 }
 
 /** 護盾 faces：元素可為數值、{current,max}、{percent/value/level}。 */
@@ -165,18 +213,168 @@ function subsystemsFrom(power: unknown): { name: string; on: boolean | null }[] 
   return out;
 }
 
-function missileFromAnnunciators(ann: unknown): boolean | null {
-  if (!isObj(ann)) return null;
-  for (const [k, v] of Object.entries(ann)) {
-    if (!/misl|missile/i.test(k)) continue;
-    if (isObj(v)) {
-      const major = asBool(v.major_on); const minor = asBool(v.minor_on);
-      if (major !== null || minor !== null) return major === true || minor === true;
-    }
-    const b = asBool(v);
-    if (b !== null) return b;
+// ---- 4.10.3 新增欄位解析（annunciators / IFCS / 反制 / 武器）----
+// proto3 string enum（enums:String）、numeric enum、Availability 包裝、
+// legacy 物件形狀（{major_on, minor_on} 等）皆支援；對不到維持 null。
+
+const ANNUNCIATOR_ORDER: AnnunciatorState[] = [
+  'nominal', 'off', 'minor_flashing', 'minor_on', 'major_flashing', 'major_on',
+];
+
+export function asAnnunciator(v: unknown): AnnunciatorState | null {
+  v = unwrapAvailability(v);
+  if (typeof v === 'number') {
+    // proto3 numeric enum：0 = UNSPECIFIED（null），1..6 依序對應六狀態。
+    return Number.isInteger(v) && v >= 1 ? ANNUNCIATOR_ORDER[v - 1] ?? null : null;
+  }
+  if (typeof v === 'boolean') return v ? 'major_on' : 'off';
+  if (typeof v === 'string') {
+    const t = v.trim().toLowerCase().replace(/[\s-]+/g, '_')
+      .replace(/^(annunciator_state_|annunciator_|state_|ann_)/, '');
+    if ((ANNUNCIATOR_ORDER as string[]).includes(t)) return t as AnnunciatorState;
+    if (t === 'minor') return 'minor_on';
+    if (t === 'major') return 'major_on';
+    if (t === 'flashing_minor') return 'minor_flashing';
+    if (t === 'flashing_major') return 'major_flashing';
+    return null;
+  }
+  if (isObj(v)) {
+    const inner = asAnnunciator(v.state ?? v.status ?? v.value ?? v.mode);
+    if (inner !== null) return inner;
+    // legacy 布林欄位形狀：嚴重度優先序 major_flashing > major_on > minor_* > off > nominal
+    if (asBool(v.major_flashing) === true) return 'major_flashing';
+    if (asBool(v.major_on) === true) return 'major_on';
+    if (asBool(v.minor_flashing) === true) return 'minor_flashing';
+    if (asBool(v.minor_on) === true) return 'minor_on';
+    if (asBool(v.off) === true) return 'off';
+    if (asBool(v.nominal) === true) return 'nominal';
+    if (v.major_on !== undefined || v.minor_on !== undefined
+      || v.major_flashing !== undefined || v.minor_flashing !== undefined) return 'nominal';
   }
   return null;
+}
+
+const ANNUNCIATOR_ALIASES: [keyof Annunciators, string[]][] = [
+  ['pwr', ['pwr', 'power']],
+  ['wpn', ['wpn', 'weapons', 'weapon']],
+  ['thr', ['thr', 'thrusters', 'thrust']],
+  ['shld', ['shld', 'shields', 'shield']],
+  ['cool', ['cool', 'cooling', 'coolers']],
+  ['qdrv', ['qdrv', 'quantum_drive', 'qdrive', 'quantum']],
+  ['radr', ['radr', 'radar']],
+  ['prox', ['prox', 'proximity']],
+  ['hit', ['hit']],
+  ['misl', ['misl', 'missile', 'missiles']],
+];
+
+export function annunciatorsFrom(ann: unknown): Annunciators {
+  const out = emptySnapshot().ship.annunciators;
+  if (!isObj(ann)) return out;
+  for (const [key, aliases] of ANNUNCIATOR_ALIASES) {
+    for (const alias of aliases) {
+      if (alias in ann) { out[key] = asAnnunciator(ann[alias]); break; }
+    }
+  }
+  return out;
+}
+
+function missileFromAnnunciators(ann: unknown): boolean | null {
+  const misl = annunciatorsFrom(ann).misl;
+  if (misl === null) return null;
+  return misl.startsWith('minor_') || misl.startsWith('major_');
+}
+
+function ifcsFrom(candidates: unknown[], vehicle: unknown): IfcsState {
+  const obj = candidates.find((c) => isObj(c)) as AnyObj | undefined;
+  // {enabled, active} 物件優先 active（實際生效狀態），fallback enabled。
+  const ifcsBool = (v: unknown): boolean | null => {
+    const inner = unwrapAvailability(v);
+    if (isObj(inner) && typeof inner.active === 'boolean') return inner.active;
+    return asBool(v);
+  };
+  const field = (aliases: string[]): boolean | null => {
+    if (obj) {
+      for (const a of aliases) if (a in obj) return ifcsBool(obj[a]);
+      return null;
+    }
+    return pickBool(vehicle, aliases);
+  };
+  return {
+    coupled: field(['ifcs_coupled', 'coupled', 'coupled_mode', 'is_coupled']),
+    esp: field(['ifcs_esp', 'esp', 'esp_enabled']),
+    gSafe: field(['ifcs_g_safe', 'g_safe', 'gsafe', 'gSafe', 'g_safe_enabled']),
+    cruise: field(['ifcs_cruise_mode', 'cruise', 'cruise_control', 'cruise_enabled']),
+    speedLimiter: field(['ifcs_speed_limiter', 'speed_limiter', 'speedLimiter', 'limiter', 'speed_limiter_enabled']),
+    proximityAssist: field(['ifcs_proximity_assist', 'proximity_assist', 'proximityAssist', 'prox_assist']),
+    lightAmplification: field(['flight_light_amplification', 'light_amplification', 'lightAmplification', 'light_amp']),
+  };
+}
+
+function countermeasuresFrom(cm: unknown, vehicle: unknown): CountermeasuresState {
+  if (Array.isArray(cm)) {
+    // repeated [{type: COUNTERMEASURE_TYPE_DECOY|1, amount}, {type: ..._NOISE|2, amount}]
+    let decoy: number | null = null;
+    let noise: number | null = null;
+    for (const item of cm) {
+      if (!isObj(item)) continue;
+      const type = unwrapAvailability(item.type);
+      const amount = asCount(item.amount ?? item.count ?? item.current ?? item.value);
+      if (type === 1 || (typeof type === 'string' && /decoy/i.test(type))) decoy = amount;
+      else if (type === 2 || (typeof type === 'string' && /noise/i.test(type))) noise = amount;
+    }
+    return { decoy, noise };
+  }
+  if (isObj(cm)) {
+    return {
+      decoy: asCount(cm.decoy ?? cm.decoys ?? cm.decoy_count),
+      noise: asCount(cm.noise ?? cm.noises ?? cm.noise_count),
+    };
+  }
+  return {
+    decoy: pickNumber(vehicle, ['decoy_count', 'decoys', 'decoy']),
+    noise: pickNumber(vehicle, ['noise_count', 'noises', 'noise']),
+  };
+}
+
+function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
+  if (Array.isArray(w)) {
+    const readyKnown = w.some((i) => isObj(i) && ('ready_to_fire' in i || 'ready' in i || 'is_ready' in i));
+    const first = w.find((i) => isObj(i)) as AnyObj | undefined;
+    return {
+      presetName: first ? asStr(first.preset_name ?? first.presetName ?? first.preset) : null,
+      gimbalsLocked: pickBool(vehicle, ['gimbals_locked', 'gimbal_locked', 'gimbalsLocked']),
+      count: w.length,
+      readyCount: readyKnown
+        ? w.filter((i) => isObj(i) && asBool(i.ready_to_fire ?? i.ready ?? i.is_ready) === true).length
+        : null,
+    };
+  }
+  if (isObj(w)) {
+    if (Array.isArray(w.weapons)) {
+      const settings = isObj(w.settings) ? w.settings : null;
+      return {
+        presetName: asStr(w.preset_name ?? w.presetName ?? w.preset),
+        gimbalsLocked: asBool(settings?.gimbals_locked ?? w.gimbals_locked
+          ?? w.gimbal_locked ?? w.gimbalsLocked),
+        count: w.weapons.length,
+        readyCount: w.weapons.filter(
+          (i) => isObj(i) && asBool(i.ready_to_fire ?? i.ready ?? i.is_ready) === true,
+        ).length,
+      };
+    }
+    return {
+      presetName: asStr(w.preset_name ?? w.presetName ?? w.preset ?? w.name),
+      gimbalsLocked: asBool(w.gimbals_locked ?? w.gimbal_locked ?? w.gimbalsLocked ?? w.locked),
+      count: asCount(w.count ?? w.total ?? w.weapon_count),
+      readyCount: asCount(w.ready_count ?? w.readyCount ?? w.ready),
+    };
+  }
+  return {
+    presetName: pickString(vehicle, ['weapon_preset', 'preset_name', 'presetName']),
+    gimbalsLocked: pickBool(vehicle, ['gimbals_locked', 'gimbal_locked', 'gimbalsLocked']),
+    count: pickNumber(vehicle, ['weapon_count', 'weapons_count']),
+    readyCount: pickNumber(vehicle, ['weapons_ready_count', 'ready_weapon_count']),
+  };
 }
 
 /**
@@ -246,6 +444,86 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     missileLock: missileFromAnnunciators(getPath(vState, 'annunciators'))
       ?? pickBool(vehicle ?? msg, ['missile_lock', 'missileLock', 'missile_warning', 'locked_by_missile']),
     subsystems: subsystemsFrom(getPath(vState, 'power')),
+    annunciators: annunciatorsFrom(getPath(vState, 'annunciators')),
+    manufacturer: asStr(getPath(vState, 'manufacturer'))
+      ?? pickString(vehicle ?? msg, ['manufacturer', 'manufacturer_name', 'make']),
+    vehicleType: asMappedEnum(getPath(vState, 'type'), 'vehicle_type_',
+      { 1: 'spaceship', 2: 'ground', 3: 'gravlev', 4: 'boat' })
+      ?? asMappedEnum(getPath(vState, 'vehicle_type'), 'vehicle_type_',
+        { 1: 'spaceship', 2: 'ground', 3: 'gravlev', 4: 'boat' })
+      ?? asMappedEnum(pickString(vehicle ?? msg, ['vehicle_type', 'vehicleType', 'ship_type', 'vehicle_class']),
+        'vehicle_type_', { 1: 'spaceship', 2: 'ground', 3: 'gravlev', 4: 'boat' }),
+    isLanded: asBool(getPath(fState, 'is_landed')) ?? asBool(getPath(vState, 'is_landed'))
+      ?? pickBool(vehicle ?? msg, ['is_landed', 'isLanded', 'landed']),
+    lightsEnabled: asBool(getPath(vState, 'lights_enabled')) ?? asBool(getPath(fState, 'lights'))
+      ?? asBool(getPath(vState, 'lights'))
+      ?? pickBool(vehicle ?? msg, ['lights_enabled', 'lightsEnabled', 'lights_on', 'exterior_lights']),
+    doorsOpen: (() => {
+      const doors = getPath(vState, 'doors') ?? getPath(fState, 'doors');
+      if (isObj(doors)) {
+        const openState = doors.open_state ?? doors.openState;
+        if (openState !== undefined) {
+          // DOOR_OPEN_STATE_OPENED/OPENED/1 = true；CLOSED/2 = false；0/UNSPECIFIED = null
+          const st = asMappedEnum(openState, 'door_open_state_', { 1: 'opened', 2: 'closed' });
+          if (st === 'opened' || st === 'open' || st === 'opening') return true;
+          if (st === 'closed' || st === 'closing') return false;
+          if (st === null) return null;
+        }
+        const open = asBool(doors.open ?? doors.is_open);
+        if (open !== null) return open;
+        const st = asEnumStr(doors.state ?? doors.status);
+        if (st === 'open' || st === 'opening') return true;
+        if (st === 'closed' || st === 'closing' || st === 'locked') return false;
+      }
+      return pickBool(vehicle ?? msg, ['doors_open', 'doorsOpen', 'door_open', 'is_door_open']);
+    })(),
+    doorsLocked: (() => {
+      const doors = getPath(vState, 'doors') ?? getPath(fState, 'doors');
+      if (isObj(doors)) {
+        const lockState = doors.lock_state ?? doors.lockState;
+        if (lockState !== undefined) {
+          // DOOR_LOCK_STATE_LOCKED/LOCKED/2 = true；UNLOCKED/1 = false；0/UNSPECIFIED = null
+          const st = asMappedEnum(lockState, 'door_lock_state_', { 1: 'unlocked', 2: 'locked' });
+          if (st === 'locked') return true;
+          if (st === 'unlocked') return false;
+          if (st === null) return null;
+        }
+        const locked = asBool(doors.locked ?? doors.is_locked);
+        if (locked !== null) return locked;
+        const st = asEnumStr(doors.state ?? doors.status);
+        if (st === 'locked') return true;
+        if (st === 'unlocked' || st === 'open') return false;
+      }
+      return pickBool(vehicle ?? msg, ['doors_locked', 'doorsLocked', 'door_locked', 'is_door_locked']);
+    })(),
+    transformation: asMappedEnum(getPath(vState, 'transformation'),
+      'vehicle_component_deployment_state_',
+      { 1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting' })
+      ?? asMappedEnum(getPath(fState, 'transformation'),
+        'vehicle_component_deployment_state_',
+        { 1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting' })
+      ?? asMappedEnum(pickString(vehicle ?? msg, ['transformation_state', 'transformationState']),
+        'vehicle_component_deployment_state_',
+        { 1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting' }),
+    atmosphericDensity: asNum(getPath(inst, 'atmospheric_density'))
+      ?? asNum(getPath(vState, 'atmospheric_density'))
+      ?? asNum(getPath(env, 'atmospheric_density'))
+      ?? pickNumber(vehicle ?? msg, ['atmospheric_density', 'atmosphericDensity', 'air_density']),
+    ifcs: ifcsFrom([
+      getPath(flight, 'settings'), getPath(vState, 'ifcs'), getPath(fState, 'ifcs'),
+      getPath(flight, 'ifcs'), getPath(vState, 'flight.ifcs'),
+    ], vehicle ?? msg),
+    countermeasures: countermeasuresFrom(
+      getPath(vState, 'countermeasures')
+        ?? getPath(vState, 'weapons.countermeasures')
+        ?? getPath(msg, 'weapons.countermeasures')
+        ?? getPath(msg, 'countermeasures'),
+      vehicle ?? msg,
+    ),
+    weapons: weaponsFrom(
+      getPath(vState, 'weapons') ?? getPath(msg, 'weapons') ?? getPath(vState, 'weapon'),
+      vehicle ?? msg,
+    ),
   };
   // 引擎/電力關閉時燃料回傳 0（實機）：視為未知，不觸發 fuel 語音、不顯示 0%。
   const powerOff = snap.ship.subsystems.some((x) => (x.name === '引擎' || x.name === '電力核心') && x.on === false);
@@ -259,6 +537,16 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     oxygenPercent: ratioPct(getPath(vitals, 'oxygen')) ?? pct(pickNumber(actor ?? msg, ['oxygen_percent', 'oxygenPercent', 'o2_percent'])),
     hydrationPercent: ratioPct(getPath(vitals, 'thirst')) ?? pct(pickNumber(actor ?? msg, ['hydration_percent', 'hydrationPercent', 'hydration', 'water_percent'])),
     nutritionPercent: ratioPct(getPath(vitals, 'hunger')) ?? pct(pickNumber(actor ?? msg, ['nutrition_percent', 'nutritionPercent', 'nutrition', 'food_percent'])),
+    locomotion: asMappedEnum(getPath(actor, 'state.locomotion'),
+      'actor_locomotion_state_', { 1: 'on_foot', 2: 'eva', 3: 'seated' })
+      ?? asMappedEnum(pickString(actor ?? msg, ['locomotion', 'locomotion_state', 'movement_state']),
+        'actor_locomotion_state_', { 1: 'on_foot', 2: 'eva', 3: 'seated' }),
+    crewRole: asMappedEnum(getPath(actor, 'state.crew_role'),
+      'actor_crew_role_', { 1: 'pilot', 2: 'gunner', 3: 'crew' })
+      ?? asMappedEnum(pickString(actor ?? msg, ['crew_role', 'crewRole', 'seat_role']),
+        'actor_crew_role_', { 1: 'pilot', 2: 'gunner', 3: 'crew' }),
+    intoxicationLevel: ratioPct(getPath(vitals, 'intoxication_level') ?? getPath(vitals, 'intoxication'))
+      ?? pct(pickNumber(actor ?? msg, ['intoxication_level', 'intoxicationLevel', 'intoxication'])),
   };
   snap.environment = {
     gravityG: asNum(getPath(vitals, 'gravity')) ?? pickNumber(actor ?? msg, ['gravity', 'gravity_g', 'gravityG']),
@@ -266,6 +554,8 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     ambientTempC: asNum(getPath(env, 'external_temperature')) ?? pickNumber(actor ?? msg, ['ambient_temp', 'ambientTemp', 'temperature', 'env_temperature']),
     radiation: asNum(getPath(env, 'ambient_radiation_rate')) ?? pickNumber(actor ?? msg, ['radiation', 'radiation_level', 'radiationLevel']),
     radiationLabel: pickString(actor ?? msg, ['radiation_label', 'radiationLabel']),
+    breathableAtmosphere: asBool(getPath(env, 'breathable_atmosphere'))
+      ?? pickBool(actor ?? msg, ['breathable_atmosphere', 'breathableAtmosphere', 'breathable']),
   };
   return snap;
 }

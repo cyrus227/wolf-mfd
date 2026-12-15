@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   SerialQueue, SpeechTextDeduper, englishSpeechText, numberToEnglishWords, percentFragmentKeys,
-  pickEnglishVoice, pickFallbackVoice, shouldFallbackToSapi, valueFragmentKeys, valueSpeechText,
+  pickEnglishVoice, pickFallbackVoice, planCompoundClips, shouldFallbackToSapi,
+  valueFragmentKeys, valueSpeechText,
 } from '../src/renderer/audio/wolfVoiceEngine';
 import { sanitizeSpeechText } from '../src/main/systemTts';
 
@@ -175,5 +176,32 @@ describe('alert value units', () => {
     expect(valueSpeechText('pull_up', 120)).toBe('');
     expect(valueSpeechText('radiation_warning', 50)).toBe('');
     expect(valueFragmentKeys('terrain', 300)).toEqual([]);
+  });
+});
+
+describe('planCompoundClips（登船組合片段）', () => {
+  const clips = [
+    'boarding_h2', 'num_70', 'num_6', 'percent',
+    'boarding_qt', 'num_40', 'percent',
+    'boarding_hull_damaged', 'num_82', 'percent',
+  ];
+  it('全部片段存在 → 原序播放', () => {
+    expect(planCompoundClips(clips, new Set(clips))).toEqual(clips);
+  });
+  it('label 缺失 → 連同其數字片段略過，不唸孤立數字', () => {
+    const available = new Set(clips.filter((c) => c !== 'boarding_qt'));
+    expect(planCompoundClips(clips, available)).toEqual([
+      'boarding_h2', 'num_70', 'num_6', 'percent',
+      'boarding_hull_damaged', 'num_82', 'percent',
+    ]);
+  });
+  it('數字片段缺失 → 只略過該片段，label 照播', () => {
+    const available = new Set(clips.filter((c) => c !== 'num_6'));
+    expect(planCompoundClips(clips, available)).toContain('boarding_h2');
+    expect(planCompoundClips(clips, available)).not.toContain('num_6');
+  });
+  it('無任何 label → 空計畫（呼叫端走 TTS fallback）', () => {
+    expect(planCompoundClips(clips, new Set(['num_70', 'percent']))).toEqual([]);
+    expect(planCompoundClips([], new Set())).toEqual([]);
   });
 });

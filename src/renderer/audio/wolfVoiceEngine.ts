@@ -86,6 +86,26 @@ export function valueSpeechText(key: string, value: number | null): string {
   return '';
 }
 
+/**
+ * 組合式片段播放計畫：label 片段（非 num_/percent）存在才保留其後數字片段；
+ * label 缺失時連同其數字片段一併略過（不唸孤立數字）。
+ * 回傳空陣列 = 無可用自訂片段，呼叫端走 TTS fallback。
+ */
+export function planCompoundClips(clips: string[], available: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  let labelAvailable = false;
+  for (const clip of clips) {
+    const isNumber = clip.startsWith('num_') || clip === 'percent';
+    if (!isNumber) {
+      labelAvailable = available.has(clip);
+      if (labelAvailable) out.push(clip);
+    } else if (labelAvailable && available.has(clip)) {
+      out.push(clip);
+    }
+  }
+  return out;
+}
+
 export interface VoiceLike { name: string; lang: string; default?: boolean }
 
 const FEMALE_HINTS = /aria|jenny|zira|samantha|ava|emma|michelle|ana|sonia|libby|hazel|susan|female|woman/i;
@@ -401,8 +421,27 @@ export class WolfVoiceEngine {
     if (settings.chimeEnabled) await this.chime(ctx, input, alert.level === 'CRITICAL');
     if (gen !== this.generation) return;
 
+    // 0) 組合式片段（ship_boarding_status）：label 存在才播其數字片段；
+    //    全部 label 缺失 → 落到 TTS fallback（speechEnOverride）。
+    if (alert.voiceClips?.length) {
+      const available = new Set<string>();
+      for (const clip of new Set(alert.voiceClips)) {
+        const custom = await window.mfdApi?.getCustomAudio(clip).catch(() => null);
+        if (custom) available.add(clip);
+      }
+      const plan = planCompoundClips(alert.voiceClips, available);
+      if (plan.length) {
+        for (const clip of plan) {
+          if (gen !== this.generation) return;
+          await this.playCustomKey(ctx, input, clip);
+        }
+        return;
+      }
+    }
+    if (gen !== this.generation) return;
+
     // 1) 使用者自訂音檔優先；播完後拼接組合式數字片段（num_30 + num_2 + percent）
-    if (await this.playCustomKey(ctx, input, alert.key)) {
+    if (!alert.voiceClips?.length && await this.playCustomKey(ctx, input, alert.key)) {
       {
         for (const fragmentKey of valueFragmentKeys(alert.key, alert.value)) {
           if (gen !== this.generation) return; // 已被 CRITICAL 中斷
@@ -417,8 +456,8 @@ export class WolfVoiceEngine {
     //    注意：TTS 輸出無法經 Web Audio bandpass，濾波僅作用於 chime/custom-audio。
     if (settings.speechSynthesisFallback) {
       const meta = VOICE_CUES.find((c) => c.key === alert.key);
-      const text = meta?.speechEn ?? alert.titleEn;
-      const valueText = valueSpeechText(alert.key, alert.value);
+      const text = alert.speechEnOverride ?? meta?.speechEn ?? alert.titleEn;
+      const valueText = alert.speechEnOverride ? '' : valueSpeechText(alert.key, alert.value);
       await this.speakText(text + valueText, settings, {
         gen,
         bypassDedupe: alert.key === 'pull_up', // GPWS 重複警告不去重（台詞本身已含兩次）

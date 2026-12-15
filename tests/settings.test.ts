@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_DUPLICATED_CUES, defaultSettings, mergeSettings } from '../src/shared/types';
+import {
+  DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES, defaultSettings, mergeSettings, resolveThresholds,
+} from '../src/shared/types';
 
 describe('game-duplicated voice cues', () => {
   it('default to off, other cues default to on', () => {
@@ -94,5 +96,25 @@ describe('已移除功能的舊設定遺留鍵', () => {
     expect(Object.keys(s)).not.toContain(`keySend${'Enabled'}`);
     expect(Object.keys(s)).not.toContain(`keySend${'Mode'}`);
     expect(JSON.stringify(s)).not.toContain('keySend');
+  });
+});
+
+describe('gearReminderAltitudeM 門檻', () => {
+  it('預設 50m；全域與 per-ship profile 皆可覆寫', () => {
+    expect(DEFAULT_THRESHOLDS.gearReminderAltitudeM).toBe(50);
+    expect(defaultSettings().thresholds.gearReminderAltitudeM).toBe(50);
+    const settings = defaultSettings();
+    settings.thresholds = { ...settings.thresholds, gearReminderAltitudeM: 80 };
+    expect(resolveThresholds(settings, 'Cutlass Black').gearReminderAltitudeM).toBe(80);
+    settings.shipProfiles = { 'Cutlass Black': { gearReminderAltitudeM: 120 } };
+    expect(resolveThresholds(settings, 'Cutlass Black').gearReminderAltitudeM).toBe(120);
+    expect(resolveThresholds(settings, 'Other Ship').gearReminderAltitudeM).toBe(80);
+  });
+  it('舊設定缺此欄位 → mergeSettings 補預設 50', () => {
+    const legacy = defaultSettings() as unknown as Record<string, unknown>;
+    const thresholds = { ...(legacy.thresholds as Record<string, unknown>) };
+    delete thresholds.gearReminderAltitudeM;
+    const s = mergeSettings({ thresholds } as never);
+    expect(s.thresholds.gearReminderAltitudeM).toBe(50);
   });
 });

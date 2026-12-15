@@ -13,8 +13,7 @@ server.game.telemetry.enabled = 1
 server.game.telemetry.debug.displayinfo = 1
 # 無此 cvar 時改由 Game.log 解析 shard，解析不到顯示 Shard --。
 
-# 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。
-# 本程式預設唯讀；座艙一按一鍵為 opt-in（預設關），啟用後點擊座艙磚送出鍵盤綁定。`;
+# 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。`;
 
 export function ConnectionSection({ settings, connection, localization, snapshot, update }: {
   settings: AppSettings;
