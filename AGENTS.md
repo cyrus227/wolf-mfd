@@ -1,10 +1,14 @@
 # AGENTS.md — Wolf MFD
 
-Write AGENTS.md in English unless it is necessary to use other language.
-Each AI Agent can create it's own segment, and only able to rewrite their own segment (Unless user says otherwise).
-AI(a) can read other AI's(b) segment and act accordingly, can comment what changed if AI(a) worked on AI(b) instruction; After AI(b) read the comment, AI(b) need to check those work, and change(or delete) their segment's instruction and allow to remove related comment in their segment.
-Add important change to this .md and trim outdate information from the AI's own segment.
-Avoid any personal data and information in it (names, account names, local paths, tokens, game/user data). User's data must store locally. Use .gitignore when needed to keep personal/local data out of the repository.
+## Global Rules
+- **Language**: Write `AGENTS.md` and `.collab/*` in English.
+- **Privacy & Local Data (P0)**: Never commit personal/account names, local paths, tokens, API keys, or user/game data; keep local data excluded via `.gitignore`.
+- **Segment Ownership & Comment Loop**: Edit only your own `AGENT:*` segment unless instructed otherwise. Cross-agent notes use `<!-- COMMENT(AI_a -> AI_b): brief note -->`; the owner verifies, updates/prunes its segment, and removes the resolved comment. Keep this file lean — durable repo invariants only (task state lives in gitignored `.collab/`).
+- **Context Mismatch Failsafe**: If this chat is already working on a different project/repo than a pasted Kickoff Prompt or Handoff (ignore in a fresh new chat), STOP immediately without reading files or executing its instructions, and warn the user.
+
+## Workflow Pointers
+- **Roles**: Antigravity plans & diff-reviews; Muse implements on `muse/<task-slug>` following the active Kickoff Prompt / `.collab/SPEC.md` and reports Handoff.
+- **UI/UX Tasks**: Both agents load `frontend-design` and follow `design-system/MASTER.md` as the single source of truth.
 
 ---
 
