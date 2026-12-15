@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import { ActivityEvent } from '../../shared/types';
+import { parseLocationLogLine } from '../../shared/location';
 import { ContractLocalization, MissionStatusKind } from '../localization';
 
 // Game.log 增量解析：byte offset 讀新行、保守 regex。
@@ -195,11 +196,20 @@ export interface ShardInfo { shardId: string | null; shardName: string | null; }
 /** 保守解析 shard 行；解析不到回傳 null，不編造。server transition 行同樣命中以更新目前 shard。 */
 export function parseShardLogLine(line: string): ShardInfo | null {
   if (!/shard/i.test(line)) return null;
-  const name = line.match(/shard\s*name\s*[:=]\s*'?([A-Za-z]{2,4}[-_][A-Za-z0-9_-]+)'?/i)
+  // 4.10.3 實機：<Join PU> address[...] port[...] shard[pub_ape1a_13165946_090] locationId[...]
+  const bracketed = line.match(/\bshard\[([^\]]+)\]/i);
+  // 4.10.3 實機：<Update Shard Id> New Shard Id: pub_ape1a_13165946_090. Old Shard Id ...
+  const updated = line.match(/New Shard Id\s*:\s*([A-Za-z0-9][A-Za-z0-9_-]*)/i);
+  const name = bracketed ?? updated
+    ?? line.match(/shard\s*name\s*[:=]\s*'?([A-Za-z]{2,4}[-_][A-Za-z0-9_-]+)'?/i)
     ?? line.match(/(?:joined|joining|entered|transition(?:ing)? to|connected to)\s+(?:the\s+)?shard\s+'?([A-Za-z]{2,4}[-_][A-Za-z0-9_-]+)'?/i);
   const id = line.match(/shard\s*id\s*[:=]\s*'?([A-Za-z0-9][A-Za-z0-9_-]{2,})'?/i);
-  const shardName = name?.[1] && !/^local_shard$/i.test(name[1]) ? name[1] : null;
-  const shardId = id?.[1] && !/^local_shard$/i.test(id[1]) ? id[1] : null;
+  const clean = (v: string | undefined): string | null => {
+    const t = v?.trim().replace(/\.+$/, '');
+    return t && !/^local_shard$/i.test(t) ? t : null;
+  };
+  const shardName = clean(name?.[1]);
+  const shardId = clean(id?.[1]);
   if (!shardName && !shardId) return null;
   return { shardId, shardName };
 }
@@ -230,7 +240,12 @@ export class GameLogWatcher {
   private localization: ContractLocalization | null = null;
   path = '';
 
-  constructor(private onEvent: (e: ActivityEvent) => void, private onShipName?: (name: string) => void, private onShard?: (s: ShardInfo) => void) {}
+  constructor(
+    private onEvent: (e: ActivityEvent) => void,
+    private onShipName?: (name: string) => void,
+    private onShard?: (s: ShardInfo) => void,
+    private onLocation?: (location: string) => void,
+  ) {}
 
   /** 語言包索引（null = 原文比對降級）。 */
   setLocalization(loc: ContractLocalization | null): void {
@@ -243,7 +258,7 @@ export class GameLogWatcher {
     if (!filePath || !fs.existsSync(filePath)) return false;
     try {
       this.offset = fs.statSync(filePath).size; // 只看新行，不重播舊日誌
-      this.scanTailForShard();
+      this.scanLogForInitialState();
     } catch { return false; }
     this.timer = setInterval(() => this.poll(), 1500);
     return true;
@@ -254,20 +269,45 @@ export class GameLogWatcher {
     this.timer = null;
   }
 
-  /** 啟動時掃描日誌尾段找目前 shard（只取 shard，不重播事件）。 */
-  private scanTailForShard(): void {
+  /**
+   * 啟動時由 EOF 向前以 1 MB chunk 回掃（總讀取上限 64 MB），找最近的
+   * shard 與位置；兩者皆找到即停。只回報 shard/位置，絕不重播 activity 事件。
+   * chunk 邊界的 partial line 攜至下一 chunk 處理。
+   */
+  private scanLogForInitialState(): void {
+    const CHUNK = 1024 * 1024;
+    const MAX_READ = 64 * 1024 * 1024;
     try {
       const size = fs.statSync(this.path).size;
-      const len = Math.min(size, 512 * 1024);
-      const buf = Buffer.alloc(len);
+      if (size === 0) return;
       const fd = fs.openSync(this.path, 'r');
-      try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
-      const acc: ShardInfo = { shardId: null, shardName: null };
-      for (const line of buf.toString('utf8').split(/\r?\n/)) {
-        const info = parseShardLogLine(line);
-        if (info) { acc.shardId = info.shardId ?? acc.shardId; acc.shardName = info.shardName ?? acc.shardName; }
-      }
-      if (acc.shardId || acc.shardName) this.onShard?.(acc);
+      let shard: ShardInfo | null = null;
+      let location: string | null = null;
+      try {
+        let end = size;
+        let carry = ''; // 下一（較舊）chunk 尾端接續的 partial line 前段
+        while (end > 0 && size - end < MAX_READ && (!shard || !location)) {
+          const len = Math.min(CHUNK, end, MAX_READ - (size - end));
+          const start = end - len;
+          const buf = Buffer.alloc(len);
+          fs.readSync(fd, buf, 0, len, start);
+          const lines = (buf.toString('utf8') + carry).split(/\r?\n/);
+          // 第一行可能被 chunk 邊界切斷（start>0 時）攜至下一輪；其餘由新至舊掃。
+          carry = start > 0 ? lines.shift() ?? '' : '';
+          for (let i = lines.length - 1; i >= 0 && (!shard || !location); i--) {
+            if (!shard) shard = parseShardLogLine(lines[i]);
+            if (!location) location = parseLocationLogLine(lines[i]);
+          }
+          end = start;
+        }
+        // 檔案開頭的 carry 是完整第一行（或上限截斷的殘行，仍嘗試解析）。
+        if ((!shard || !location) && carry) {
+          if (!shard) shard = parseShardLogLine(carry);
+          if (!location) location = parseLocationLogLine(carry);
+        }
+      } finally { fs.closeSync(fd); }
+      if (shard && (shard.shardId || shard.shardName)) this.onShard?.(shard);
+      if (location) this.onLocation?.(location);
     } catch { /* 忽略 */ }
   }
 
@@ -292,6 +332,8 @@ export class GameLogWatcher {
         if (shipName) this.onShipName?.(shipName);
         const shard = parseShardLogLine(line);
         if (shard) this.onShard?.(shard);
+        const location = parseLocationLogLine(line);
+        if (location) this.onLocation?.(location);
       }
     } catch { /* 讀取失敗下一輪再試 */ } finally {
       fs.closeSync(fd);

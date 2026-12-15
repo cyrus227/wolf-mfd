@@ -40,9 +40,9 @@ function regionGroup(codeUpper: string): string | null {
 }
 
 export interface ShardDisplay {
-  /** 左 block：region 標籤，如「ASIA」／「EU」／「US」／「AUS」；解析不到為 null（不顯示該 block）。 */
+  /** region 標籤，如「ASIA」／「EU」／「US」／「AUS」；解析不到為 null。 */
   regionLabel: string | null;
-  /** 右 block：如「Shard 090」／「Shard 410」；未知格式原樣、無資料「Shard --」。 */
+  /** 如「Shard 090」／「Shard 410」；未知格式原樣、無資料「Shard --」。 */
   shardLabel: string;
 }
 
@@ -98,8 +98,11 @@ export function parseShardRegion(shardName: string | null | undefined): string |
   return m ? m[1] : regionLabel;
 }
 
-/** 單行文字版（region + shard），供非 block 場景使用。 */
+/** 合併 chip 標籤：有 region 時以 region 取代「Shard」字樣（ASIA 090）；無 region 原樣。 */
 export function shardChipLabel(shardName: string | null | undefined, shardId?: string | null): string {
   const { regionLabel, shardLabel } = parseShardDisplay(shardName, shardId);
-  return regionLabel ? `${regionLabel} · ${shardLabel}` : shardLabel;
+  if (regionLabel && shardLabel.startsWith('Shard ')) {
+    return `${regionLabel} ${shardLabel.slice('Shard '.length)}`;
+  }
+  return shardLabel;
 }

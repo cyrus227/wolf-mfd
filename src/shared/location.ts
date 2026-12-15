@@ -1,0 +1,86 @@
+// 目前位置解析（Game.log -> 顯示名）。純函數、保守：
+// 解析不到回傳 null，不編造位置；不擷取玩家 handle 或其他 PII。
+
+const LEO_STATIONS: Record<string, string> = {
+  RR_MIC_LEO: 'Port Tressler',
+  RR_ARC_LEO: 'Baijini Point',
+  RR_HUR_LEO: 'Everus Harbor',
+  RR_CRU_LEO: 'Seraphim Station',
+};
+
+const KNOWN_NAMES = [
+  'Orison', 'Area18', 'Lorville', 'New Babbage', 'Grim HEX',
+  'Checkmate', 'Orbituary', 'Ruin Station', 'Bloom', 'Monox',
+  'Hurston', 'Crusader', 'ArcCorp', 'microTech',
+  'Daymar', 'Cellin', 'Yela', 'Aberdeen', 'Arial', 'Ita', 'Magda',
+  'Lyria', 'Wala', 'Calliope', 'Clio', 'Euterpe',
+  'Pyro', 'Stanton',
+];
+
+/** 小寫（去空白/底線）-> canonical 顯示名。 */
+const KNOWN_BY_KEY = new Map(
+  KNOWN_NAMES.map((n) => [n.toLowerCase().replace(/[\s_]+/g, ''), n]),
+);
+
+const SENTINELS = new Set([
+  '', 'local_shard', 'defaultsolarsystem', 'megamap', 'armistice', 'monitored space',
+]);
+
+/**
+ * 內部位置 ID -> 人類可讀顯示名；sentinel/空值回傳 null。
+ * 未知 ID 以保守清理 fallback（去前綴/後綴、底線轉空白、上限 40 字）。
+ */
+export function formatLocationName(raw: string): string | null {
+  const value = raw.trim();
+  if (SENTINELS.has(value.toLowerCase())) return null;
+
+  const leo = LEO_STATIONS[value.toUpperCase()];
+  if (leo) return leo;
+
+  const lagrange = value.match(/^RR_(ARC|CRU|HUR|MIC)_L(\d[A-Z]?)$/i);
+  if (lagrange) return `${lagrange[1].toUpperCase()}-L${lagrange[2].toUpperCase()}`;
+
+  const known = KNOWN_BY_KEY.get(value.toLowerCase().replace(/[\s_]+/g, ''));
+  if (known) return known;
+
+  const cleaned = value
+    .replace(/^OOC_/i, '')
+    .replace(/^RR_/i, '')
+    .replace(/^(?:Stanton|Pyro)\d[a-z]?_/i, '')
+    .replace(/_LandingZone$/i, '')
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || SENTINELS.has(cleaned.toLowerCase())) return null;
+
+  // 清理後再對一次已知名稱（如 Stanton4_NewBabbage -> New Babbage）。
+  const knownCleaned = KNOWN_BY_KEY.get(cleaned.toLowerCase().replace(/[\s_]+/g, ''));
+  if (knownCleaned) return knownCleaned;
+
+  return cleaned.slice(0, 40).trim() || null;
+}
+
+/**
+ * 純函數：單行 Game.log -> 目前位置顯示名（無法辨識回傳 null）。
+ * 只認已驗證的 4.10.3 pattern，不擷取玩家 handle。
+ */
+export function parseLocationLogLine(line: string): string | null {
+  if (!line) return null;
+
+  // <RequestLocationInventory> ... Location[CODE]
+  // <Spawn Flow> ... Location[CODE]
+  if (/<RequestLocationInventory>|<Spawn Flow>/i.test(line)) {
+    const m = line.match(/Location\[([^\]]+)\]/i);
+    if (m) return formatLocationName(m[1]);
+    return null;
+  }
+
+  // Added notification "Entered <Name> Jurisdiction"（SHUDEvent / UpdateNotificationItem）
+  if (/<SHUDEvent_OnNotification>|<UpdateNotificationItem>/i.test(line)) {
+    const m = line.match(/Entered\s+(.+?)\s+Jurisdiction\b/i);
+    if (m) return formatLocationName(m[1].replace(/^["']|["']$/g, ''));
+    return null;
+  }
+
+  return null;
+}

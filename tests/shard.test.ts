@@ -15,7 +15,7 @@ describe('shard region 解析', () => {
     expect(parseShardRegion(null)).toBeNull();
   });
   it('chip 文字', () => {
-    expect(shardChipLabel('EU-410')).toBe('EU · Shard 410');
+    expect(shardChipLabel('EU-410')).toBe('EU 410');
     expect(shardChipLabel('XYZ-1')).toBe('XYZ-1');
     expect(shardChipLabel(null, 'abc123')).toBe('Shard abc123');
     expect(shardChipLabel(null)).toBe('Shard --');
@@ -51,7 +51,7 @@ describe('shard region 解析', () => {
     expect(parseShardDisplay(null, 'pub_ape1a_13165946_100')).toEqual({
       regionLabel: 'ASIA', shardLabel: 'Shard 100',
     });
-    expect(shardChipLabel(null, 'pub_ape1a_13165946_100')).toBe('ASIA · Shard 100');
+    expect(shardChipLabel(null, 'pub_ape1a_13165946_100')).toBe('ASIA 100');
   });
   it('shardName 優先，name 不可解析時取可解析的 shardId', () => {
     expect(parseShardDisplay('EU-410', 'pub_ape1a_13165946_100')).toEqual({
@@ -108,5 +108,29 @@ describe('Game.log shard 解析', () => {
   it('local_shard 與無關行不編造', () => {
     expect(parseShardLogLine('[SessionIDManager] shard id: local_shard')).toBeNull();
     expect(parseShardLogLine('some unrelated line')).toBeNull();
+  });
+});
+
+describe('shardChipLabel 合併格式（TASK-007A）', () => {
+  it('region 取代 Shard 字樣', () => {
+    expect(shardChipLabel('pub_ape1a_13165946_090')).toBe('ASIA 090');
+    expect(shardChipLabel('EU-410')).toBe('EU 410');
+    expect(shardChipLabel('pub_xyz9z_13165946_042')).toBe('XYZ9Z 042');
+  });
+  it('無 region 原樣顯示', () => {
+    expect(shardChipLabel(null, 'abc123')).toBe('Shard abc123');
+    expect(shardChipLabel('XYZ-1')).toBe('XYZ-1');
+    expect(shardChipLabel(null)).toBe('Shard --');
+  });
+  it('4.10.3 Game.log shard 格式', () => {
+    expect(parseShardLogLine(
+      '<Join PU> address[1.2.3.4] port[64308] shard[pub_ape1a_13165946_090] locationId[123]',
+    )).toEqual({ shardId: null, shardName: 'pub_ape1a_13165946_090' });
+    expect(parseShardLogLine(
+      '<Update Shard Id> New Shard Id: pub_ape1a_13165946_090. Old Shard Id: local_shard',
+    )?.shardName).toBe('pub_ape1a_13165946_090');
+    expect(parseShardLogLine(
+      '<Update Shard Id> New Shard Id: local_shard. Old Shard Id: pub_ape1a_13165946_090',
+    )).toBeNull();
   });
 });

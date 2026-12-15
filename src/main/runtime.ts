@@ -80,6 +80,7 @@ export class WolfRuntime {
   private readonly shipTrend = new MetricTrend();
   private detectedShipName: string | null = null;
   private logShard: { shardId: string | null; shardName: string | null } = { shardId: null, shardName: null };
+  private logLocation: string | null = null;
   private latestGrpc: TelemetrySnapshot | null = null;
   private grpcStatusState: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   private gameLogPathState = '';
@@ -182,6 +183,10 @@ export class WolfRuntime {
 
   onDetectedShipName(name: string | null): void {
     this.detectedShipName = name;
+  }
+
+  onLogLocation(location: string | null): void {
+    if (location) this.logLocation = location;
   }
 
   onLogShard(shard: { shardId: string | null; shardName: string | null }): void {
@@ -385,6 +390,7 @@ export class WolfRuntime {
     if (!snap.shardId && this.logShard.shardId) snap.shardId = this.logShard.shardId;
     if (!snap.shardName && this.logShard.shardName) snap.shardName = this.logShard.shardName;
     if (!snap.shardSource && (snap.shardId || snap.shardName)) snap.shardSource = 'gamelog';
+    if (snap.source !== 'simulator' && !snap.location) snap.location = this.logLocation;
     const minShield = snap.ship.shields.length ? Math.min(...snap.ship.shields) : null;
     this.shipTrend.add('h2', now, snap.ship.h2FuelPercent);
     this.shipTrend.add('shieldMin', now, minShield);

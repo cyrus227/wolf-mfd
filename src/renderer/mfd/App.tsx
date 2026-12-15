@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_TITLE, APP_VERSION } from '../../shared/version';
-import { parseShardDisplay } from '../../shared/shard';
-import { Crosshair, Globe, History, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
+import { Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState,
   defaultSettings, emptySnapshot,
@@ -80,9 +80,6 @@ export function App() {
 
   const snap = state.snapshot;
   const effectiveTab = tab === 'auto' ? (snap.inShip ? 'ship' : 'suit') : tab;
-  const sourceLabel = snap.source === 'grpc'
-    ? `gRPC ${snap.hz.toFixed(0)} Hz`
-    : snap.source === 'simulator' ? 'SIMULATOR' : '未連線';
   const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
     { id: 'auto', label: 'AUTO', icon: <MonitorSmartphone size={14} /> },
     { id: 'ship', label: 'SHIP MFD', icon: <Crosshair size={14} /> },
@@ -111,26 +108,30 @@ export function App() {
             新版 v{state.updater.latestVersion} 更新
           </button>
         )}
-        <span className={`status-chip ${snap.connected ? 'ok' : 'warn'}`}>
-          來源 <b>{sourceLabel}</b>
-        </span>
-        <span className="status-chip">
-          {snap.inShip ? <>飛船 <b>{snap.shipName ?? '--'}</b></> : <b>{snap.inShip === false ? '徒步' : '狀態 --'}</b>}
-        </span>
-        <span className="status-chip" title={state.connection.grpcMessage}>
-          gRPC <b>{state.connection.grpcState}</b>
+        {snap.source === 'grpc' && snap.connected ? (
+          <span className="conn-dot ok" role="img" aria-label="gRPC connected"
+            title={`${state.connection.grpcMessage} · ${snap.hz.toFixed(0)} Hz`} />
+        ) : snap.source === 'simulator' ? (
+          <span className="status-chip warn conn-sim" title="Simulator 模式"><b>SIM</b></span>
+        ) : (
+          <span className="status-chip warn conn-offline" title={state.connection.grpcMessage}>
+            <span className="conn-dot warn" /> <b>未連線</b>
+          </span>
+        )}
+        <span className="status-chip location-chip"
+          title={snap.location ? `目前位置：${snap.location}` : '無位置資料（Game.log 未解析到位置）'}>
+          <MapPin size={12} /> <b>{snap.location ?? '--'}</b>
         </span>
         {(() => {
           const shard = parseShardDisplay(snap.shardName, snap.shardId);
           const shardTitle = snap.shardName || snap.shardId
             ? `${snap.shardName ?? ''}${snap.shardId ? ` · Shard ID: ${snap.shardId}` : ''}`
             : '無 shard 資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
-          return (<>
-            {shard.regionLabel && (
-              <span className="status-chip region-chip" title={shardTitle}><b>{shard.regionLabel}</b></span>
-            )}
-            <span className="status-chip shard-chip" title={shardTitle}><b>{shard.shardLabel}</b></span>
-          </>);
+          return (
+            <span className={`status-chip shard-chip${shard.regionLabel ? ' region-chip' : ''}`} title={shardTitle}>
+              <b>{shardChipLabel(snap.shardName, snap.shardId)}</b>
+            </span>
+          );
         })()}
         <button className="btn" title="戰鬥專注模式 Ctrl+Shift+F"
           style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
