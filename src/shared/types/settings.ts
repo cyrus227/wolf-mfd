@@ -1,7 +1,6 @@
 import type { Nullable } from './common';
 import type { SimulatorScenario } from './telemetry';
 import { DEFAULT_OFF_CUES, GAME_DUPLICATED_CUES, VOICE_CUES } from './alerts';
-import type { KeySendMode } from '../keyBindings';
 
 // ---------- 設定 ----------
 
@@ -87,10 +86,6 @@ export interface AppSettings {
   bridgePort: number;
   /** 橋接 token（本機設定保存；空字串時 main 啟動自動產生）。 */
   bridgeToken: string;
-  /** 座艙一按一鍵 opt-in（預設關＝唯讀；使用者接受 ToS/帳號風險後才開啟）。 */
-  keySendEnabled: boolean;
-  /** 送鍵模式：postmessage 未聚焦優先；focus-sendinput 切前景後送鍵。 */
-  keySendMode: KeySendMode;
 }
 
 export function defaultSettings(): AppSettings {
@@ -126,8 +121,6 @@ export function defaultSettings(): AppSettings {
     bridgeEnabled: false,
     bridgePort: 2943,
     bridgeToken: '',
-    keySendEnabled: false,
-    keySendMode: 'postmessage',
   };
 }
 
@@ -151,26 +144,42 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
   const bridgePortRaw = Number(partial.bridgePort ?? base.bridgePort);
   const bridgePort = Number.isInteger(bridgePortRaw) && bridgePortRaw >= 1024 && bridgePortRaw <= 65535
     ? bridgePortRaw : base.bridgePort;
+  // 明確白名單組裝（不 spread partial）：舊 settings.json 中已移除功能的
+  // 遺留鍵不會被帶入，儲存時即消失；未知鍵一律丟棄。
   return {
-    ...base,
-    ...partial,
+    voiceEnabled: partial.voiceEnabled ?? base.voiceEnabled,
+    voiceVolume: partial.voiceVolume ?? base.voiceVolume,
+    chimeEnabled: partial.chimeEnabled ?? base.chimeEnabled,
+    filterStrength: partial.filterStrength ?? base.filterStrength,
+    speechSynthesisFallback: partial.speechSynthesisFallback ?? base.speechSynthesisFallback,
+    speechVoiceName: partial.speechVoiceName ?? base.speechVoiceName,
+    combatFocus: partial.combatFocus ?? base.combatFocus,
+    cueEnabled,
+    cueDefaultsVersion: 2,
+    thresholdsDefaultsVersion: 1,
+    thresholds,
+    shipProfiles: partial.shipProfiles ?? {},
+    overlayEnabled: partial.overlayEnabled ?? base.overlayEnabled,
+    overlaySeconds: partial.overlaySeconds ?? base.overlaySeconds,
+    overlayVignette: partial.overlayVignette ?? base.overlayVignette,
+    minimizeToTray: partial.minimizeToTray ?? base.minimizeToTray,
+    autoWakeOnTelemetry: partial.autoWakeOnTelemetry ?? base.autoWakeOnTelemetry,
+    grpcHost: partial.grpcHost ?? base.grpcHost,
+    grpcPort: partial.grpcPort ?? base.grpcPort,
+    protoPath: partial.protoPath ?? base.protoPath,
+    gameLogPath: partial.gameLogPath ?? base.gameLogPath,
+    autoFlushSeconds: partial.autoFlushSeconds ?? base.autoFlushSeconds,
     // 舊設定（無版本）強制關閉 Simulator 一次；遷移後手動啟用保留於本次執行，
     // 但 main 啟動時一律清除，不自動恢復模擬。
     simulatorScenario: (partial.simulatorDefaultsVersion ?? 0) < 1
       ? null
       : (partial.simulatorScenario ?? null),
     simulatorDefaultsVersion: 1,
+    shipOverrideName: partial.shipOverrideName ?? base.shipOverrideName,
+    shipDataUpdateUrl: partial.shipDataUpdateUrl ?? base.shipDataUpdateUrl,
     bridgeEnabled: partial.bridgeEnabled === true,
-    // 舊設定無此欄位一律遷移為關閉（唯讀）；只有明確 true 才啟用 opt-in 送鍵。
-    keySendEnabled: partial.keySendEnabled === true,
-    keySendMode: partial.keySendMode === 'focus-sendinput' ? 'focus-sendinput' : 'postmessage',
     bridgePort,
     bridgeToken: typeof partial.bridgeToken === 'string' ? partial.bridgeToken.slice(0, 128) : '',
-    cueEnabled,
-    cueDefaultsVersion: 2,
-    thresholdsDefaultsVersion: 1,
-    thresholds,
-    shipProfiles: partial.shipProfiles ?? {},
   };
 }
 

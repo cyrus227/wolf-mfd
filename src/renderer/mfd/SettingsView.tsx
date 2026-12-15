@@ -3,7 +3,6 @@ import {
   AppSettings, AppState, SIMULATOR_SCENARIOS, SimulatorScenario,
 } from '../../shared/types';
 import { UpdaterDebugSection } from './settings/UpdaterDebugSection';
-import { CockpitKeySendSection } from './settings/CockpitKeySendSection';
 import { VoiceSection } from './settings/VoiceSection';
 import { ThresholdsShipSection } from './settings/ThresholdsShipSection';
 import { ConnectionSection } from './settings/ConnectionSection';
@@ -39,9 +38,6 @@ export function SettingsView({ state, update }: {
           <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
         )}
       </section>
-
-      <CockpitKeySendSection settings={s} keyBindings={state.keyBindings}
-        lastKeySend={state.lastKeySend} update={update} />
 
       <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir} update={update} />
 

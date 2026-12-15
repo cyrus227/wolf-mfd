@@ -27,23 +27,11 @@ import { computeContractStats, isSimulatorEvent, topContractStat } from '../shar
 import { groupPlaystyles, topPlaystyle } from '../shared/playstyle';
 import { BlackBoxRecorder, sampleFromSnapshot } from './blackbox';
 import { findBlueprintReminder } from '../shared/blueprintReminder';
-import type { KeyBindingsStore } from './keyBindings';
-import { KeySendGate, sendCockpitKey, validateCockpitPress } from './keySender';
-import {
-  CockpitButtonId, CockpitKeyBinding, KeySendMode, KeySendResult, isCockpitButtonId,
-} from '../shared/keyBindings';
 
 // Electron-free 核心 runtime：Telemetry（gRPC 唯讀 / Simulator 降級）+
 // Game.log 事件 → 警報引擎 + 紀錄器 + AppState 組裝。index.ts 只負責
 // Electron 視窗 / IPC / 外部服務接線，經 adapter 回呼 broadcast 與喚醒視窗。
-// 預設唯讀；座艙一按一鍵為 opt-in 例外（使用者接受風險後開啟），
-// 仍禁 TriggerAction / 序列 / 自動觸發 / queue。
-
-export type SendKeyFn = (
-  button: CockpitButtonId,
-  binding: CockpitKeyBinding,
-  mode: KeySendMode,
-) => Promise<KeySendResult>;
+// 嚴格唯讀：不送任何控制指令，禁 TriggerAction / 序列 / 自動觸發。
 
 export interface WolfRuntimeOptions {
   userDataDir: string;
@@ -53,9 +41,6 @@ export interface WolfRuntimeOptions {
   shipDataStore: ShipDataStore;
   fileStore: SessionFileStore;
   blackbox?: BlackBoxRecorder | null;
-  keyBindingsStore: KeyBindingsStore;
-  /** 送鍵 adapter；預設 sendCockpitKey（Windows PowerShell）。 */
-  sendKey?: SendKeyFn;
   getBridgeStatus?: () => BridgeStatus;
   getUpdaterStatus?: () => UpdateStatus;
   /** 狀態變更通知（index.ts 推送 renderer；force = 略過節流）。 */
@@ -82,8 +67,6 @@ export class WolfRuntime {
   private readonly shipDataStore: ShipDataStore;
   private readonly fileStore: SessionFileStore;
   private readonly blackbox: BlackBoxRecorder | null;
-  private readonly keyBindingsStore: KeyBindingsStore;
-  private readonly sendKey: SendKeyFn;
   private readonly getBridgeStatusFn?: () => BridgeStatus;
   private readonly getUpdaterStatusFn?: () => UpdateStatus;
   private readonly onBroadcast?: (force: boolean) => void;
@@ -114,8 +97,6 @@ export class WolfRuntime {
     key: string; contract: ContractStat | null; playstyle: PlaystyleStat | null;
   } = { key: '', contract: null, playstyle: null };
   private websiteImportState: WebsiteImportSummary | null = null;
-  private readonly keySendGate = new KeySendGate();
-  private lastKeySendState: KeySendResult | null = null;
   private lastSnapshotState: TelemetrySnapshot | null = null;
 
   constructor(options: WolfRuntimeOptions) {
@@ -126,8 +107,6 @@ export class WolfRuntime {
     this.shipDataStore = options.shipDataStore;
     this.fileStore = options.fileStore;
     this.blackbox = options.blackbox ?? null;
-    this.keyBindingsStore = options.keyBindingsStore;
-    this.sendKey = options.sendKey ?? sendCockpitKey;
     this.getBridgeStatusFn = options.getBridgeStatus;
     this.getUpdaterStatusFn = options.getUpdaterStatus;
     this.onBroadcast = options.onBroadcast;
@@ -142,7 +121,6 @@ export class WolfRuntime {
   get grpcStatus(): GrpcStatus { return this.grpcStatusState; }
   get gameLogPath(): string { return this.gameLogPathState; }
   get gameLogWatching(): boolean { return this.gameLogWatchingState; }
-  get lastKeySend(): KeySendResult | null { return this.lastKeySendState; }
   get blueprintReminder(): BlueprintReminder | null { return this.blueprintReminderState; }
 
   private broadcast(force = false): void {
@@ -339,10 +317,7 @@ export class WolfRuntime {
         latest: this.blackbox?.latestSummary() ?? null,
       },
       blueprintReminder: this.blueprintReminderState,
-      keyBindings: this.keyBindingsStore.state,
-      lastKeySend: this.lastKeySendState,
       updater: this.updaterStatus(),
-      readonlyMode: !this.settingsStore.settings.keySendEnabled,
     };
   }
 
@@ -536,45 +511,5 @@ export class WolfRuntime {
     }
     this.broadcast(true);
     return ok;
-  }
-
-  /**
-   * 座艙一按一鍵（opt-in）：白名單四按鈕、非 Simulator、同時一鍵、
-   * 500ms cooldown、無 queue/序列/自動觸發。不信任 renderer，全面驗證。
-   */
-  async pressCockpitButton(button: unknown, now = Date.now()): Promise<KeySendResult> {
-    const mode = this.settingsStore.settings.keySendMode;
-    this.keyBindingsStore.load(this.gameLogPathState); // mtime 快取；綁定變更即時反映
-    const binding = isCockpitButtonId(button)
-      ? this.keyBindingsStore.state.buttons[button] : null;
-    const gate = validateCockpitPress({
-      button,
-      enabled: this.settingsStore.settings.keySendEnabled,
-      source: this.lastSnapshotState?.source ?? null,
-      binding,
-      busy: this.keySendGate.busy,
-      lastStartedAt: this.keySendGate.lastStartedAt,
-      now,
-    });
-    if (!gate.ok) {
-      this.lastKeySendState = { ok: false, message: gate.message, mode, button: gate.button, at: now };
-      this.broadcast(true);
-      return this.lastKeySendState;
-    }
-    if (!this.keySendGate.tryAcquire(now)) {
-      this.lastKeySendState = {
-        ok: false, mode, button: gate.button, at: now,
-        message: '上一鍵送出中或冷卻中，不排隊（無序列）',
-      };
-      this.broadcast(true);
-      return this.lastKeySendState;
-    }
-    try {
-      this.lastKeySendState = await this.sendKey(gate.button, binding!, mode);
-    } finally {
-      this.keySendGate.release();
-    }
-    this.broadcast(true);
-    return this.lastKeySendState;
   }
 }

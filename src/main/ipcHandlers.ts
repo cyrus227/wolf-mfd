@@ -14,7 +14,6 @@ import { isGameRunning, writeDisplayInfoToUserCfg } from './userCfg';
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
 import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
 import { APP_VERSION } from '../shared/version';
-import { KeyBindingsStore } from './keyBindings';
 import { UpdaterService } from './updater';
 import { WolfRuntime } from './runtime';
 
@@ -25,7 +24,6 @@ export interface IpcHandlerDeps {
   runtime: WolfRuntime;
   settingsStore: SettingsStore;
   shipDataStore: ShipDataStore;
-  keyBindingsStore: KeyBindingsStore;
   getWindows: () => WindowHandles | null;
   getUpdater: () => UpdaterService | null;
   getBridgeStatus: () => BridgeStatus;
@@ -41,7 +39,7 @@ export interface IpcHandlerDeps {
 
 export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const {
-    runtime, settingsStore, shipDataStore, keyBindingsStore, getWindows, getUpdater,
+    runtime, settingsStore, shipDataStore, getWindows, getUpdater,
     getBridgeStatus, getUserDataDir, getCustomAudioDir, syncBridge, startConnections,
     scheduleFlush, broadcast, syntheticCritical, quitApp,
   } = deps;
@@ -63,7 +61,6 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       runtime.setSimulatorScenario(partial.simulatorScenario, { persist: false, broadcast: false });
     }
     if (partial.autoFlushSeconds !== undefined) scheduleFlush();
-    keyBindingsStore.load(runtime.gameLogPath, true); // settings 變更後重讀 actionmaps 綁定
     if (partial.bridgeEnabled !== undefined || partial.bridgePort !== undefined ||
         partial.bridgeToken !== undefined) {
       if (before.bridgeEnabled !== next.bridgeEnabled || before.bridgePort !== next.bridgePort ||
@@ -89,10 +86,6 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   ipcMain.handle('simulator:event', (_e, kind: string) => {
     runtime.triggerSimulatorEvent(kind);
   });
-
-  // 座艙一按一鍵（opt-in）：白名單四按鈕、非 Simulator、同時一鍵、
-  // 500ms cooldown、無 queue/序列/自動觸發。main 全面驗證，不信任 renderer。
-  ipcMain.handle('cockpit:press', async (_e, button: unknown) => runtime.pressCockpitButton(button));
 
   ipcMain.handle('recorder:startRun', (_e, name: string) => {
     runtime.startRun(name);
