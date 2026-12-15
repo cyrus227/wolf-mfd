@@ -87,20 +87,57 @@ export function valueSpeechText(key: string, value: number | null): string {
 }
 
 /**
- * 組合式片段播放計畫：label 片段（非 num_/percent）存在才保留其後數字片段；
- * label 缺失時連同其數字片段一併略過（不唸孤立數字）。
+ * 模組化詞片段組合：subject + state 兩片段（如 shields + low）。
+ * 回傳 null = 非模組化 cue，走 legacy 單檔（<key>.mp3）或 TTS。
+ */
+export function resolveModularClips(
+  alert: Pick<AlertEvent, 'key' | 'level'>,
+): string[] | null {
+  switch (alert.key) {
+    case 'shields_low': return ['shields', 'low'];
+    case 'shields_critical': return ['shields', 'critical'];
+    case 'shields_restored': return ['shields', 'restored'];
+    case 'hull_critical': return ['hull', 'critical'];
+    case 'fuel_low': return ['hydrogen', 'low'];
+    case 'quantum_fuel_low': return ['quantum', 'low'];
+    case 'oxygen_low': return ['oxygen', 'low'];
+    case 'oxygen_critical': return ['oxygen', 'critical'];
+    case 'hydration_low': return ['hydration', 'low'];
+    case 'nutrition_low': return ['nutrition', 'low'];
+    case 'health_low': return ['health', 'low'];
+    case 'countermeasures_low': return ['countermeasures', 'low'];
+    case 'braking_margin_low': return ['braking_margin', 'low'];
+    case 'radiation_warning': return ['radiation', 'warning'];
+    case 'high_g': return ['high_g', 'warning'];
+    case 'intoxication_warning': return ['blood_drug_level', 'critical'];
+    case 'vtol_engaged': return ['vtol', 'engaged'];
+    case 'vtol_disengaged': return ['vtol', 'disengaged'];
+    case 'overheat_warning':
+      return alert.level === 'CRITICAL' ? ['overheat', 'critical'] : ['overheat', 'warning'];
+    case 'hypothermia_warning':
+      return alert.level === 'CRITICAL' ? ['hypothermia', 'critical'] : ['hypothermia', 'warning'];
+    default: return null;
+  }
+}
+
+/**
+ * 組合式片段播放計畫：連續 label 片段（非 num_/percent）組成一個 segment，
+ * segment 內所有 label 都存在才保留該 segment 及其後數字片段；
+ * 任一 label 缺失時整段（含數字）略過（不唸孤立數字/殘句）。
  * 回傳空陣列 = 無可用自訂片段，呼叫端走 TTS fallback。
  */
 export function planCompoundClips(clips: string[], available: ReadonlySet<string>): string[] {
   const out: string[] = [];
-  let labelAvailable = false;
-  for (const clip of clips) {
-    const isNumber = clip.startsWith('num_') || clip === 'percent';
-    if (!isNumber) {
-      labelAvailable = available.has(clip);
-      if (labelAvailable) out.push(clip);
-    } else if (labelAvailable && available.has(clip)) {
-      out.push(clip);
+  let i = 0;
+  const isNumber = (clip: string) => clip.startsWith('num_') || clip === 'percent';
+  while (i < clips.length) {
+    if (isNumber(clips[i])) { i++; continue; } // 無 label 的孤立數字略過
+    const labels: string[] = [];
+    while (i < clips.length && !isNumber(clips[i])) labels.push(clips[i++]);
+    const numbers: string[] = [];
+    while (i < clips.length && isNumber(clips[i])) numbers.push(clips[i++]);
+    if (labels.every((label) => available.has(label))) {
+      out.push(...labels, ...numbers.filter((n) => available.has(n)));
     }
   }
   return out;
@@ -421,8 +458,8 @@ export class WolfVoiceEngine {
     if (settings.chimeEnabled) await this.chime(ctx, input, alert.level === 'CRITICAL');
     if (gen !== this.generation) return;
 
-    // 0) 組合式片段（ship_boarding_status）：label 存在才播其數字片段；
-    //    全部 label 缺失 → 落到 TTS fallback（speechEnOverride）。
+    // 1) 組合式片段（登船回報/死亡語音）：segment label 齊全才播；
+    //    計畫為空 → 繼續往下（模組化/legacy/TTS speechEnOverride）。
     if (alert.voiceClips?.length) {
       const available = new Set<string>();
       for (const clip of new Set(alert.voiceClips)) {
@@ -440,19 +477,35 @@ export class WolfVoiceEngine {
     }
     if (gen !== this.generation) return;
 
-    // 1) 使用者自訂音檔優先；播完後拼接組合式數字片段（num_30 + num_2 + percent）
-    if (!alert.voiceClips?.length && await this.playCustomKey(ctx, input, alert.key)) {
-      {
-        for (const fragmentKey of valueFragmentKeys(alert.key, alert.value)) {
-          if (gen !== this.generation) return; // 已被 CRITICAL 中斷
-          await this.playCustomKey(ctx, input, fragmentKey); // 缺失則略過，不用 TTS 補
+    // 2) 模組化詞片段（subject + state）：全部存在才依序播放 + 數值片段。
+    const modular = resolveModularClips(alert);
+    if (modular) {
+      let allAvailable = true;
+      for (const clip of modular) {
+        const custom = await window.mfdApi?.getCustomAudio(clip).catch(() => null);
+        if (!custom) { allAvailable = false; break; }
+      }
+      if (allAvailable) {
+        for (const clip of [...modular, ...valueFragmentKeys(alert.key, alert.value)]) {
+          if (gen !== this.generation) return;
+          await this.playCustomKey(ctx, input, clip);
         }
+        return;
+      }
+    }
+    if (gen !== this.generation) return;
+
+    // 3) Legacy 單檔 fallback（<key>.mp3）：播完後拼接數值片段。
+    if (await this.playCustomKey(ctx, input, alert.key)) {
+      for (const fragmentKey of valueFragmentKeys(alert.key, alert.value)) {
+        if (gen !== this.generation) return; // 已被 CRITICAL 中斷
+        await this.playCustomKey(ctx, input, fragmentKey); // 缺失則略過，不用 TTS 補
       }
       return;
     }
     if (gen !== this.generation) return;
 
-    // 2) 系統 speechSynthesis fallback（離線、零 API 費用，可在設定關閉）
+    // 4) 系統 speechSynthesis fallback（離線、零 API 費用，可在設定關閉）
     //    注意：TTS 輸出無法經 Web Audio bandpass，濾波僅作用於 chime/custom-audio。
     if (settings.speechSynthesisFallback) {
       const meta = VOICE_CUES.find((c) => c.key === alert.key);

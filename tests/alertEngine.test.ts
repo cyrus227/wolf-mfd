@@ -357,9 +357,9 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     const boarding = alerts.find((a) => a.key === 'ship_boarding_status');
     expect(boarding?.level).toBe('INFO');
     expect(boarding?.voiceClips).toEqual([
-      'boarding_h2', 'num_70', 'num_6', 'percent',
-      'boarding_qt', 'num_40', 'percent',
-      'boarding_hull_damaged', 'num_80', 'num_2', 'percent',
+      'hydrogen', 'num_70', 'num_6', 'percent',
+      'quantum', 'num_40', 'percent',
+      'hull', 'damaged', 'num_80', 'num_2', 'percent',
     ]);
     expect(boarding?.speechEnOverride).toBe(
       'Welcome aboard. Hydrogen fuel at 76 percent. Quantum fuel at 40 percent. '
@@ -408,7 +408,7 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     engine.evaluate(onFoot(0), defaultSettings(), 0);
     const first = engine.evaluate(ship(1000, 50, 100), defaultSettings(), 1000)
       .find((a) => a.key === 'ship_boarding_status');
-    expect(first?.voiceClips).toEqual(['boarding_h2', 'num_50', 'percent']);
+    expect(first?.voiceClips).toEqual(['hydrogen', 'num_50', 'percent']);
     // 15 秒內重新登船不重播
     engine.evaluate(onFoot(4000), defaultSettings(), 4000);
     expect(keys(engine.evaluate(ship(5000, 50, 100), defaultSettings(), 5000)))
@@ -680,5 +680,67 @@ describe('TASK-007B 警報修訂', () => {
     // reset 後視為開機 0%：仍不播
     expect(keys(engine.evaluate(mk(10000), defaultSettings(), 10000)))
       .not.toContain('shields_critical');
+  });
+});
+
+describe('TASK-007C 體溫過熱/失溫', () => {
+  const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
+  const mk = (temp: number | null, now: number) => shipSnap((x) => {
+    x.character.bodyTempC = temp;
+  }, now);
+
+  it('失溫 CAUTION（<=35.5）與 CRITICAL（<=33）分級', () => {
+    const e1 = new AlertEngine();
+    e1.evaluate(mk(35.0, 0), defaultSettings(), 0);
+    const caution = e1.evaluate(mk(35.0, 4000), defaultSettings(), 4000)
+      .find((a) => a.key === 'hypothermia_warning');
+    expect(caution?.level).toBe('CAUTION');
+    expect(caution?.titleEn).toBe('HYPOTHERMIA WARNING');
+    expect(caution?.detail).toBe('體溫 35.0 °C');
+
+    const e2 = new AlertEngine();
+    e2.evaluate(mk(32.5, 0), defaultSettings(), 0);
+    const critical = e2.evaluate(mk(32.5, 3000), defaultSettings(), 3000)
+      .find((a) => a.key === 'hypothermia_warning');
+    expect(critical?.level).toBe('CRITICAL');
+    expect(critical?.titleEn).toBe('HYPOTHERMIA CRITICAL');
+    expect(critical?.speechEnOverride).toBe('Hypothermia critical.');
+  });
+
+  it('過熱 CAUTION（>=38.5）與 CRITICAL（>=40.5）分級', () => {
+    const e1 = new AlertEngine();
+    e1.evaluate(mk(39.0, 0), defaultSettings(), 0);
+    const caution = e1.evaluate(mk(39.0, 4000), defaultSettings(), 4000)
+      .find((a) => a.key === 'overheat_warning');
+    expect(caution?.level).toBe('CAUTION');
+    expect(caution?.titleEn).toBe('OVERHEAT WARNING');
+
+    const e2 = new AlertEngine();
+    e2.evaluate(mk(41.0, 0), defaultSettings(), 0);
+    const critical = e2.evaluate(mk(41.0, 3000), defaultSettings(), 3000)
+      .find((a) => a.key === 'overheat_warning');
+    expect(critical?.level).toBe('CRITICAL');
+    expect(critical?.speechEnOverride).toBe('Overheat critical.');
+  });
+
+  it('CAUTION 後升級 CRITICAL 不被 CAUTION cooldown 擋', () => {
+    const engine = new AlertEngine();
+    engine.evaluate(mk(35.0, 0), defaultSettings(), 0);
+    expect(keys(engine.evaluate(mk(35.0, 4000), defaultSettings(), 4000)))
+      .toContain('hypothermia_warning'); // CAUTION 已播，cooldown 120 秒
+    engine.evaluate(mk(32.0, 5000), defaultSettings(), 5000);
+    const escalated = engine.evaluate(mk(32.0, 8000), defaultSettings(), 8000)
+      .find((a) => a.key === 'hypothermia_warning');
+    expect(escalated?.level).toBe('CRITICAL');
+  });
+
+  it('bodyTemp <= 0 / null / 正常範圍不警告', () => {
+    for (const temp of [0, -5, null, 36.8]) {
+      const engine = new AlertEngine();
+      engine.evaluate(mk(temp, 0), defaultSettings(), 0);
+      const alerts = keys(engine.evaluate(mk(temp, 10000), defaultSettings(), 10000));
+      expect(alerts).not.toContain('hypothermia_warning');
+      expect(alerts).not.toContain('overheat_warning');
+    }
   });
 });

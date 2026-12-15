@@ -17,8 +17,10 @@ const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[
   { key: 'hydrationLowPercent', label: '水分不足 %' },
   { key: 'nutritionLowPercent', label: '食物不足 %' },
   { key: 'radiationHigh', label: '輻射警告門檻' },
-  { key: 'tempLowC', label: '極端低溫 °C' },
-  { key: 'tempHighC', label: '極端高溫 °C' },
+  { key: 'bodyTempLowC', label: '失溫警告 (°C)', step: 0.1 },
+  { key: 'bodyTempCriticalLowC', label: '失溫危急 (°C)', step: 0.1 },
+  { key: 'bodyTempHighC', label: '過熱警告 (°C)', step: 0.1 },
+  { key: 'bodyTempCriticalHighC', label: '過熱危急 (°C)', step: 0.1 },
   { key: 'healthLowPercent', label: '血量偏低 %' },
 ];
 

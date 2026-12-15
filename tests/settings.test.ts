@@ -159,3 +159,28 @@ describe('TASK-007B VTOL 預設開與 H2 續航移除', () => {
     expect(s.cueEnabled['shields_low']).toBe(true);
   });
 });
+
+describe('TASK-007C 體溫門檻與遺留鍵剝除', () => {
+  it('體溫門檻預設值', () => {
+    const t = defaultSettings().thresholds;
+    expect(t.bodyTempLowC).toBe(35.5);
+    expect(t.bodyTempCriticalLowC).toBe(33.0);
+    expect(t.bodyTempHighC).toBe(38.5);
+    expect(t.bodyTempCriticalHighC).toBe(40.5);
+    expect(defaultSettings().cueEnabled['overheat_warning']).toBe(true);
+    expect(defaultSettings().cueEnabled['hypothermia_warning']).toBe(true);
+  });
+
+  it('遺留 extreme_temperature 開關與 tempLowC/tempHighC 被剝除', () => {
+    const legacy = {
+      cueDefaultsVersion: 3,
+      cueEnabled: { extreme_temperature: true, shields_low: true },
+      thresholds: { ...defaultSettings().thresholds, tempLowC: -40, tempHighC: 60 },
+    } as unknown as Parameters<typeof mergeSettings>[0];
+    const s = mergeSettings(legacy);
+    expect('extreme_temperature' in s.cueEnabled).toBe(false);
+    expect('tempLowC' in s.thresholds).toBe(false);
+    expect('tempHighC' in s.thresholds).toBe(false);
+    expect(s.thresholds.bodyTempLowC).toBe(35.5);
+  });
+});
