@@ -674,15 +674,15 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   color: var(--text-dim); margin-top: 2px; line-height: 1.55; overflow-wrap: anywhere;
 }
 .cue-grid { gap: 8px; }
-.cue-row, .threshold-row {
+.settings-page .cue-row, .settings-page .threshold-row {
   border-bottom: none; background: var(--surface-recessed);
   border: 1px solid var(--hairline); border-radius: 2px; padding: 6px 10px;
   transition: border-color 140ms ease;
 }
-.cue-row:hover, .threshold-row:hover { border-color: var(--hairline-strong); }
+.settings-page .cue-row:hover, .settings-page .threshold-row:hover { border-color: var(--hairline-strong); }
 .cue-row label, .threshold-row label { flex: 1 1 auto; min-width: 0; }
 .cue-row label small { font-family: var(--font-mono); font-size: 11px; }
-.threshold-row { padding: 7px 10px; }
+.settings-page .threshold-row { padding: 7px 10px; }
 .cue-category { margin-top: 16px; }
 .cue-category-label {
   margin-bottom: 8px; color: var(--cyan);
