@@ -4,7 +4,7 @@ import {
   ActivityEvent, AlertEvent, AppState, BlueprintReminder, BridgeStatus,
   ConnectionStatus, ContractStat, FlightSession, LocalizationStatus,
   PlaystyleStat, RunSegment, SimulatorScenario, TelemetrySnapshot,
-  UpdateStatus, WebsiteImportSummary, emptySnapshot,
+  UpdateStatus, WebsiteImportSummary, ZoneStatus, emptySnapshot,
 } from '../shared/types';
 import { Simulator } from '../shared/simulator';
 import { AlertEngine } from './engine/alertEngine';
@@ -81,6 +81,7 @@ export class WolfRuntime {
   private detectedShipName: string | null = null;
   private logShard: { shardId: string | null; shardName: string | null } = { shardId: null, shardName: null };
   private logLocation: string | null = null;
+  private logZoneStatus: ZoneStatus = { armistice: null, monitored: null };
   // player_death 語音：20 秒去重、離船 3 秒內死亡仍算船上、隨機不重複上一句。
   private lastInShipAt = Number.NEGATIVE_INFINITY;
   private lastDeathVoiceAt = Number.NEGATIVE_INFINITY;
@@ -192,6 +193,11 @@ export class WolfRuntime {
 
   onLogLocation(location: string | null): void {
     if (location) this.logLocation = location;
+  }
+
+  onLogZoneStatus(patch: { armistice?: boolean; monitored?: boolean }): void {
+    if (patch.armistice !== undefined) this.logZoneStatus.armistice = patch.armistice;
+    if (patch.monitored !== undefined) this.logZoneStatus.monitored = patch.monitored;
   }
 
   onLogShard(shard: { shardId: string | null; shardName: string | null }): void {
@@ -429,6 +435,7 @@ export class WolfRuntime {
     if (!snap.shardName && this.logShard.shardName) snap.shardName = this.logShard.shardName;
     if (!snap.shardSource && (snap.shardId || snap.shardName)) snap.shardSource = 'gamelog';
     if (snap.source !== 'simulator' && !snap.location) snap.location = this.logLocation;
+    if (snap.source !== 'simulator') snap.zoneStatus = { ...this.logZoneStatus };
     const minShield = snap.ship.shields.length ? Math.min(...snap.ship.shields) : null;
     this.shipTrend.add('h2', now, snap.ship.h2FuelPercent);
     this.shipTrend.add('shieldMin', now, minShield);

@@ -3,6 +3,9 @@ import { Activity, Thermometer } from 'lucide-react';
 import { AppState, fmtNum, Thresholds } from '../../shared/types';
 import { VitalBar } from './components';
 import { beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio } from '../../shared/ecg';
+import {
+  SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
+} from '../../shared/flightInference';
 
 export function bodyTempState(
   tempC: number | null,
@@ -161,9 +164,16 @@ export function SuitHudView({ state }: { state: AppState }) {
   const bodyTemp = bodyTempState(c.bodyTempC, t);
   const hrCrit = c.heartRateBpm !== null && c.heartRateBpm >= 160;
   const radCrit = e.radiation !== null && e.radiation > t.radiationHigh;
+  const phase = resolveFlightPhase(
+    state.snapshot, inferFlightState(state.snapshot, false), t,
+  );
+  const suitPanels: SpotlightPanel[] = ['vitals', 'env'];
+  const spot = (panel: SpotlightPanel) => spotlightClass(
+    state.settings.flightSpotlight, phase, panel, suitPanels,
+  );
   return (
     <div className="grid-2 fit-page suit-fit">
-      <section className="panel vitals-panel">
+      <section className={`panel vitals-panel${spot('vitals')}`}>
         <h2><Activity size={15} /> 太空衣生理 SUIT VITALS</h2>
         <div className="ecg-row">
           <EcgCanvas bpm={c.heartRateBpm} />
@@ -186,7 +196,7 @@ export function SuitHudView({ state }: { state: AppState }) {
         <p className="note">剩餘時間以滑動視窗線性回歸估算消耗速率；補給回升或無消耗時顯示 --，不做假精確預測。</p>
       </section>
 
-      <section className="panel env-panel">
+      <section className={`panel env-panel${spot('env')}`}>
         <h2><Thermometer size={15} /> 環境感測 ENVIRONMENT</h2>
         <div className="value-row"><span className="label">重力 GRAVITY</span>
           <b>{e.gravityG === null ? '--' : `${e.gravityG.toFixed(2)} G`}</b></div>

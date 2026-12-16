@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatLocationName, parseLocationLogLine } from '../src/shared/location';
+import { formatLocationName, parseLocationLogLine, parseZoneStatusLogLine } from '../src/shared/location';
 
 describe('formatLocationName', () => {
   it('LEO stations', () => {
@@ -81,5 +81,30 @@ describe('parseLocationLogLine', () => {
     expect(parseLocationLogLine('[Notice] Player[Pilot01] did something')).toBeNull();
     expect(parseLocationLogLine('')).toBeNull();
     expect(parseLocationLogLine('[Notice] Location[Orison] without known tag')).toBeNull();
+  });
+});
+
+describe('parseZoneStatusLogLine（TASK-009A）', () => {
+  it('Entered/Left Armistice Zone', () => {
+    expect(parseZoneStatusLogLine(
+      '[Notice] <SHUDEvent_OnNotification> Added notification "Entered Armistice Zone" [1] to queue.',
+    )).toEqual({ armistice: true });
+    expect(parseZoneStatusLogLine(
+      '[Notice] <SHUDEvent_OnNotification> Added notification "Left Armistice Zone" [2] to queue.',
+    )).toEqual({ armistice: false });
+  });
+
+  it('Entered/Left Monitored Space', () => {
+    expect(parseZoneStatusLogLine('Added notification "Entered Monitored Space"'))
+      .toEqual({ monitored: true });
+    expect(parseZoneStatusLogLine('Added notification "Left Monitored Space"'))
+      .toEqual({ monitored: false });
+  });
+
+  it('無關行回傳 null（Jurisdiction / sentinel 不誤判）', () => {
+    expect(parseZoneStatusLogLine('Added notification "Entered Hurston Jurisdiction"')).toBeNull();
+    expect(parseZoneStatusLogLine('Armistice')).toBeNull();
+    expect(parseZoneStatusLogLine('Monitored Space')).toBeNull();
+    expect(parseZoneStatusLogLine('')).toBeNull();
   });
 });

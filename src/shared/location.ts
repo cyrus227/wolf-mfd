@@ -84,3 +84,23 @@ export function parseLocationLogLine(line: string): string | null {
 
   return null;
 }
+
+/** 區域狀態增量（單行 Game.log 只更新其中一項）。 */
+export interface ZoneStatusPatch {
+  armistice?: boolean;
+  monitored?: boolean;
+}
+
+/**
+ * 純函數：單行 Game.log -> 停火區 / 監控空域增量（無法辨識回傳 null）。
+ * 只認 Entered/Left Armistice Zone 與 Entered/Left Monitored Space，
+ * 保守 regex、不擷取玩家 handle 或其他 PII。
+ */
+export function parseZoneStatusLogLine(line: string): ZoneStatusPatch | null {
+  if (!line) return null;
+  if (/\bEntered\s+(?:the\s+)?Armistice\s+Zone\b/i.test(line)) return { armistice: true };
+  if (/\bLeft\s+(?:the\s+)?Armistice\s+Zone\b/i.test(line)) return { armistice: false };
+  if (/\bEntered\s+(?:the\s+)?Monitored\s+Space\b/i.test(line)) return { monitored: true };
+  if (/\bLeft\s+(?:the\s+)?Monitored\s+Space\b/i.test(line)) return { monitored: false };
+  return null;
+}

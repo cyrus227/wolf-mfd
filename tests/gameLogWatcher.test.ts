@@ -153,4 +153,37 @@ describe('GameLogWatcher 初始回掃與位置 polling（TASK-007A）', () => {
     expect(shards.at(-1)).toEqual({ shardId: null, shardName: 'pub_euw1a_13165946_007' });
     expect(locations.at(-1)).toBe('Orison');
   });
+
+  it('初始回掃：最近的 Armistice / Monitored 狀態（TASK-009A）', () => {
+    const file = writeLog([
+      '[Notice] <SHUDEvent_OnNotification> Added notification "Entered Armistice Zone" [1] to queue.',
+      '[Notice] <SHUDEvent_OnNotification> Added notification "Entered Monitored Space" [2] to queue.',
+      '[Notice] <SHUDEvent_OnNotification> Added notification "Left Armistice Zone" [3] to queue.',
+    ]);
+    const zones: unknown[] = [];
+    const watcher = new GameLogWatcher(
+      () => undefined, undefined, undefined, undefined,
+      (patch) => zones.push(patch),
+    );
+    expect(watcher.start(file)).toBe(true);
+    watcher.stop();
+    expect(zones).toEqual([{ armistice: false, monitored: true }]);
+  });
+
+  it('live poll：zone 進出即時回報（TASK-009A）', () => {
+    vi.useFakeTimers();
+    const file = writeLog(['[Notice] boot']);
+    const zones: unknown[] = [];
+    const watcher = new GameLogWatcher(
+      () => undefined, undefined, undefined, undefined,
+      (patch) => zones.push(patch),
+    );
+    expect(watcher.start(file)).toBe(true);
+    fs.appendFileSync(file,
+      '[Notice] Added notification "Entered Armistice Zone" [1] to queue.\n'
+      + '[Notice] Added notification "Left Monitored Space" [2] to queue.\n');
+    vi.advanceTimersByTime(1600);
+    watcher.stop();
+    expect(zones).toEqual([{ armistice: true }, { monitored: false }]);
+  });
 });

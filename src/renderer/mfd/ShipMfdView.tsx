@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
 import { AppState, fmtNum, resolveThresholds } from '../../shared/types';
 import { Bar } from './components';
+import {
+  SpeedFreezeTracker, SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
+} from '../../shared/flightInference';
 
 export function ShipMfdView({ state }: { state: AppState }) {
   const snap = state.snapshot;
@@ -36,9 +39,21 @@ export function ShipMfdView({ state }: { state: AppState }) {
     ['PROX-A', s.ifcs.proximityAssist], ['NVG', s.ifcs.lightAmplification],
   ] as const);
   const flagCls = (v: boolean | null) => (v === null ? 'flag-badge flag-null' : v ? 'flag-badge flag-on' : 'flag-badge');
+  // 4.10.3 推斷（僅顯示，不寫回 snap.ship、不觸發語音）+ Spotlight 階段
+  const freezeRef = useRef<SpeedFreezeTracker | null>(null);
+  if (freezeRef.current === null) freezeRef.current = new SpeedFreezeTracker();
+  const speedFrozen = freezeRef.current.update(s.speedMps, Date.now());
+  const inferred = inferFlightState(snap, speedFrozen);
+  const phase = resolveFlightPhase(snap, inferred, t);
+  const shipPanels: SpotlightPanel[] = ['flight', 'shield', 'cockpit'];
+  const spot = (panel: SpotlightPanel) => spotlightClass(
+    state.settings.flightSpotlight, phase, panel, shipPanels,
+  );
+  const gearTransitional = s.gearState === 'deploying' || s.gearState === 'retracting';
+  const inferredBadge = <span className="inferred-badge">推斷</span>;
   return (
     <div className="grid-3 fit-page ship-fit">
-      <section className="panel flight-panel">
+      <section className={`panel flight-panel${spot('flight')}`}>
         <h2><Gauge size={15} /> 飛行狀態 FLIGHT</h2>
         {/* 航向已移除：遊戲 HUD 已有（v0.1.27） */}
         <div className="fit-mt">
@@ -90,7 +105,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
         </p>
       </section>
 
-      <section className="panel shield-panel">
+      <section className={`panel shield-panel${spot('shield')}`}>
         <h2><Shield size={15} /> 護盾 / 船體 / 燃料</h2>
         <div className="label fit-mb">護盾面 SHIELD FACES（方向未確認，標示 A–D）</div>
         {s.shields.length === 0
@@ -137,20 +152,45 @@ export function ShipMfdView({ state }: { state: AppState }) {
         )}
       </section>
 
-      <section className="panel cockpit-panel">
+      <section className={`panel cockpit-panel${spot('cockpit')}`}>
         <h2><SlidersHorizontal size={15} /> 座艙狀態</h2>
         <div className="button-box">
           {([
-            ['起落架 GEAR', boolText(s.gearDown, 'DOWN', 'UP'), s.gearDown === true, false],
-            ['VTOL', boolText(s.vtol, 'ENGAGED', 'OFF'), s.vtol === true, liveMissing && s.vtol === null],
-            ['MASTER MODE', s.masterMode ?? '--', !!s.masterMode, liveMissing && s.masterMode === null],
-            ['量子 QT', s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'), s.quantumReady === true || s.quantumActive === true, liveMissing && s.quantumReady === null && !s.quantumActive],
-          ] as [string, string, boolean, boolean][]).map(([label, value, on, na]) => (
+            {
+              label: '起落架 GEAR',
+              value: gearTransitional
+                ? (s.gearState === 'deploying' ? 'DEPLOYING' : 'RETRACTING')
+                : boolText(s.gearDown, 'DOWN', 'UP'),
+              on: !gearTransitional && s.gearDown === true,
+              na: false, transitioning: gearTransitional, inferred: false,
+            },
+            {
+              label: 'VTOL', value: boolText(s.vtol, 'ENGAGED', 'OFF'),
+              on: s.vtol === true, na: liveMissing && s.vtol === null,
+              transitioning: false, inferred: false,
+            },
+            {
+              label: 'MASTER MODE', value: inferred.masterMode ?? '--',
+              on: !!inferred.masterMode,
+              na: liveMissing && inferred.masterMode === null,
+              transitioning: false, inferred: inferred.masterModeInferred,
+            },
+            {
+              label: '量子 QT',
+              value: inferred.quantumActive === true ? 'ACTIVE'
+                : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
+              on: s.quantumReady === true || s.quantumActive === true
+                || inferred.quantumActive === true,
+              na: liveMissing && s.quantumReady === null && !s.quantumActive
+                && inferred.quantumActive !== true,
+              transitioning: false, inferred: inferred.quantumInferred,
+            },
+          ]).map((tile) => (
             <div
-              className={`bb-btn ${on ? 'on' : ''}${na ? ' unsupported-cell' : ''}`}
-              key={label}>
-              {label}<span className="bb-state">{value}</span>
-              {na && liveNote}
+              className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+              key={tile.label}>
+              {tile.label}<span className="bb-state">{tile.value}</span>
+              {tile.inferred ? inferredBadge : tile.na && liveNote}
             </div>
           ))}
         </div>

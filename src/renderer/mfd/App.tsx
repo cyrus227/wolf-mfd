@@ -119,10 +119,23 @@ export function App() {
             <span className="conn-dot warn" /> <b>未連線</b>
           </span>
         )}
-        <span className="status-chip location-chip"
-          title={snap.location ? `目前位置：${snap.location}` : '無位置資料（Game.log 未解析到位置）'}>
-          <MapPin size={12} /> <b>{snap.location ?? '--'}</b>
-        </span>
+        {(() => {
+          const zone = snap.zoneStatus;
+          const zoneCls = zone.armistice === true ? ' zone-armistice'
+            : zone.monitored === true ? ' zone-monitored' : '';
+          const zoneText = zone.armistice === true ? 'Armistice Zone（停火區）'
+            : zone.monitored === true ? 'Monitored Space（監控空域）'
+              : zone.armistice === false || zone.monitored === false
+                ? '非停火區 / 非監控空域' : '區域狀態未知';
+          const locText = snap.location
+            ? `目前位置：${snap.location}` : '無位置資料（Game.log 未解析到位置）';
+          return (
+            <span className={`status-chip location-chip${zoneCls}`}
+              title={`${locText} · ${zoneText}`}>
+              <MapPin size={12} /> <b>{snap.location ?? '--'}</b>
+            </span>
+          );
+        })()}
         {(() => {
           const shard = parseShardDisplay(snap.shardName, snap.shardId);
           const shardTitle = snap.shardName || snap.shardId

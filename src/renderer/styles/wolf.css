@@ -865,3 +865,29 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 }
 .panel-chevron.open { transform: rotate(180deg); }
 .settings-page .panel > .panel-toggle + * { margin-top: 12px; }
+
+/* ===== TASK-009A: Spotlight / 推斷徽章 / GEAR 過渡 / 區域邊框 ===== */
+.panel { transition: opacity 200ms ease, border-color 200ms ease, box-shadow 200ms ease; }
+.panel-spotlight-active {
+  border-color: var(--cyan-line);
+  box-shadow: 0 0 0 1px rgba(56, 232, 255, 0.12), 0 0 18px rgba(56, 232, 255, 0.08);
+}
+.panel-spotlight-dim { opacity: 0.68; }
+.inferred-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px dashed var(--cyan-line);
+  border-radius: 2px;
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+.bb-btn.transitioning { border-color: var(--warn); color: var(--warn); }
+.bb-btn.transitioning .bb-state { color: var(--warn); }
+.location-chip.zone-armistice { border-color: var(--ok); color: var(--ok); }
+.location-chip.zone-armistice b { color: var(--ok); }
+.location-chip.zone-monitored { border-color: #2dd4bf; color: #2dd4bf; }
+.location-chip.zone-monitored b { color: #2dd4bf; }

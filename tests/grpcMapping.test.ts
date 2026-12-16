@@ -403,3 +403,26 @@ describe('gear / vtol VehicleComponentDeploymentState 解析', () => {
     expect(mk(0, 0, true).ship).toMatchObject({ gearDown: true, vtol: null }); // gear=0 降級 is_landed
   });
 });
+
+describe('gearState VehicleComponentDeploymentState 1-4（TASK-009A）', () => {
+  const mk = (gear: unknown) => mapGrpcMessage(
+    { vehicle: { state: { flight: { state: { gear } } } } }, 0, 19,
+  ).ship;
+
+  it('numeric 1-4 對應四狀態，gearDown 不變', () => {
+    expect(mk(1)).toMatchObject({ gearState: 'retracted', gearDown: false });
+    expect(mk(2)).toMatchObject({ gearState: 'deploying', gearDown: true });
+    expect(mk(3)).toMatchObject({ gearState: 'deployed', gearDown: true });
+    expect(mk(4)).toMatchObject({ gearState: 'retracting', gearDown: false });
+  });
+
+  it('帶前綴字串 enum；0/UNSPECIFIED/缺欄位 → null', () => {
+    expect(mk('VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING').gearState).toBe('deploying');
+    expect(mk('VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING').gearState).toBe('retracting');
+    expect(mk(0).gearState).toBeNull();
+    expect(mk('VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED').gearState).toBeNull();
+    expect(mapGrpcMessage({}, 0, 19).ship.gearState).toBeNull();
+    expect(mapGrpcMessage({}, 0, 19).zoneStatus)
+      .toEqual({ armistice: null, monitored: null });
+  });
+});
