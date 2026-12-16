@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppSettings, AppState, UserCfgWriteResult, WizardReport } from '../../../shared/types';
+import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 
 const USER_CFG_GUIDE = `# Star Citizen Telemetry 啟用方式（依版本不同，未文件化 API 可能變動）
 # 4.10 LIVE：設定環境變數後啟動遊戲
@@ -15,12 +16,13 @@ server.game.telemetry.debug.displayinfo = 1
 
 # 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。`;
 
-export function ConnectionSection({ settings, connection, localization, snapshot, update }: {
+export function ConnectionSection({ settings, connection, localization, snapshot, update, connectionPanel }: {
   settings: AppSettings;
   connection: AppState['connection'];
   localization: AppState['localization'];
   snapshot: AppState['snapshot'];
   update: (partial: Partial<AppSettings>) => void;
+  connectionPanel: PanelControl;
 }) {
   const s = settings;
   const [copied, setCopied] = useState(false);
@@ -56,8 +58,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
   };
   return (
     <>
-      <section className="panel">
-        <h2>連線與日誌 CONNECTION</h2>
+      <CollapsiblePanel title="連線與日誌 CONNECTION" {...connectionPanel}>
         <h2 className="panel-subhead panel-subhead-tight">Telemetry 連線精靈</h2>
         <p className="note">
           逐步唯讀檢查：環境變數 → 埠偵測 → 外部 .proto 格式 → gRPC 狀態。
@@ -141,7 +142,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         <button className="btn" onClick={async () => {
           try { await navigator.clipboard.writeText(USER_CFG_GUIDE); setCopied(true); } catch { setCopied(false); }
         }}>{copied ? '已複製' : '複製指南文字'}</button>
-      </section>
+      </CollapsiblePanel>
     </>
   );
 }

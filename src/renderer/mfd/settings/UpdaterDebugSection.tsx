@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import { Copy, Download, FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppState } from '../../../shared/types';
+import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 
-export function UpdaterDebugSection({ updater }: { updater: AppState['updater'] }) {
+export function UpdaterDebugSection({ updater, updaterPanel, debugPanel }: {
+  updater: AppState['updater'];
+  updaterPanel: PanelControl;
+  debugPanel: PanelControl;
+}) {
   const [debugMsg, setDebugMsg] = useState('');
   const [updateBusy, setUpdateBusy] = useState(false);
   const [confirmDeps, setConfirmDeps] = useState(false);
@@ -17,8 +22,7 @@ export function UpdaterDebugSection({ updater }: { updater: AppState['updater'] 
   };
   return (
     <>
-      <section className="panel">
-        <h2>更新 UPDATER</h2>
+      <CollapsiblePanel title="更新 UPDATER" {...updaterPanel}>
         <p className="note">
           公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校验、
           備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。
@@ -55,10 +59,9 @@ export function UpdaterDebugSection({ updater }: { updater: AppState['updater'] 
             <RotateCcw size={13} /> 回復上一版
           </button>
         </div>
-      </section>
+      </CollapsiblePanel>
 
-      <section className="panel">
-        <h2>除錯 DEBUG LOG</h2>
+      <CollapsiblePanel title="除錯 DEBUG LOG" {...debugPanel}>
         <p className="note">匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。</p>
         <div className="action-row action-row-flush">
           <button className="btn primary" onClick={() => void exportDebug()}>匯出除錯 log</button>
@@ -70,7 +73,7 @@ export function UpdaterDebugSection({ updater }: { updater: AppState['updater'] 
           </button>
         </div>
         {debugMsg && <p className="note debug-msg">{debugMsg}</p>}
-      </section>
+      </CollapsiblePanel>
     </>
   );
 }
