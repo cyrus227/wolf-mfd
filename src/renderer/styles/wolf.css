@@ -246,9 +246,11 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 .fit-page .note { font-size: clamp(12px, 1.15vh, 15px); line-height: 1.55; margin: 0; }
 .fit-page .bar { height: clamp(8px, 0.9vh, 12px); margin: clamp(3px, 0.45vh, 6px) 0 clamp(5px, 0.7vh, 9px); }
 .fit-mt, .fit-mt-lg, .fit-mb { margin: 0; }
-.fit-mode .topbar { padding: 7px 11px; gap: 6px; }
-.fit-mode .brand small { display: none; }
-.fit-mode .tab-btn, .fit-mode .btn { padding: 5px 10px; font-size: 13px; }
+/* TASK-008C：compact topbar 全分頁統一（原 .fit-mode 限定，現無條件套用；
+   .btn/.tab-btn 限定 .topbar 內，不縮小 .content 按鈕） */
+.topbar { padding: 7px 11px; gap: 6px; }
+.brand small { display: none; }
+.topbar .tab-btn, .topbar .btn { padding: 5px 10px; font-size: 13px; }
 
 /* Ship：飛行全寬約 52%，下排護盾/座艙並排約 48% */
 .grid-3.ship-fit {
@@ -325,12 +327,12 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 
 /* 矮視窗（約 900px）：壓縮但不溢出、不捲動 */
 @media (max-height: 950px) {
-  .fit-mode .topbar { padding: 5px 8px; gap: 5px; }
-  .fit-mode .brand-mark { width: 26px; height: 26px; }
-  .fit-mode .brand h1 { font-size: 12px; }
-  .fit-mode .status-chip { padding: 2px 6px; font-size: 11px; }
-  .fit-mode select { padding: 2px 5px; font-size: 12px; }
-  .fit-mode .tab-btn, .fit-mode .btn { padding: 4px 8px; font-size: 12px; }
+  .topbar { padding: 5px 8px; gap: 5px; }
+  .brand-mark { width: 26px; height: 26px; }
+  .brand h1 { font-size: 12px; }
+  .topbar .status-chip { padding: 2px 6px; font-size: 11px; }
+  .topbar select { padding: 2px 5px; font-size: 12px; }
+  .topbar .tab-btn, .topbar .btn { padding: 4px 8px; font-size: 12px; }
   .content-fit { padding: 7px; }
   .grid-3.ship-fit { grid-template-rows: minmax(0, 0.96fr) minmax(0, 1.04fr); gap: 7px; }
   .grid-2.suit-fit { gap: 7px; }
@@ -729,7 +731,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .data-table tbody tr:hover { background: rgba(56, 232, 255, 0.05); }
 .label-editor { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; }
 .label-editor-input { width: 180px; font-family: var(--font-ui); }
-.recorder-page .timeline { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
+.recorder-page .timeline { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) var(--surface-base); }
 .recorder-page .timeline .ev {
   border-bottom: 1px solid var(--hairline); padding: 6px 4px;
   transition: background 140ms ease;
@@ -828,3 +830,38 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   .settings-page .setting-row label, .website-page .setting-row label { flex-basis: 100%; }
   .overlay-banner { padding: 12px 18px; }
 }
+
+/* ===== TASK-008C Dark Holo scrollbars + collapsible Settings ===== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) var(--surface-base);
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--surface-base); }
+::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 2px;
+  border: 1px solid var(--surface-base);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--cyan-line); }
+::-webkit-scrollbar-thumb:active { background: var(--cyan); }
+::-webkit-scrollbar-corner { background: var(--surface-base); }
+
+.settings-toolbar {
+  display: flex; gap: 8px; justify-content: flex-end; align-items: center;
+}
+.panel-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 0; margin: 0;
+  background: none; border: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.panel-toggle h2 { margin: 0; }
+.panel-toggle:hover .panel-chevron { color: var(--cyan); }
+.panel-chevron {
+  flex: none; color: var(--text-dim);
+  transition: transform 160ms ease, color 140ms ease;
+}
+.panel-chevron.open { transform: rotate(180deg); }
+.settings-page .panel > .panel-toggle + * { margin-top: 12px; }

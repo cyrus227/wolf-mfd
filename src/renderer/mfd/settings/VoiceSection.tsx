@@ -4,11 +4,13 @@ import {
   AppSettings, DEFAULT_OFF_CUES, GAME_DUPLICATED_CUES, VOICE_CUES,
 } from '../../../shared/types';
 import { voiceEngine } from '../../audio/wolfVoiceEngine';
+import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 
-export function VoiceSection({ settings, customAudioDir, update }: {
+export function VoiceSection({ settings, customAudioDir, update, voicePanel }: {
   settings: AppSettings;
   customAudioDir: string;
   update: (partial: Partial<AppSettings>) => void;
+  voicePanel: PanelControl;
 }) {
   const s = settings;
   const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -24,8 +26,7 @@ export function VoiceSection({ settings, customAudioDir, update }: {
   const categories = [...new Set(VOICE_CUES.map((c) => c.categoryZh))];
   return (
     <>
-      <section className="panel">
-        <h2>語音警告 VOICE</h2>
+      <CollapsiblePanel title="語音警告 VOICE" {...voicePanel}>
         <div className="setting-row">
           <label>啟用語音警告<small>全域快捷鍵 Ctrl+Shift+M 靜音／取消靜音</small></label>
           <input type="checkbox" checked={s.voiceEnabled} onChange={(e) => update({ voiceEnabled: e.target.checked })} />
@@ -102,7 +103,7 @@ export function VoiceSection({ settings, customAudioDir, update }: {
             </div>
           </div>
         ))}
-      </section>
+      </CollapsiblePanel>
     </>
   );
 }

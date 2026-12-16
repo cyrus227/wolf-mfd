@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { AppSettings, AppState, DEFAULT_THRESHOLDS, Thresholds } from '../../../shared/types';
+import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 
 const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[] = [
   { key: 'shieldLowPercent', label: '護盾偏低門檻 %' },
@@ -24,11 +25,13 @@ const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[
   { key: 'healthLowPercent', label: '血量偏低 %' },
 ];
 
-export function ThresholdsShipSection({ settings, shipName, shipData, update }: {
+export function ThresholdsShipSection({ settings, shipName, shipData, update, thresholdsPanel, shipDataPanel }: {
   settings: AppSettings;
   shipName: string | null;
   shipData: AppState['shipData'];
   update: (partial: Partial<AppSettings>) => void;
+  thresholdsPanel: PanelControl;
+  shipDataPanel: PanelControl;
 }) {
   const s = settings;
   const [profileShip, setProfileShip] = useState(shipName ?? '');
@@ -43,8 +46,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
   };
   return (
     <>
-      <section className="panel">
-        <h2>警報門檻 THRESHOLDS（全域預設）</h2>
+      <CollapsiblePanel title="警報門檻 THRESHOLDS（全域預設）" {...thresholdsPanel}>
         <div className="cue-grid">
           {THRESHOLD_FIELDS.map((f) => (
             <div className="setting-row threshold-row" key={f.key}>
@@ -86,10 +88,9 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
             </button>
           </>
         )}
-      </section>
+      </CollapsiblePanel>
 
-      <section className="panel">
-        <h2>艦船資料集 / 煞車模型 SHIP DATA</h2>
+      <CollapsiblePanel title="艦船資料集 / 煞車模型 SHIP DATA" {...shipDataPanel}>
         <div className="setting-row">
           <label>船型手動覆寫<small>自動偵測：{shipName ?? '--'}；覆寫後煞車模型固定用所選船型</small></label>
           <select value={s.shipOverrideName} className="select-wide"
@@ -121,7 +122,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
           煞車模型：有效減速度 = 資料集加速度 × 70% 安全係數；來源未提供垂直加速度時以 retro 保守估算並在 MFD 標示。
           估算非保證，貨物質量與實際操作都會影響結果。
         </p>
-      </section>
+      </CollapsiblePanel>
     </>
   );
 }

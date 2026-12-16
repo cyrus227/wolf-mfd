@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AppSettings, AppState, SIMULATOR_SCENARIOS, SimulatorScenario,
 } from '../../shared/types';
@@ -6,18 +6,61 @@ import { UpdaterDebugSection } from './settings/UpdaterDebugSection';
 import { VoiceSection } from './settings/VoiceSection';
 import { ThresholdsShipSection } from './settings/ThresholdsShipSection';
 import { ConnectionSection } from './settings/ConnectionSection';
+import { CollapsiblePanel } from './settings/CollapsiblePanel';
+
+type SettingsPanelId =
+  | 'updater' | 'debug' | 'simulator' | 'voice'
+  | 'thresholds' | 'shipData' | 'window' | 'connection';
 
 export function SettingsView({ state, update }: {
   state: AppState;
   update: (partial: Partial<AppSettings>) => void;
 }) {
   const s = state.settings;
+  // 8 面板預設摺疊；Updater 有更新/相依變更、Simulator 啟用時自動展開。
+  // 自動展開只在條件變化時觸發，使用者手動摺疊後不會被輪詢強制重開。
+  const updaterNeedsAttention = state.updater.state !== 'up-to-date'
+    || state.updater.dependenciesChanged;
+  const simulatorActive = s.simulatorScenario !== null;
+  const [openPanels, setOpenPanels] = useState<Record<SettingsPanelId, boolean>>(() => ({
+    updater: updaterNeedsAttention,
+    debug: false,
+    simulator: simulatorActive,
+    voice: false,
+    thresholds: false,
+    shipData: false,
+    window: false,
+    connection: false,
+  }));
+  useEffect(() => {
+    if (updaterNeedsAttention) {
+      setOpenPanels((prev) => (prev.updater ? prev : { ...prev, updater: true }));
+    }
+  }, [updaterNeedsAttention]);
+  useEffect(() => {
+    if (simulatorActive) {
+      setOpenPanels((prev) => (prev.simulator ? prev : { ...prev, simulator: true }));
+    }
+  }, [simulatorActive]);
+  const panel = (id: SettingsPanelId) => ({
+    open: openPanels[id],
+    onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
+  });
+  const setAllPanels = (open: boolean) => setOpenPanels({
+    updater: open, debug: open, simulator: open, voice: open,
+    thresholds: open, shipData: open, window: open, connection: open,
+  });
   return (
     <div className="settings-page">
-      <UpdaterDebugSection updater={state.updater} />
+      <div className="settings-toolbar">
+        <button type="button" className="btn" onClick={() => setAllPanels(true)}>全部展開</button>
+        <button type="button" className="btn" onClick={() => setAllPanels(false)}>全部摺疊</button>
+      </div>
 
-      <section className="panel">
-        <h2>模擬器 SIMULATOR</h2>
+      <UpdaterDebugSection updater={state.updater}
+        updaterPanel={panel('updater')} debugPanel={panel('debug')} />
+
+      <CollapsiblePanel title="模擬器 SIMULATOR" {...panel('simulator')}>
         <div className="setting-row">
           <label>模擬情境<small>啟動預設關閉、不自動恢復；手動啟用僅本次執行有效，模擬資料不寫入紀錄、不經橋接外送</small></label>
           <select
@@ -37,15 +80,16 @@ export function SettingsView({ state, update }: {
         {s.simulatorScenario && (
           <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
         )}
-      </section>
+      </CollapsiblePanel>
 
-      <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir} update={update} />
+      <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir} update={update}
+        voicePanel={panel('voice')} />
 
       <ThresholdsShipSection settings={s} shipName={state.snapshot.shipName}
-        shipData={state.shipData} update={update} />
+        shipData={state.shipData} update={update}
+        thresholdsPanel={panel('thresholds')} shipDataPanel={panel('shipData')} />
 
-      <section className="panel">
-        <h2>視窗 / 疊加層 / 系統列</h2>
+      <CollapsiblePanel title="視窗 / 疊加層 / 系統列" {...panel('window')}>
         <div className="setting-row">
           <label>主螢幕關鍵警告疊加層<small>僅 CRITICAL 顯示、點擊穿透、不搶焦點；需遊戲 Borderless。Ctrl+Shift+T 測試</small></label>
           <input type="checkbox" checked={s.overlayEnabled} onChange={(e) => update({ overlayEnabled: e.target.checked })} />
@@ -70,10 +114,11 @@ export function SettingsView({ state, update }: {
             onChange={(e) => update({ autoWakeOnTelemetry: e.target.checked })} />
         </div>
         <p className="note">副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。</p>
-      </section>
+      </CollapsiblePanel>
 
       <ConnectionSection settings={s} connection={state.connection}
-        localization={state.localization} snapshot={state.snapshot} update={update} />
+        localization={state.localization} snapshot={state.snapshot} update={update}
+        connectionPanel={panel('connection')} />
     </div>
   );
 }
