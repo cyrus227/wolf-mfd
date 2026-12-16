@@ -891,3 +891,63 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .location-chip.zone-armistice b { color: var(--ok); }
 .location-chip.zone-monitored { border-color: #2dd4bf; color: #2dd4bf; }
 .location-chip.zone-monitored b { color: #2dd4bf; }
+
+/* ===== TASK-009B: 黑盒子回放與手動標記 ===== */
+.blackbox-replay-panel { margin-top: 12px; }
+.replay-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.replay-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; margin-bottom: 10px; }
+.replay-item {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 6px 10px; background: var(--surface-recessed);
+  border: 1px solid var(--hairline); border-radius: 2px;
+  color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.replay-item:hover { border-color: var(--cyan-line); }
+.replay-item.selected { border-color: var(--cyan); color: var(--text-primary); }
+.replay-item-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-badge {
+  padding: 1px 7px; border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+}
+.replay-badge-manual { border-color: var(--cyan-line); color: var(--cyan); }
+.replay-badge-critical { border-color: var(--warn); color: var(--warn); }
+.replay-badge-death, .replay-badge-vehicle_destroy { border-color: var(--red); color: var(--red); }
+.replay-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.replay-speed.selected { border-color: var(--cyan); color: var(--cyan); }
+.replay-time { font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary); }
+.replay-scrubber { width: 100%; margin: 10px 0; accent-color: var(--cyan); -webkit-app-region: no-drag; }
+.replay-readout {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px;
+  padding: 10px; background: var(--surface-recessed);
+  border: 1px solid var(--hairline); border-radius: 2px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.replay-tile b { font-family: var(--font-mono); font-size: 16px; color: var(--text-primary); }
+.replay-sparkline {
+  width: 100%; height: 90px; margin-top: 10px; display: block;
+  background: var(--surface-recessed); border: 1px solid var(--hairline); border-radius: 2px;
+}
+.replay-trend {
+  display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px;
+  font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary);
+}
+.replay-events {
+  display: flex; flex-direction: column; gap: 2px; margin-top: 10px;
+  max-height: 160px; overflow-y: auto;
+}
+.replay-event {
+  display: flex; gap: 10px; text-align: left; padding: 4px 8px;
+  background: transparent; border: 1px solid transparent; border-radius: 2px;
+  color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.replay-event:hover { border-color: var(--cyan-line); color: var(--text-primary); }
+.replay-excerpt { margin-top: 10px; }
+.replay-excerpt summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.replay-excerpt pre {
+  margin-top: 6px; padding: 10px; max-height: 220px; overflow: auto;
+  background: var(--surface-recessed); border: 1px solid var(--hairline); border-radius: 2px;
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);
+  white-space: pre-wrap; word-break: break-all;
+}

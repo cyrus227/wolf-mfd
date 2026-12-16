@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppSettings, AppState, BridgeStatus, ShipDataStatus, SimulatorScenario, UpdateStatus, UserCfgWriteResult, WizardReport } from '../shared/types';
+import type {
+  AppSettings, AppState, BlackBoxMarkResult, BlackBoxRecord, BlackBoxSummary,
+  BridgeStatus, ShipDataStatus, SimulatorScenario, UpdateStatus,
+  UserCfgWriteResult, WizardReport,
+} from '../shared/types';
 
 // 安全 IPC 橋接：contextIsolation 開、nodeIntegration 關。
 // 嚴格唯讀；不暴露 TriggerAction / 任意控制通道。
@@ -38,6 +42,11 @@ export interface MfdApi {
   updateCheck(): Promise<UpdateStatus>;
   updateInstall(confirmDependencies: boolean): Promise<UpdateStatus>;
   updateRollback(): Promise<UpdateStatus>;
+  markMoment(note?: string): Promise<BlackBoxMarkResult>;
+  listBlackBox(): Promise<BlackBoxSummary[]>;
+  getBlackBoxRecord(id: string): Promise<BlackBoxRecord | null>;
+  finalizeBlackBox(): Promise<BlackBoxRecord | null>;
+  exportBlackBox(id: string): Promise<string | null>;
 }
 
 const api: MfdApi = {
@@ -78,6 +87,11 @@ const api: MfdApi = {
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateInstall: (confirmDependencies) => ipcRenderer.invoke('update:install', confirmDependencies),
   updateRollback: () => ipcRenderer.invoke('update:rollback'),
+  markMoment: (note) => ipcRenderer.invoke('blackbox:mark', note),
+  listBlackBox: () => ipcRenderer.invoke('blackbox:list'),
+  getBlackBoxRecord: (id) => ipcRenderer.invoke('blackbox:get', id),
+  finalizeBlackBox: () => ipcRenderer.invoke('blackbox:finalize'),
+  exportBlackBox: (id) => ipcRenderer.invoke('blackbox:export', id),
 };
 
 contextBridge.exposeInMainWorld('mfdApi', api);

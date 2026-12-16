@@ -7,7 +7,7 @@ import { GameLogWatcher, detectGameLogPath } from './telemetry/gameLogWatcher';
 import { GrpcTelemetryClient } from './telemetry/grpcClient';
 import { SettingsStore } from './settingsStore';
 import { ShipDataStore } from './shipDataStore';
-import { WindowHandles, createWindows, registerShortcuts } from './windows';
+import { WindowHandles, createWindows, registerShortcuts, syncMarkMomentShortcut } from './windows';
 import { BridgeServer, generateBridgeToken } from './bridge';
 import { loadLocalization } from './localization';
 import { APP_VERSION } from '../shared/version';
@@ -15,6 +15,7 @@ import { BlackBoxRecorder } from './blackbox';
 import { UpdaterService } from './updater';
 import { WolfRuntime } from './runtime';
 import { registerIpcHandlers } from './ipcHandlers';
+import { readRedactedGameLogTail } from './debugLog';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
@@ -134,7 +135,11 @@ app.whenReady().then(() => {
   shipDataStore = new ShipDataStore(path.join(userData(), 'ship-data.json'));
   fileStore = new SessionFileStore(path.join(userData(), 'sessions'));
   // 黑盒子：載入既有紀錄清單（userData/blackbox/，上限 50 筆）。
-  blackbox = new BlackBoxRecorder(path.join(userData(), 'blackbox'));
+  blackbox = new BlackBoxRecorder(
+    path.join(userData(), 'blackbox'),
+    // 手動標記摘錄：finalize 時讀 Game.log 尾段並遮蔽（本機限定）。
+    () => readRedactedGameLogTail(detectGameLogPath(settingsStore.settings.gameLogPath)),
+  );
   runtime = new WolfRuntime({
     userDataDir: userData(),
     customAudioDir: customAudioDir(),
@@ -218,7 +223,19 @@ app.whenReady().then(() => {
     broadcast,
     syntheticCritical,
     quitApp,
+    syncMarkMomentShortcut: (accel) => {
+      if (!syncMarkMomentShortcut(accel, () => { runtime.markMoment('快捷鍵標記'); })) {
+        console.warn(`手動標記快捷鍵註冊失敗（可能被占用）：${accel}`);
+      }
+    },
   });
+  // 啟動時依設定註冊手動標記快捷鍵（預設關閉）。
+  if (settingsStore.settings.markMomentHotkey) {
+    const accel = settingsStore.settings.markMomentHotkey;
+    if (!syncMarkMomentShortcut(accel, () => { runtime.markMoment('快捷鍵標記'); })) {
+      console.warn(`手動標記快捷鍵註冊失敗（可能被占用）：${accel}`);
+    }
+  }
   syncBridge();
   const failed = registerShortcuts({
     mute: () => { settingsStore.update({ voiceEnabled: !settingsStore.settings.voiceEnabled }); broadcast(true); },

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AppSettings, AppState, SIMULATOR_SCENARIOS, SimulatorScenario,
+  AppSettings, AppState, MARK_MOMENT_HOTKEY_PRESETS, SIMULATOR_SCENARIOS, SimulatorScenario,
 } from '../../shared/types';
 import { UpdaterDebugSection } from './settings/UpdaterDebugSection';
 import { VoiceSection } from './settings/VoiceSection';
@@ -117,6 +117,17 @@ export function SettingsView({ state, update }: {
           <label>飛行階段聚焦（Spotlight）<small>依飛行階段強調相關面板、其餘變暗；版面不移動</small></label>
           <input type="checkbox" checked={s.flightSpotlight}
             onChange={(e) => update({ flightSpotlight: e.target.checked })} />
+        </div>
+        <div className="setting-row">
+          <label>手動標記全域快捷鍵<small>標記此刻前後 3 分鐘黑盒子紀錄；預設關閉</small></label>
+          <select value={s.markMomentHotkey}
+            onChange={(e) => update({
+              markMomentHotkey: e.target.value as AppSettings['markMomentHotkey'],
+            })}>
+            {MARK_MOMENT_HOTKEY_PRESETS.map((p) => (
+              <option key={p.value || 'off'} value={p.value}>{p.labelZh}</option>
+            ))}
+          </select>
         </div>
         <p className="note">副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。</p>
       </CollapsiblePanel>

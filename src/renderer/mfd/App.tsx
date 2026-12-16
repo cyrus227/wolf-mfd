@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_TITLE, APP_VERSION } from '../../shared/version';
 import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
-import { Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { Bookmark, Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState,
   defaultSettings, emptySnapshot,
@@ -41,7 +41,7 @@ const fallbackState = (): AppState => ({
   },
   topContract: null,
   topPlaystyle: null,
-  blackboxSummary: { count: 0, latest: null },
+  blackboxSummary: { count: 0, latest: null, capturing: false },
   blueprintReminder: null,
   updater: defaultUpdateStatus(APP_VERSION),
 });
@@ -50,6 +50,16 @@ export function App() {
   useEffect(() => { document.title = APP_TITLE; }, []);
   const [state, setState] = useState<AppState>(fallbackState);
   const [tab, setTab] = useState<Tab>('auto');
+  const [markFeedback, setMarkFeedback] = useState('');
+  const markTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const doMarkMoment = async () => {
+    const result = await window.mfdApi?.markMoment();
+    setMarkFeedback(result
+      ? (result.ok ? '已標記' : result.status === 'simulator' ? 'SIM 不記錄' : '冷卻中')
+      : '已標記');
+    if (markTimer.current) clearTimeout(markTimer.current);
+    markTimer.current = setTimeout(() => setMarkFeedback(''), 2500);
+  };
   const settingsRef = useRef(state.settings);
   settingsRef.current = state.settings;
 
@@ -147,6 +157,12 @@ export function App() {
             </span>
           );
         })()}
+        <button type="button" className="btn"
+          title="標記此刻：擷取前後 3 分鐘黑盒子紀錄（Simulator 模式不建立紀錄）"
+          onClick={() => void doMarkMoment()}>
+          <Bookmark size={14} /> {markFeedback
+            || (state.blackboxSummary.capturing ? '擷取中' : '標記')}
+        </button>
         <button type="button" className="btn" title="戰鬥專注模式 Ctrl+Shift+F"
           style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
           onClick={() => update({ combatFocus: !state.settings.combatFocus })}>

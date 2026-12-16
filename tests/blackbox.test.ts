@@ -133,3 +133,46 @@ describe('黑盒子環形緩衝與擷取', () => {
     });
   });
 });
+
+describe('手動標記 ±3 分鐘（TASK-009B）', () => {
+  it('前 3 分鐘切片 + 後 3 分鐘續收，trendSummary 與摘錄入檔', () => {
+    const bb = new BlackBoxRecorder(dir, () => ['[Notice] redacted line']);
+    bb.addSample(sample(0)); // 標記前 4 分鐘，窗外
+    bb.addSample(sample(60_000)); // 恰在前 3 分鐘窗界
+    bb.addSample(sample(240_000));
+    expect(bb.triggerManual('手動標記', 240_000)).toBe('started');
+    expect(bb.capturing).toBe(true);
+    bb.addSample(sample(300_000));
+    bb.poll(240_000 + 180_000 - 1);
+    expect(bb.capturing).toBe(true);
+    bb.poll(240_000 + 180_000);
+    expect(bb.capturing).toBe(false);
+    const record = bb.getRecord(bb.listSummaries()[0].id)!;
+    expect(record.triggerKind).toBe('MANUAL');
+    expect(record.samples.map((x) => x.t)).toEqual([60_000, 240_000, 300_000]);
+    expect(record.trendSummary?.sampleCount).toBe(2); // 觸發前 3 分鐘窗
+    expect(record.gameLogExcerpt).toEqual(['[Notice] redacted line']);
+  });
+
+  it('5 秒冷卻；擷取中再標記合併並延長', () => {
+    const bb = new BlackBoxRecorder(dir);
+    bb.addSample(sample(0));
+    expect(bb.triggerManual('手動標記', 0)).toBe('started');
+    expect(bb.triggerManual('手動標記', 3000)).toBe('cooldown');
+    expect(bb.triggerManual('快捷鍵標記', 6000)).toBe('merged');
+    bb.poll(180_000); // 原到期點：已延長至 186000，仍擷取
+    expect(bb.capturing).toBe(true);
+    const record = bb.finalizeNow(186_000)!;
+    expect(record.triggers.map((t) => t.kind)).toEqual(['MANUAL', 'MANUAL']);
+    expect(record.gameLogExcerpt).toBeUndefined(); // 無摘錄來源不填
+  });
+
+  it('自動觸發不附摘錄（僅 MANUAL）', () => {
+    const bb = new BlackBoxRecorder(dir, () => ['should not attach']);
+    bb.addSample(sample(0));
+    bb.trigger('DEATH', '死亡', 0);
+    const record = bb.finalizeNow(1000)!;
+    expect(record.gameLogExcerpt).toBeUndefined();
+    expect(record.trendSummary).toBeDefined();
+  });
+});

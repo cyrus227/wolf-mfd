@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Play, Square, Trash2 } from 'lucide-react';
 import { ActivityEvent, AppState, fmtAuec, fmtDuration } from '../../shared/types';
+import { BlackBoxReplayPanel } from './BlackBoxReplayPanel';
 
 
 function EventLabelEditor({ sessionId, event }: { sessionId: string; event: ActivityEvent }) {
@@ -206,6 +207,7 @@ export function RecorderView({ state }: { state: AppState }) {
           )}
         </section>
       </div>
+      <BlackBoxReplayPanel state={state} />
     </div>
   );
 }
