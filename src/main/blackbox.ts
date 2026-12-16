@@ -4,6 +4,7 @@ import {
   BlackBoxEvent, BlackBoxRecord, BlackBoxSample, BlackBoxSummary,
   BlackBoxTrigger, BlackBoxTriggerKind, Nullable, TelemetrySnapshot,
 } from '../shared/types';
+import { computeBlackBoxTrendSummary } from '../shared/blackboxReplay';
 
 // 黑盒子（第三期）：環形緩衝保留觸發前 5 分鐘樣本/事件，觸發後續收 60 秒
 // 寫入 userData/blackbox/<id>.json（原子寫入），供 web 回放明細。
@@ -19,6 +20,9 @@ export const BLACKBOX_POST_MS = 60 * 1000;
 export const BLACKBOX_CRITICAL_COOLDOWN_MS = 120 * 1000;
 export const BLACKBOX_MAX_FILES = 50;
 export const BLACKBOX_MAX_EVENTS = 500;
+export const BLACKBOX_MANUAL_PRE_MS = 3 * 60 * 1000;
+export const BLACKBOX_MANUAL_POST_MS = 3 * 60 * 1000;
+export const BLACKBOX_MANUAL_COOLDOWN_MS = 5 * 1000;
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
@@ -61,9 +65,13 @@ export class BlackBoxRecorder {
   private capture: Capture | null = null;
   private summaries: BlackBoxSummary[] = [];
   private lastCriticalAt = new Map<string, number>();
+  private lastManualAt: Nullable<number> = null;
   private seq = 0;
 
-  constructor(private dir: string) {}
+  constructor(
+    private dir: string,
+    private readGameLogExcerpt?: () => string[],
+  ) {}
 
   /** 啟動載入既有清單（摘要）；損壞檔跳過，不刪使用者資料。 */
   loadExisting(): BlackBoxSummary[] {
@@ -167,6 +175,34 @@ export class BlackBoxRecorder {
     return 'started';
   }
 
+  /**
+   * 手動標記：擷取前 3 分鐘緩衝 + 後 3 分鐘續收；擷取中再標記合併並
+   * 延長 captureUntil 至 at+3 分鐘。5 秒冷卻內不重複標記。
+   */
+  triggerManual(title = '手動標記', at = Date.now()): BlackBoxTriggerResult {
+    if (this.lastManualAt !== null && at - this.lastManualAt < BLACKBOX_MANUAL_COOLDOWN_MS) {
+      return 'cooldown';
+    }
+    this.lastManualAt = at;
+    const trig: BlackBoxTrigger = { kind: 'MANUAL', title, at };
+    this.recordEvent({ t: at, kind: 'trigger', level: null, title, detail: 'MANUAL' });
+    if (this.capture) {
+      this.capture.triggers.push(trig);
+      this.capture.captureUntil = Math.max(
+        this.capture.captureUntil, at + BLACKBOX_MANUAL_POST_MS,
+      );
+      return 'merged';
+    }
+    const cutoff = at - BLACKBOX_MANUAL_PRE_MS;
+    this.capture = {
+      triggers: [trig],
+      samples: this.buffer.filter((s) => s.t >= cutoff && s.t <= at),
+      events: this.eventBuffer.filter((e) => e.t >= cutoff && e.t <= at),
+      captureUntil: at + BLACKBOX_MANUAL_POST_MS,
+    };
+    return 'started';
+  }
+
   /** 定期檢查：擷取到期但無新樣本（如死亡後 Telemetry 中斷）也要寫檔。 */
   poll(now: number): void {
     if (this.capture && now >= this.capture.captureUntil) this.finalize(now);
@@ -196,7 +232,14 @@ export class BlackBoxRecorder {
       triggers: capture.triggers,
       samples,
       events,
+      trendSummary: computeBlackBoxTrendSummary(samples, first.at),
     };
+    if (capture.triggers.some((tr) => tr.kind === 'MANUAL')) {
+      try {
+        const excerpt = this.readGameLogExcerpt?.() ?? [];
+        if (excerpt.length) record.gameLogExcerpt = excerpt;
+      } catch { /* 摘錄失敗不影響紀錄寫入 */ }
+    }
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       const file = path.join(this.dir, `${id}.json`);

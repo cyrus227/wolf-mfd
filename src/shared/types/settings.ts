@@ -50,6 +50,18 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   healthLowPercent: 30,
 };
 
+/** 手動標記全域快捷鍵白名單（預設關閉；永不含與 Windows 衝突或既有快捷鍵）。 */
+export const MARK_MOMENT_HOTKEY_PRESETS = [
+  { value: '', labelZh: '關閉（預設）' },
+  { value: 'Control+Shift+B', labelZh: 'Ctrl+Shift+B' },
+  { value: 'Control+Shift+K', labelZh: 'Ctrl+Shift+K' },
+  { value: 'Control+Alt+M', labelZh: 'Ctrl+Alt+M' },
+  { value: 'F9', labelZh: 'F9' },
+] as const;
+
+export type MarkMomentHotkeyPreset =
+  (typeof MARK_MOMENT_HOTKEY_PRESETS)[number]['value'];
+
 export interface AppSettings {
   voiceEnabled: boolean;
   voiceVolume: number; // 0-1
@@ -61,6 +73,8 @@ export interface AppSettings {
   combatFocus: boolean;
   /** 飛行階段聚焦（Spotlight）：強調相關面板、其餘變暗；不移動版面。 */
   flightSpotlight: boolean;
+  /** 手動標記全域快捷鍵（白名單 preset；'' = 關閉，預設）。 */
+  markMomentHotkey: MarkMomentHotkeyPreset;
   cueEnabled: Record<string, boolean>;
   /** cue 預設值版本；<1 強制關遊戲已播報 cue，<2 強制關 high_g，<3 強制開 VTOL（各一次）。 */
   cueDefaultsVersion: number;
@@ -107,6 +121,7 @@ export function defaultSettings(): AppSettings {
     speechVoiceName: '',
     combatFocus: false,
     flightSpotlight: true,
+    markMomentHotkey: '',
     cueEnabled,
     cueDefaultsVersion: 3,
     thresholdsDefaultsVersion: 1,
@@ -175,7 +190,9 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     speechVoiceName: partial.speechVoiceName ?? base.speechVoiceName,
     combatFocus: partial.combatFocus ?? base.combatFocus,
     flightSpotlight: partial.flightSpotlight ?? base.flightSpotlight,
-    cueEnabled,
+    markMomentHotkey: MARK_MOMENT_HOTKEY_PRESETS.some(
+      (p) => p.value === partial.markMomentHotkey,
+    ) ? partial.markMomentHotkey as MarkMomentHotkeyPreset : '',    cueEnabled,
     cueDefaultsVersion: 3,
     thresholdsDefaultsVersion: 1,
     thresholds,

@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 // 除錯 log 格式化（純函式）：遮蔽 token 與個人路徑後輸出文字。
 export function redactDebugText(text: string): string {
   return String(text ?? '')
@@ -45,4 +46,46 @@ export function debugSummary(input: DebugLogInput): string {
   return redactDebugText(
     `Wolf MFD v${input.version} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)}`,
   ).slice(0, 1000);
+}
+
+/**
+ * Game.log 單行遮蔽：沿用 redactDebugText（token/Bearer/使用者路徑），
+ * 再遮 IPv4、email 與 nickname=/account=/player=/handle= 值。
+ */
+export function redactGameLogLine(line: string): string {
+  return redactDebugText(String(line ?? ''))
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>')
+    .replace(/\b(nickname|account|player|handle)\s*=\s*\S+/gi, '$1=<redacted>');
+}
+
+/**
+ * 唯讀讀取 Game.log 尾段並逐行遮蔽：最多 maxLines 行 / maxBytes bytes，
+ * 去空行、每行上限 300 字。檔案不存在/不可讀回 []，不 throw。
+ */
+export function readRedactedGameLogTail(
+  logPath: string,
+  maxLines = 80,
+  maxBytes = 32 * 1024,
+): string[] {
+  if (!logPath) return [];
+  try {
+    const size = fs.statSync(logPath).size;
+    if (size === 0) return [];
+    const len = Math.min(size, maxBytes);
+    const fd = fs.openSync(logPath, 'r');
+    let text: string;
+    try {
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, size - len);
+      text = buf.toString('utf8');
+    } finally { fs.closeSync(fd); }
+    const lines = text.split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0)
+      .slice(-maxLines);
+    return lines.map((l) => redactGameLogLine(l.slice(0, 300)));
+  } catch {
+    return [];
+  }
 }

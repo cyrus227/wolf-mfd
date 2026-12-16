@@ -335,6 +335,7 @@ describe('v0.1.45 玩法時薪窗 + 黑盒子端點', () => {
           verticalSpeedMps: null, gForce: null, inShip: true, healthPercent: null,
         })),
         events: [],
+        gameLogExcerpt: ['[Notice] local only'],
       } : null),
     };
   }
@@ -376,6 +377,7 @@ describe('v0.1.45 玩法時薪窗 + 黑盒子端點', () => {
     expect(one.status).toBe(200);
     expect(body.record.samples).toHaveLength(2000); // BRIDGE_MAX_BLACKBOX_SAMPLES
     expect(body.truncated).toBe(true);
+    expect(body.record.gameLogExcerpt).toBeUndefined(); // 摘錄本機限定，bridge 剝除
 
     const nf = handleBridgeRequest(
       { method: 'GET', url: '/api/blackbox/bb-nope', headers: { authorization: `Bearer ${TOKEN}` } },

@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  ActivityEvent, AlertEvent, AppState, BlueprintReminder, BridgeStatus,
-  ConnectionStatus, ContractStat, FlightSession, LocalizationStatus,
+  ActivityEvent, AlertEvent, AppState, BlackBoxMarkResult, BlackBoxRecord,
+  BlackBoxSummary, BlueprintReminder, BridgeStatus,
+  ConnectionStatus, ContractStat, FlightSession, LocalizationStatus, Nullable,
   PlaystyleStat, RunSegment, SimulatorScenario, TelemetrySnapshot,
   UpdateStatus, WebsiteImportSummary, ZoneStatus, emptySnapshot,
 } from '../shared/types';
@@ -168,6 +169,46 @@ export class WolfRuntime {
     return done;
   }
 
+  /** 手動標記此刻（±3 分鐘黑盒子擷取）；Simulator 中不建立紀錄。 */
+  markMoment(note?: string, now = Date.now()): BlackBoxMarkResult {
+    const capturing = this.blackbox?.capturing ?? false;
+    if (this.settingsStore.settings.simulatorScenario !== null
+      || this.lastSnapshotState?.source === 'simulator') {
+      return {
+        ok: false, status: 'simulator', capturing,
+        message: 'Simulator 模式不建立黑盒子紀錄',
+      };
+    }
+    if (!this.blackbox) {
+      return { ok: false, status: 'cooldown', capturing: false, message: '黑盒子未啟用' };
+    }
+    const status = this.blackbox.triggerManual(note?.trim() || '手動標記', now);
+    this.broadcast(true);
+    return {
+      ok: status !== 'cooldown',
+      status,
+      capturing: this.blackbox.capturing,
+      message: status === 'started' ? '已標記，擷取前後 3 分鐘'
+        : status === 'merged' ? '已標記，併入擷取中紀錄並延長'
+          : '標記冷卻中，請稍候再試',
+    };
+  }
+
+  /** 立即寫檔擷取中的黑盒子紀錄；無擷取中回 null。 */
+  finalizeBlackBox(now = Date.now()): Nullable<BlackBoxRecord> {
+    const record = this.blackbox?.finalizeNow(now) ?? null;
+    if (record) this.broadcast(true);
+    return record;
+  }
+
+  listBlackBox(): BlackBoxSummary[] {
+    return this.blackbox?.listSummaries() ?? [];
+  }
+
+  getBlackBoxRecord(id: string): Nullable<BlackBoxRecord> {
+    return this.blackbox?.getRecord(id) ?? null;
+  }
+
   onGrpcSnapshot(snap: TelemetrySnapshot): void {
     this.latestGrpc = snap;
   }
@@ -331,6 +372,7 @@ export class WolfRuntime {
       blackboxSummary: {
         count: this.blackbox?.count ?? 0,
         latest: this.blackbox?.latestSummary() ?? null,
+        capturing: this.blackbox?.capturing ?? false,
       },
       blueprintReminder: this.blueprintReminderState,
       updater: this.updaterStatus(),

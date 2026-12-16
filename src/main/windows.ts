@@ -172,3 +172,27 @@ export function registerShortcuts(handlers: {
   bind('Control+Shift+T', handlers.testOverlay);
   return failed;
 }
+
+let markMomentAccel = '';
+
+/**
+ * 同步手動標記全域快捷鍵：先解除先前註冊，accel 非空且在白名單內才註冊。
+ * 註冊失敗（被占用/無效）回 false，不 throw。白名單永不含 Control+Alt+B
+ * 與既有 Control+Shift+M/F/T。
+ */
+export function syncMarkMomentShortcut(accel: string, handler: () => void): boolean {
+  const whitelist = ['Control+Shift+B', 'Control+Shift+K', 'Control+Alt+M', 'F9'];
+  try {
+    if (markMomentAccel) globalShortcut.unregister(markMomentAccel);
+  } catch { /* 解除失敗不影響後續 */ }
+  markMomentAccel = '';
+  if (!accel) return true;
+  if (!whitelist.includes(accel)) return false;
+  try {
+    if (!globalShortcut.register(accel, handler)) return false;
+    markMomentAccel = accel;
+    return true;
+  } catch {
+    return false;
+  }
+}

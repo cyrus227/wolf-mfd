@@ -12,6 +12,7 @@ import { resolveCustomAudioFile } from './customAudio';
 import { buildWizardReport, probeTcp, validateProto } from './telemetry/connectionWizard';
 import { isGameRunning, writeDisplayInfoToUserCfg } from './userCfg';
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
+import { isValidBlackBoxId } from './blackbox';
 import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
 import { APP_VERSION } from '../shared/version';
 import { UpdaterService } from './updater';
@@ -35,13 +36,15 @@ export interface IpcHandlerDeps {
   broadcast: (force?: boolean) => void;
   syntheticCritical: () => void;
   quitApp: () => void;
+  /** 同步手動標記全域快捷鍵（settings 變更時呼叫）。 */
+  syncMarkMomentShortcut: (accel: string) => void;
 }
 
 export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const {
     runtime, settingsStore, shipDataStore, getWindows, getUpdater,
     getBridgeStatus, getUserDataDir, getCustomAudioDir, syncBridge, startConnections,
-    scheduleFlush, broadcast, syntheticCritical, quitApp,
+    scheduleFlush, broadcast, syntheticCritical, quitApp, syncMarkMomentShortcut,
   } = deps;
   ipcMain.handle('renderer:ready', () => { runtime.onRendererReady(); });
   // 視窗控制（frameless 頂欄按鈕）
@@ -61,6 +64,10 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       runtime.setSimulatorScenario(partial.simulatorScenario, { persist: false, broadcast: false });
     }
     if (partial.autoFlushSeconds !== undefined) scheduleFlush();
+    if (partial.markMomentHotkey !== undefined
+      && before.markMomentHotkey !== next.markMomentHotkey) {
+      syncMarkMomentShortcut(next.markMomentHotkey);
+    }
     if (partial.bridgeEnabled !== undefined || partial.bridgePort !== undefined ||
         partial.bridgeToken !== undefined) {
       if (before.bridgeEnabled !== next.bridgeEnabled || before.bridgePort !== next.bridgePort ||
@@ -105,6 +112,25 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     runtime.updateEventLabel(sessionId, eventId, label));
   ipcMain.handle('recorder:delete', (_e, id: string) => {
     runtime.deleteSession(id);
+  });
+
+  // 黑盒子手動標記 / 回放 / 匯出（摘錄已遮蔽，僅本機）。
+  ipcMain.handle('blackbox:mark', (_e, note?: unknown) =>
+    runtime.markMoment(typeof note === 'string' ? note : undefined));
+  ipcMain.handle('blackbox:list', () => runtime.listBlackBox());
+  ipcMain.handle('blackbox:get', (_e, id: unknown) =>
+    (typeof id === 'string' && isValidBlackBoxId(id)
+      ? runtime.getBlackBoxRecord(id) : null));
+  ipcMain.handle('blackbox:finalize', () => runtime.finalizeBlackBox());
+  ipcMain.handle('blackbox:export', (_e, id: unknown) => {
+    if (typeof id !== 'string' || !isValidBlackBoxId(id)) return null;
+    const record = runtime.getBlackBoxRecord(id);
+    if (!record) return null;
+    const dir = path.join(getUserDataDir(), 'exports');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `wolf-blackbox-${id}.json`);
+    fs.writeFileSync(file, JSON.stringify(record, null, 2), 'utf8');
+    return file;
   });
 
   ipcMain.handle('voice:customAudio', (_e, key: string) => {

@@ -74,7 +74,7 @@ export interface FlightSession {
 
 // ---------- 黑盒子（第三期：事件前 5 分鐘 + 後 60 秒回放紀錄） ----------
 
-export type BlackBoxTriggerKind = 'DEATH' | 'VEHICLE_DESTROY' | 'CRITICAL';
+export type BlackBoxTriggerKind = 'DEATH' | 'VEHICLE_DESTROY' | 'CRITICAL' | 'MANUAL';
 
 /** 4Hz 降頻樣本；缺欄位保留 null，不編造。t 為 epoch ms。 */
 export interface BlackBoxSample {
@@ -114,15 +114,39 @@ export interface BlackBoxSummary {
   eventCount: number;
 }
 
+/** 觸發前 3 分鐘趨勢摘要（僅黑盒子紀錄/回放/匯出，不上主 MFD/HUD）。 */
+export interface BlackBoxTrendSummary {
+  windowMs: number;
+  sampleCount: number;
+  speedMps: { min: Nullable<number>; max: Nullable<number>; avg: Nullable<number>; latest: Nullable<number> };
+  altitudeM: { min: Nullable<number>; max: Nullable<number>; latest: Nullable<number> };
+  radarAltitudeM: { min: Nullable<number>; max: Nullable<number>; latest: Nullable<number> };
+  gForce: { max: Nullable<number>; avg: Nullable<number> };
+}
+
+/** 手動標記結果（Simulator 中不建立紀錄）。 */
+export interface BlackBoxMarkResult {
+  ok: boolean;
+  status: 'started' | 'merged' | 'cooldown' | 'simulator';
+  capturing: boolean;
+  message: string;
+}
+
 export interface BlackBoxRecord extends BlackBoxSummary {
   /** 合併的全部觸發（擷取期間新觸發延長/合併，不重複建檔）。 */
   triggers: BlackBoxTrigger[];
   samples: BlackBoxSample[];
   events: BlackBoxEvent[];
+  /** 觸發前 3 分鐘趨勢摘要（舊紀錄缺欄位 undefined）。 */
+  trendSummary?: BlackBoxTrendSummary;
+  /** 已遮蔽的 Game.log 尾段摘錄（僅 MANUAL；本機限定，bridge 不外送）。 */
+  gameLogExcerpt?: string[];
 }
 
 /** mfd 摘要：黑盒子總數 + 最新一筆（明細回放在 web）。 */
 export interface BlackBoxStateSummary {
   count: number;
   latest: Nullable<BlackBoxSummary>;
+  /** 是否擷取中（手動標記後 3 分鐘 / 自動觸發後續收期間）。 */
+  capturing?: boolean;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES, defaultSettings, mergeSettings, resolveThresholds,
+  DEFAULT_THRESHOLDS, GAME_DUPLICATED_CUES, MARK_MOMENT_HOTKEY_PRESETS,
+  defaultSettings, mergeSettings, resolveThresholds,
 } from '../src/shared/types';
 
 describe('game-duplicated voice cues', () => {
@@ -195,5 +196,30 @@ describe('flightSpotlight 設定（TASK-009A）', () => {
   it('使用者關閉後 merge 保留 false（白名單）', () => {
     expect(mergeSettings({ flightSpotlight: false }).flightSpotlight).toBe(false);
     expect(mergeSettings({ flightSpotlight: true }).flightSpotlight).toBe(true);
+  });
+});
+
+describe('markMomentHotkey 白名單（TASK-009B）', () => {
+  it('預設關閉；presets 不含 Control+Alt+B 與既有快捷鍵', () => {
+    expect(defaultSettings().markMomentHotkey).toBe('');
+    const values = MARK_MOMENT_HOTKEY_PRESETS.map((p) => p.value);
+    expect(values).toEqual(['', 'Control+Shift+B', 'Control+Shift+K', 'Control+Alt+M', 'F9']);
+    expect(values).not.toContain('Control+Alt+B');
+    expect(values).not.toContain('Control+Shift+M');
+    expect(values).not.toContain('Control+Shift+F');
+    expect(values).not.toContain('Control+Shift+T');
+  });
+
+  it('白名單值保留；未知/衝突值 fallback 關閉', () => {
+    expect(mergeSettings({ markMomentHotkey: 'F9' }).markMomentHotkey).toBe('F9');
+    expect(mergeSettings({ markMomentHotkey: 'Control+Shift+B' }).markMomentHotkey)
+      .toBe('Control+Shift+B');
+    expect(mergeSettings({
+      markMomentHotkey: 'Control+Alt+B' as never,
+    }).markMomentHotkey).toBe('');
+    expect(mergeSettings({
+      markMomentHotkey: 'Control+Shift+M' as never,
+    }).markMomentHotkey).toBe('');
+    expect(mergeSettings({}).markMomentHotkey).toBe('');
   });
 });

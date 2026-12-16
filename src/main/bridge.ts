@@ -359,12 +359,14 @@ export function handleBridgeRequest(
     const record = ctx.data.blackboxRecord?.(id) ?? null;
     if (!record) return json(404, { ok: false, error: 'not found' }, cors);
     const truncated = record.samples.length > BRIDGE_MAX_BLACKBOX_SAMPLES;
+    // gameLogExcerpt 本機限定（MFD UI / 使用者匯出），bridge 永不外送。
+    const { gameLogExcerpt: _stripped, ...safeRecord } = record;
     return json(200, {
       ok: true,
       simulated: false,
       record: truncated
-        ? { ...record, samples: record.samples.slice(0, BRIDGE_MAX_BLACKBOX_SAMPLES) }
-        : record,
+        ? { ...safeRecord, samples: record.samples.slice(0, BRIDGE_MAX_BLACKBOX_SAMPLES) }
+        : safeRecord,
       truncated,
     }, cors);
   }
