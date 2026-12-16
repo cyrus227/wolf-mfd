@@ -184,3 +184,16 @@ describe('TASK-007C 體溫門檻與遺留鍵剝除', () => {
     expect(s.thresholds.bodyTempLowC).toBe(35.5);
   });
 });
+
+describe('flightSpotlight 設定（TASK-009A）', () => {
+  it('預設開；舊設定缺欄位補預設', () => {
+    expect(defaultSettings().flightSpotlight).toBe(true);
+    expect(mergeSettings({}).flightSpotlight).toBe(true);
+    expect(mergeSettings(null).flightSpotlight).toBe(true);
+  });
+
+  it('使用者關閉後 merge 保留 false（白名單）', () => {
+    expect(mergeSettings({ flightSpotlight: false }).flightSpotlight).toBe(false);
+    expect(mergeSettings({ flightSpotlight: true }).flightSpotlight).toBe(true);
+  });
+});

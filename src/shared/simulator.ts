@@ -8,7 +8,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 type ShipExtras = Pick<ShipState,
   'annunciators' | 'manufacturer' | 'vehicleType' | 'isLanded' | 'lightsEnabled'
   | 'doorsOpen' | 'doorsLocked' | 'transformation' | 'atmosphericDensity'
-  | 'ifcs' | 'countermeasures' | 'weapons'>;
+  | 'ifcs' | 'countermeasures' | 'weapons' | 'gearState'>;
 
 /** 4.10.3 新欄位的模擬預設（巡航常態）；各情境覆寫差異。 */
 function shipExtras(over: Partial<ShipExtras> = {}): ShipExtras {
@@ -31,6 +31,7 @@ function shipExtras(over: Partial<ShipExtras> = {}): ShipExtras {
     },
     countermeasures: { decoy: 12, noise: 6 },
     weapons: { presetName: 'default', gimbalsLocked: false, count: 4, readyCount: 4 },
+    gearState: 'retracted',
     ...over,
   };
 }

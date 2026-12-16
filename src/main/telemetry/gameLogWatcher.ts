@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import { ActivityEvent } from '../../shared/types';
-import { parseLocationLogLine } from '../../shared/location';
+import { ZoneStatusPatch, parseLocationLogLine, parseZoneStatusLogLine } from '../../shared/location';
 import { ContractLocalization, MissionStatusKind } from '../localization';
 
 // Game.log 增量解析：byte offset 讀新行、保守 regex。
@@ -245,6 +245,7 @@ export class GameLogWatcher {
     private onShipName?: (name: string) => void,
     private onShard?: (s: ShardInfo) => void,
     private onLocation?: (location: string) => void,
+    private onZoneStatus?: (patch: ZoneStatusPatch) => void,
   ) {}
 
   /** 語言包索引（null = 原文比對降級）。 */
@@ -271,7 +272,7 @@ export class GameLogWatcher {
 
   /**
    * 啟動時由 EOF 向前以 1 MB chunk 回掃（總讀取上限 64 MB），找最近的
-   * shard 與位置；兩者皆找到即停。只回報 shard/位置，絕不重播 activity 事件。
+   * shard、位置與區域狀態；皆找到即停。只回報狀態，絕不重播 activity 事件。
    * chunk 邊界的 partial line 攜至下一 chunk 處理。
    */
   private scanLogForInitialState(): void {
@@ -283,10 +284,19 @@ export class GameLogWatcher {
       const fd = fs.openSync(this.path, 'r');
       let shard: ShardInfo | null = null;
       let location: string | null = null;
+      const zone: ZoneStatusPatch = {};
+      const zoneDone = () => zone.armistice !== undefined && zone.monitored !== undefined;
+      const scanZone = (line: string) => {
+        if (zoneDone()) return;
+        const patch = parseZoneStatusLogLine(line);
+        if (!patch) return;
+        if (zone.armistice === undefined && patch.armistice !== undefined) zone.armistice = patch.armistice;
+        if (zone.monitored === undefined && patch.monitored !== undefined) zone.monitored = patch.monitored;
+      };
       try {
         let end = size;
         let carry = ''; // 下一（較舊）chunk 尾端接續的 partial line 前段
-        while (end > 0 && size - end < MAX_READ && (!shard || !location)) {
+        while (end > 0 && size - end < MAX_READ && (!shard || !location || !zoneDone())) {
           const len = Math.min(CHUNK, end, MAX_READ - (size - end));
           const start = end - len;
           const buf = Buffer.alloc(len);
@@ -294,20 +304,23 @@ export class GameLogWatcher {
           const lines = (buf.toString('utf8') + carry).split(/\r?\n/);
           // 第一行可能被 chunk 邊界切斷（start>0 時）攜至下一輪；其餘由新至舊掃。
           carry = start > 0 ? lines.shift() ?? '' : '';
-          for (let i = lines.length - 1; i >= 0 && (!shard || !location); i--) {
+          for (let i = lines.length - 1; i >= 0 && (!shard || !location || !zoneDone()); i--) {
             if (!shard) shard = parseShardLogLine(lines[i]);
             if (!location) location = parseLocationLogLine(lines[i]);
+            scanZone(lines[i]);
           }
           end = start;
         }
         // 檔案開頭的 carry 是完整第一行（或上限截斷的殘行，仍嘗試解析）。
-        if ((!shard || !location) && carry) {
+        if ((!shard || !location || !zoneDone()) && carry) {
           if (!shard) shard = parseShardLogLine(carry);
           if (!location) location = parseLocationLogLine(carry);
+          scanZone(carry);
         }
       } finally { fs.closeSync(fd); }
       if (shard && (shard.shardId || shard.shardName)) this.onShard?.(shard);
       if (location) this.onLocation?.(location);
+      if (zone.armistice !== undefined || zone.monitored !== undefined) this.onZoneStatus?.(zone);
     } catch { /* 忽略 */ }
   }
 
@@ -334,6 +347,8 @@ export class GameLogWatcher {
         if (shard) this.onShard?.(shard);
         const location = parseLocationLogLine(line);
         if (location) this.onLocation?.(location);
+        const zonePatch = parseZoneStatusLogLine(line);
+        if (zonePatch) this.onZoneStatus?.(zonePatch);
       }
     } catch { /* 讀取失敗下一輪再試 */ } finally {
       fs.closeSync(fd);

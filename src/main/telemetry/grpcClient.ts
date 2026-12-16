@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import {
-  AnnunciatorState, Annunciators, CountermeasuresState, IfcsState,
+  AnnunciatorState, Annunciators, CountermeasuresState, GearDeploymentState, IfcsState,
   TelemetrySnapshot, WeaponsState, emptySnapshot,
 } from '../../shared/types';
 
@@ -178,6 +178,15 @@ function deploymentBool(v: unknown): boolean | null {
   if (st === 'retracted' || st === 'retracting') return false;
   if (st === null) return null;
   return asBool(v);
+}
+
+/** VehicleComponentDeploymentState（gear）→ 四狀態；0/UNSPECIFIED/未知回 null。 */
+function deploymentState(v: unknown): GearDeploymentState | null {
+  const st = asMappedEnum(v, 'vehicle_component_deployment_state_', {
+    1: 'retracted', 2: 'deploying', 3: 'deployed', 4: 'retracting',
+  });
+  return st === 'retracted' || st === 'deploying' || st === 'deployed' || st === 'retracting'
+    ? st : null;
 }
 
 /**
@@ -453,6 +462,7 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
       ?? pct(pickNumber(vehicle ?? msg, ['boost_percent', 'boostPercent', 'boost_fuel'])),
     gearDown: deploymentBool(getPath(fState, 'gear')) ?? asBool(getPath(fState, 'is_landed'))
       ?? pickBool(vehicle ?? msg, ['gear_down', 'gearDown', 'landing_gear', 'landingGearDeployed']),
+    gearState: deploymentState(getPath(fState, 'gear')),
     vtol: deploymentBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
     masterMode: asStr(getPath(vState, 'master_mode.mode')) ?? asStr(getPath(vState, 'master_mode'))
       ?? pickString(vehicle ?? msg, ['master_mode', 'masterMode', 'flight_mode', 'mode']),

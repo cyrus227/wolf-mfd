@@ -59,6 +59,15 @@ export interface WeaponsState {
   readyCount: Nullable<number>;
 }
 
+/** 起落架部署狀態（VehicleComponentDeploymentState 1-4）；未知 null。 */
+export type GearDeploymentState = 'retracted' | 'deploying' | 'deployed' | 'retracting';
+
+/** 停火區 / 監控空域狀態（Game.log 解析）；未知 null，不編造。 */
+export interface ZoneStatus {
+  armistice: Nullable<boolean>;
+  monitored: Nullable<boolean>;
+}
+
 export interface ShipState {
   headingDeg: Nullable<number>;
   radarAltitudeM: Nullable<number>;
@@ -73,6 +82,8 @@ export interface ShipState {
   qtFuelPercent: Nullable<number>;
   boostPercent: Nullable<number>;
   gearDown: Nullable<boolean>;
+  /** 部署過渡狀態（DEPLOYING/RETRACTING 顯示用）；與 gearDown 分離，不影響警報引擎。 */
+  gearState: Nullable<GearDeploymentState>;
   vtol: Nullable<boolean>;
   /** 例如 'SCM' / 'NAV'，欄位不存在時 null。 */
   masterMode: Nullable<string>;
@@ -134,6 +145,8 @@ export interface TelemetrySnapshot {
   shardSource: 'telemetry' | 'gamelog' | null;
   /** 目前位置顯示名（Game.log 解析或 Simulator）；無資料 null，不編造。 */
   location: Nullable<string>;
+  /** 停火區 / 監控空域（Game.log）；無資料兩者皆 null。 */
+  zoneStatus: ZoneStatus;
   /** gRPC events 含 ACTOR_DEAD 時 true（死亡語音觸發來源之一）。 */
   actorDead: boolean;
   ship: ShipState;
@@ -172,11 +185,12 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     shardName: null,
     shardSource: null,
     location: null,
+    zoneStatus: { armistice: null, monitored: null },
     actorDead: false,
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,
       speedMps: null, gForce: null, shields: [], hullPercent: null, h2FuelPercent: null,
-      qtFuelPercent: null, boostPercent: null, gearDown: null, vtol: null,
+      qtFuelPercent: null, boostPercent: null, gearDown: null, gearState: null, vtol: null,
       masterMode: null, quantumReady: null, quantumActive: null, missileLock: null,
       subsystems: [],
       annunciators: {

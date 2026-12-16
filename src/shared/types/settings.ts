@@ -59,6 +59,8 @@ export interface AppSettings {
   /** 系統英文 TTS voice 名稱；空字串 = 自動選 en-US/en-GB 女聲。 */
   speechVoiceName: string;
   combatFocus: boolean;
+  /** 飛行階段聚焦（Spotlight）：強調相關面板、其餘變暗；不移動版面。 */
+  flightSpotlight: boolean;
   cueEnabled: Record<string, boolean>;
   /** cue 預設值版本；<1 強制關遊戲已播報 cue，<2 強制關 high_g，<3 強制開 VTOL（各一次）。 */
   cueDefaultsVersion: number;
@@ -104,6 +106,7 @@ export function defaultSettings(): AppSettings {
     speechSynthesisFallback: true,
     speechVoiceName: '',
     combatFocus: false,
+    flightSpotlight: true,
     cueEnabled,
     cueDefaultsVersion: 3,
     thresholdsDefaultsVersion: 1,
@@ -171,6 +174,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     speechSynthesisFallback: partial.speechSynthesisFallback ?? base.speechSynthesisFallback,
     speechVoiceName: partial.speechVoiceName ?? base.speechVoiceName,
     combatFocus: partial.combatFocus ?? base.combatFocus,
+    flightSpotlight: partial.flightSpotlight ?? base.flightSpotlight,
     cueEnabled,
     cueDefaultsVersion: 3,
     thresholdsDefaultsVersion: 1,

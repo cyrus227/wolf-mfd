@@ -113,6 +113,11 @@ export function SettingsView({ state, update }: {
           <input type="checkbox" checked={s.autoWakeOnTelemetry}
             onChange={(e) => update({ autoWakeOnTelemetry: e.target.checked })} />
         </div>
+        <div className="setting-row">
+          <label>飛行階段聚焦（Spotlight）<small>依飛行階段強調相關面板、其餘變暗；版面不移動</small></label>
+          <input type="checkbox" checked={s.flightSpotlight}
+            onChange={(e) => update({ flightSpotlight: e.target.checked })} />
+        </div>
         <p className="note">副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。</p>
       </CollapsiblePanel>
 
