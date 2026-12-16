@@ -71,6 +71,7 @@ export function WebsiteView({ state, update }: {
             <ExternalLink size={13} /> 開啟網站
           </button>
           <span className="status-chip">
+            <span className={`status-dot ${connected ? 'ok' : 'warn'}`} aria-hidden="true" />
             橋接 <b>{bridge.enabled ? (bridge.running ? `執行中 ${bridge.apiBase}` : '啟動中/失敗') : '關閉（下方橋接面板開啟）'}</b>
           </span>
           {imp ? (
@@ -84,7 +85,7 @@ export function WebsiteView({ state, update }: {
             <span className="status-chip">網站摘要 <b>尚未回傳</b></span>
           )}
           {state.blueprintReminder && (
-            <span className="status-chip">
+            <span className="status-chip blueprint-chip">
               藍圖提醒 <b>{state.blueprintReminder.contract} · 未取得 {state.blueprintReminder.missingCount} 張</b>
             </span>
           )}
@@ -94,8 +95,8 @@ export function WebsiteView({ state, update }: {
             </span>
           )}
         </div>
-        <p className="note">
-          {WOLFSC_SITE_URL}（系統瀏覽器開啟，不嵌入 mfd）。
+        <p className="note website-note">
+          <span className="mono-text">{WOLFSC_SITE_URL}</span>（系統瀏覽器開啟，不嵌入 mfd）。
           雙向共享：下方橋接面板開啟後，於 web 以 <code>WolfScBridge.configure</code> 設定 API 位址與 token 一次。
         </p>
       </section>
@@ -104,6 +105,7 @@ export function WebsiteView({ state, update }: {
         <div className="bridge-panel-head">
           <h2>網站橋接 WOLFSC TOOL BRIDGE</h2>
           <span className="status-chip">
+            <span className={`status-dot ${connected ? 'ok' : 'warn'}`} aria-hidden="true" />
             {connected
               ? <>已連線 <b>最近成功 {new Date(Math.max(bridge.lastRequestAt ?? 0, bridge.lastImportAt ?? 0)).toLocaleTimeString()}</b></>
               : <b>{bridge.enabled ? (bridge.running ? '等待網站連線' : '未執行') : '關閉'}</b>}
@@ -116,30 +118,30 @@ export function WebsiteView({ state, update }: {
         </div>
         {bridgePanel.expanded && (<>
         <p className="note">
-          與 https://cyrus227.github.io/WolfSCTool/ 雙向共享資料。預設關閉；開啟後僅監聽
+          與 {WOLFSC_SITE_URL} 雙向共享資料。預設關閉；開啟後僅監聽
           本機 127.0.0.1，CORS 只允許該網站 origin，所有請求需 token。
           不上傳資料到外部、不暴露 .proto 路徑/檔案路徑/個人資訊。
           網站端需把專案根目錄 <code>wolfsc-bridge.js</code> 加入網站 repo 才完成雙向；
           未加入前 API 已就緒，開啟網站按鈕可正常瀏覽。
         </p>
-        <div className="setting-row">
+        <div className="setting-row bridge-row">
           <label>啟用橋接 API<small>{state.bridge.message}</small></label>
           <input type="checkbox" checked={s.bridgeEnabled}
             onChange={(e) => update({ bridgeEnabled: e.target.checked })} />
         </div>
-        <div className="setting-row">
+        <div className="setting-row bridge-row">
           <label>API 位址<small>端點 GET /api/state、GET /api/sessions、GET /api/blackbox、POST /api/import（皆需 token）</small></label>
-          <code>{state.bridge.apiBase}</code>
+          <code className="mono-text bridge-api-base">{state.bridge.apiBase}</code>
           <button className="btn" onClick={() => void copyText('api', state.bridge.apiBase)}>
             <Copy size={13} /> {bridgeCopied === 'api' ? '已複製' : '複製位址'}
           </button>
         </div>
-        <div className="setting-row">
+        <div className="setting-row bridge-row">
           <label>橋接埠<small>僅綁 127.0.0.1；被占用時換埠（1024–65535）</small></label>
-          <input type="number" min={1024} max={65535} value={s.bridgePort} style={{ width: 110 }}
+          <input type="number" min={1024} max={65535} value={s.bridgePort} className="num-input"
             onChange={(e) => update({ bridgePort: Number(e.target.value) })} />
         </div>
-        <div className="setting-row">
+        <div className="setting-row bridge-row">
           <label>Token<small>{s.bridgeToken ? `${s.bridgeToken.slice(0, 4)}••••••••（於 web 以 WolfScBridge.configure 設定一次）` : '尚未產生，開啟橋接或按重生'}</small></label>
           <button className="btn" disabled={!s.bridgeToken}
             onClick={() => void copyText('token', s.bridgeToken)}>
@@ -149,7 +151,7 @@ export function WebsiteView({ state, update }: {
             <RotateCcw size={13} /> 重生 token
           </button>
         </div>
-        <p className="note">
+        <p className="note bridge-status-note">
           連線狀態：{state.bridge.enabled
             ? state.bridge.running ? '執行中' : '未執行（見上方訊息）'
             : '關閉'}

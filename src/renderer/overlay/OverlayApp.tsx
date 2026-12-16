@@ -53,7 +53,7 @@ export function OverlayApp() {
       )}
       <div className={`overlay-banner ${show ? 'show' : ''}`}>
         <div className="banner-brand">WOLF MFD</div>
-        <div className="banner-title">{alert?.titleEn ?? ''}</div>
+        <div className="banner-title crit-glow">{alert?.titleEn ?? ''}</div>
         <div className="banner-detail">
           {alert?.titleZh}{alert?.detail ? ` · ${alert.detail}` : ''}
         </div>

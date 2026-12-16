@@ -8,12 +8,12 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
   useEffect(() => { setValue(event.label ?? '未分類'); }, [event.label]);
   const save = () => { void window.mfdApi?.updateEventLabel(sessionId, event.id, value); };
   return (
-    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+    <span className="label-editor">
       <input type="text" value={value} aria-label="收支標籤"
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        style={{ width: 180 }} />
+        className="label-editor-input" />
       {event.missionName && !event.labelEdited && <span className="note">自動關聯</span>}
     </span>
   );
@@ -39,25 +39,25 @@ export function RecorderView({ state }: { state: AppState }) {
   };
 
   return (
-    <div>
+    <div className="recorder-page">
       <section className="panel">
         <h2>單趟任務／跑商計時器 RUN TIMER</h2>
         {run ? (
-          <div style={{ display: 'flex', gap: 22, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div><div className="label">{run.name} · 進行中</div>
+          <div className="run-timer-row">
+            <div className="stat-tile stat-tile-run"><div className="label">{run.name} · 進行中</div>
               <div className="big-num">{fmtDuration(now - run.startedAt)}</div></div>
-            <div><div className="label">單趟淨收支</div>
-              <div className={`big-num ${cls(run.netAuec)}`} style={{ fontSize: 30 }}>{signed(run.netAuec)} <small>aUEC</small></div></div>
-            <div><div className="label">單趟時薪（結束結算）</div>
-              <div className="big-num" style={{ fontSize: 30 }}>-- <small>aUEC/hr</small></div></div>
+            <div className="stat-tile stat-tile-run"><div className="label">單趟淨收支</div>
+              <div className={`big-num stat-num-md ${cls(run.netAuec)}`}>{signed(run.netAuec)} <small>aUEC</small></div></div>
+            <div className="stat-tile stat-tile-run"><div className="label">單趟時薪（結束結算）</div>
+              <div className="big-num stat-num-md">-- <small>aUEC/hr</small></div></div>
             <button className="btn danger" onClick={() => void window.mfdApi?.endRun()}>
               <Square size={14} /> 結束計時
             </button>
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="action-row action-row-flush">
             <input type="text" placeholder="名稱（例：賞金、運貨）" value={runName}
-              onChange={(e) => setRunName(e.target.value)} style={{ width: 220 }} />
+              onChange={(e) => setRunName(e.target.value)} className="text-input-md" />
             <button className="btn primary" onClick={() => void window.mfdApi?.startRun(runName)}>
               <Play size={14} /> 開始計時
             </button>
@@ -69,7 +69,7 @@ export function RecorderView({ state }: { state: AppState }) {
       <section className="panel">
         <h2>進行中航段 CURRENT SESSION {cur?.recovered ? '（已從未正常結束紀錄恢復）' : ''}</h2>
         {cur ? (
-          <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap' }}>
+          <div className="kpi-grid">
             {[
               ['時長', fmtDuration(now - cur.startedAt)],
               ['飛船', cur.shipName ?? '--'],
@@ -83,20 +83,20 @@ export function RecorderView({ state }: { state: AppState }) {
               ['警告次數', String(cur.alertCount)],
               ['事件數', String(cur.events.length)],
             ].map(([label, value]) => (
-              <div key={label}><div className="label">{label}</div>
-                <div style={{ fontSize: 20, fontWeight: 700 }}>{value}</div></div>
+              <div key={label} className="stat-tile"><div className="label">{label}</div>
+                <div className="stat-value">{value}</div></div>
             ))}
           </div>
         ) : <p className="note">尚無進行中航段。</p>}
-        <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="action-row">
           <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> 匯出 JSON</button>
           <button className="btn" onClick={() => void doExport('csv')}><Download size={14} /> 匯出 CSV</button>
           <span className="note">每 {state.settings.autoFlushSeconds} 秒自動存檔（atomic write），30K／當機後啟動自動恢復。</span>
           {exportMsg && <span className="note">{exportMsg}</span>}
         </div>
         {state.settings.simulatorScenario !== null && (
-        <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-          <span className="label" style={{ paddingTop: 8 }}>模擬事件：</span>
+        <div className="action-row action-row-tight">
+          <span className="label action-label">模擬事件：</span>
           <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('mission-complete')}>模擬任務完成</button>
           <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-gain')}>任務獎金 +45,000</button>
           <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-spend')}>支出 −12,000</button>
@@ -107,11 +107,11 @@ export function RecorderView({ state }: { state: AppState }) {
       </section>
 
 
-      <div className="grid-2">
+      <div className="grid-2 recorder-grid">
         <section className="panel">
           <h2>每小時結算 HOURLY EARNINGS</h2>
           {cur && cur.hourlyEarnings && cur.hourlyEarnings.length > 0 ? (
-            <table>
+            <table className="data-table">
               <thead><tr><th>小時</th><th>時段</th><th>淨收支 aUEC/hr</th></tr></thead>
               <tbody>
                 {[...cur.hourlyEarnings].reverse().map((h) => (
@@ -130,7 +130,7 @@ export function RecorderView({ state }: { state: AppState }) {
         <section className="panel">
           <h2>收支明細（標籤可編輯）</h2>
           {cur && cur.events.some((e) => e.type === 'AUEC_CHANGE') ? (
-            <table>
+            <table className="data-table">
               <thead><tr><th>時間</th><th>金額</th><th>標籤／任務</th></tr></thead>
               <tbody>
                 {[...cur.events].reverse().filter((e) => e.type === 'AUEC_CHANGE').slice(0, 60).map((e) => (
@@ -146,7 +146,7 @@ export function RecorderView({ state }: { state: AppState }) {
         </section>
       </div>
 
-      <div className="grid-2">
+      <div className="grid-2 recorder-grid">
         <section className="panel">
           <h2>事件時間軸 TIMELINE</h2>
           <div className="timeline">
@@ -165,7 +165,7 @@ export function RecorderView({ state }: { state: AppState }) {
         <section className="panel">
           <h2>歷史航段 HISTORY</h2>
           {state.sessions.length === 0 ? <p className="note">尚無歷史航段（結束程式時自動封存目前航段）。</p> : (
-            <table>
+            <table className="data-table">
               <thead><tr><th>開始</th><th>飛船</th><th>淨收支</th><th>aUEC/hr</th><th>事件</th><th /></tr></thead>
               <tbody>
                 {state.sessions.map((s) => (
@@ -188,8 +188,8 @@ export function RecorderView({ state }: { state: AppState }) {
           )}
           {cur && cur.runs.length > 0 && (
             <>
-              <h2 style={{ marginTop: 18 }}>本航段 Run 紀錄</h2>
-              <table>
+              <h2 className="panel-subhead">本航段 Run 紀錄</h2>
+              <table className="data-table">
                 <thead><tr><th>名稱</th><th>耗時</th><th>淨收支</th><th>aUEC/hr</th></tr></thead>
                 <tbody>
                   {cur.runs.map((r) => (

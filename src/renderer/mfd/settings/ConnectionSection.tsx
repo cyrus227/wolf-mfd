@@ -58,13 +58,13 @@ export function ConnectionSection({ settings, connection, localization, snapshot
     <>
       <section className="panel">
         <h2>連線與日誌 CONNECTION</h2>
-        <h2 style={{ marginTop: 6 }}>Telemetry 連線精靈</h2>
+        <h2 className="panel-subhead panel-subhead-tight">Telemetry 連線精靈</h2>
         <p className="note">
           逐步唯讀檢查：環境變數 → 埠偵測 → 外部 .proto 格式 → gRPC 狀態。
           本程式不內建、不產生 .proto，也不讀取遊戲程序；.proto 請在本機自行準備後於下方指定路徑。
           步驟 1 只檢查 Wolf MFD 的啟動環境，不等於遊戲程序的環境。
         </p>
-        <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}>
+        <div className="action-row action-row-compact">
           <button className="btn primary" disabled={wizardBusy} onClick={() => void runWizard()}>
             {wizardBusy ? '檢查中…' : '執行檢查'}
           </button>
@@ -76,18 +76,15 @@ export function ConnectionSection({ settings, connection, localization, snapshot
             {cfgBusy ? '寫入中…' : gameRunning ? '請先關閉遊戲' : '一鍵寫入 USER.cfg（Shard 顯示）'}
           </button>
           {wizard && (
-            <span className="note" style={{ alignSelf: 'center' }}>
+            <span className="note action-note">
               上次檢查 {new Date(wizard.checkedAt).toLocaleTimeString()}
             </span>
           )}
         </div>
         {wizard?.checks.map((c) => (
-          <div className="setting-row" key={c.id} style={{ alignItems: 'flex-start' }}>
+          <div className="setting-row wizard-row" key={c.id}>
             <label>
-              <span style={{
-                color: c.status === 'ok' ? '#3ddc84' : c.status === 'warn' ? '#ffb020' : '#ff3b30',
-                fontWeight: 700, marginRight: 6,
-              }}>
+              <span className={`wizard-status ${c.status}`}>
                 {c.status === 'ok' ? '✓ 通過' : c.status === 'warn' ? '! 注意' : '✕ 未通過'}
               </span>
               {c.titleZh}
@@ -96,7 +93,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           </div>
         ))}
         {cfgResult && (
-          <p className="note" style={{ color: cfgResult.ok ? '#3ddc84' : '#ff3b30' }}>{cfgResult.message}</p>
+          <p className={`note cfg-result ${cfgResult.ok ? 'ok' : 'error'}`}>{cfgResult.message}</p>
         )}
         <p className="note">
           目前 gRPC 狀態：{connection.grpcState} — {connection.grpcMessage}
@@ -110,14 +107,14 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         </p>
         <div className="setting-row">
           <label>gRPC 主機 / 埠號<small>{connection.grpcMessage}</small></label>
-          <input type="text" value={s.grpcHost} style={{ width: 140 }}
+          <input type="text" value={s.grpcHost} className="text-input-host mono-input"
             onChange={(e) => update({ grpcHost: e.target.value })} />
-          <input type="number" value={s.grpcPort} style={{ width: 96 }}
+          <input type="number" value={s.grpcPort} className="num-input"
             onChange={(e) => update({ grpcPort: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
           <label>外部 .proto 路徑（使用者自備，熱載入）<small>本程式不內建 CIG .proto；未設定或不符時降級 Simulator</small></label>
-          <input type="text" value={s.protoPath} placeholder="C:\path\to\telemetry.proto" style={{ width: 320 }}
+          <input type="text" value={s.protoPath} placeholder="C:\path\to\telemetry.proto" className="text-input-lg mono-input"
             onChange={(e) => update({ protoPath: e.target.value })} />
           <button className="btn" onClick={async () => {
             const p = await window.mfdApi?.pickFile('proto');
@@ -126,7 +123,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         </div>
         <div className="setting-row">
           <label>Game.log 路徑<small>{connection.gameLogMessage}</small></label>
-          <input type="text" value={s.gameLogPath} placeholder="留空自動偵測 LIVE/PTU/EPTU" style={{ width: 320 }}
+          <input type="text" value={s.gameLogPath} placeholder="留空自動偵測 LIVE/PTU/EPTU" className="text-input-lg mono-input"
             onChange={(e) => update({ gameLogPath: e.target.value })} />
           <button className="btn" onClick={async () => {
             const p = await window.mfdApi?.pickFile('gamelog');
@@ -135,11 +132,11 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         </div>
         <div className="setting-row">
           <label>紀錄器自動存檔間隔（秒）</label>
-          <input type="number" min={5} max={300} value={s.autoFlushSeconds} style={{ width: 80 }}
+          <input type="number" min={5} max={300} value={s.autoFlushSeconds} className="num-input-sm"
             onChange={(e) => update({ autoFlushSeconds: Number(e.target.value) })} />
           <button className="btn" onClick={() => void window.mfdApi?.restartConnections()}>重新連線</button>
         </div>
-        <h2 style={{ marginTop: 18 }}>USER.cfg / 啟用指南</h2>
+        <h2 className="panel-subhead">USER.cfg / 啟用指南</h2>
         <pre className="guide">{USER_CFG_GUIDE}</pre>
         <button className="btn" onClick={async () => {
           try { await navigator.clipboard.writeText(USER_CFG_GUIDE); setCopied(true); } catch { setCopied(false); }

@@ -47,37 +47,37 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
         <h2>警報門檻 THRESHOLDS（全域預設）</h2>
         <div className="cue-grid">
           {THRESHOLD_FIELDS.map((f) => (
-            <div className="setting-row" key={f.key} style={{ borderBottom: 'none' }}>
+            <div className="setting-row threshold-row" key={f.key}>
               <label>{f.label}</label>
-              <input type="number" step={f.step ?? 1} value={s.thresholds[f.key]} style={{ width: 96 }}
+              <input type="number" step={f.step ?? 1} value={s.thresholds[f.key]} className="num-input"
                 onChange={(e) => setThreshold(f.key, Number(e.target.value))} />
             </div>
           ))}
         </div>
-        <button className="btn" style={{ marginTop: 10 }}
+        <button className="btn section-action"
           onClick={() => update({ thresholds: { ...DEFAULT_THRESHOLDS } })}>
           <RotateCcw size={14} /> 還原全域預設
         </button>
 
-        <h2 style={{ marginTop: 22 }}>跨船型專屬門檻 PER-SHIP PROFILE</h2>
+        <h2 className="panel-subhead">跨船型專屬門檻 PER-SHIP PROFILE</h2>
         <div className="setting-row">
           <label>船名<small>目前偵測：{shipName ?? '--'}；無專屬設定時回退全域預設</small></label>
           <input type="text" value={profileShip} placeholder="例：Cutlass Black"
-            onChange={(e) => setProfileShip(e.target.value)} style={{ width: 220 }} />
+            onChange={(e) => setProfileShip(e.target.value)} className="text-input-md" />
         </div>
         {profileShip && (
           <>
             <div className="cue-grid">
               {THRESHOLD_FIELDS.slice(0, 9).map((f) => (
-                <div className="setting-row" key={f.key} style={{ borderBottom: 'none' }}>
+                <div className="setting-row threshold-row" key={f.key}>
                   <label>{f.label}</label>
-                  <input type="number" step={f.step ?? 1} style={{ width: 96 }}
+                  <input type="number" step={f.step ?? 1} className="num-input"
                     value={profile[f.key] ?? s.thresholds[f.key]}
                     onChange={(e) => setProfileThreshold(f.key, Number(e.target.value))} />
                 </div>
               ))}
             </div>
-            <button className="btn" style={{ marginTop: 10 }} onClick={() => {
+            <button className="btn section-action" onClick={() => {
               const next = { ...s.shipProfiles };
               delete next[profileShip];
               update({ shipProfiles: next });
@@ -92,7 +92,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
         <h2>艦船資料集 / 煞車模型 SHIP DATA</h2>
         <div className="setting-row">
           <label>船型手動覆寫<small>自動偵測：{shipName ?? '--'}；覆寫後煞車模型固定用所選船型</small></label>
-          <select value={s.shipOverrideName} style={{ maxWidth: 300 }}
+          <select value={s.shipOverrideName} className="select-wide"
             onChange={(e) => update({ shipOverrideName: e.target.value })}>
             <option value="">自動偵測</option>
             {shipData.shipNames.map((name) => (
@@ -114,7 +114,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update }: 
         </div>
         <div className="setting-row">
           <label>資料集更新 URL<small>遠端 JSON（同 schema）；留空只提示有新 patch、沿用內建。以 SCMDB 最新 LIVE patch 觸發，忽略 build 號</small></label>
-          <input type="text" value={s.shipDataUpdateUrl} placeholder="https://…/shipData.json" style={{ width: 320 }}
+          <input type="text" value={s.shipDataUpdateUrl} placeholder="https://…/shipData.json" className="text-input-lg mono-input"
             onChange={(e) => update({ shipDataUpdateUrl: e.target.value })} />
         </div>
         <p className="note">
