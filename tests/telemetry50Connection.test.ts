@@ -76,7 +76,7 @@ describe('5.0 官方 proto 內建', () => {
     expect(fs.readFileSync(path.join(dir!, 'NOTICE.md'), 'utf8')).toContain('sc-5.0.0');
     const def = protoLoader.loadSync(
       path.join(dir!, 'sc/game/telemetry/v1/api.proto'),
-      { keepCase: true, longs: Number, enums: String, defaults: false, includeDirs: [dir!] },
+      { keepCase: true, longs: Number, enums: String, defaults: true, oneofs: true, includeDirs: [dir!] },
     );
     expect(Object.keys(def).some((k) => k.includes('GameTelemetryService'))).toBe(true);
   });
@@ -113,6 +113,21 @@ describe('5.0 passphrase 認證', () => {
     client.stop();
   });
 
+  it('UNAUTHENTICATED 後 stale end 不覆寫狀態、不排重連', () => {
+    vi.useFakeTimers();
+    const { client, calls } = makeClient();
+    client.start('127.0.0.1', 2942, 'wrong-pass');
+    calls[0].emit('error', Object.assign(new Error('unauthenticated'), { code: 16 }));
+    expect(client.status.state).toBe('auth-required');
+    // 已 cleanup 的舊串流遲到 end：不得把狀態改成 error 或排重連。
+    calls[0].emit('end');
+    expect(client.status.state).toBe('auth-required');
+    vi.advanceTimersByTime(120000);
+    expect(calls).toHaveLength(1);
+    expect(client.status.state).toBe('auth-required');
+    client.stop();
+  });
+
   it('RESOURCE_EXHAUSTED (8)：重連延遲 >= 1500ms', () => {
     vi.useFakeTimers();
     expect(reconnectDelayMs({ code: 8 }, 1000)).toBeGreaterThanOrEqual(1500);
@@ -144,6 +159,19 @@ describe('5.0 passphrase 認證', () => {
     expect(out).not.toContain('my-secret-pass');
     client.stop();
   });
+
+  it('redactDebugText 完整遮蔽含空格的 passphrase（secret 先於 Bearer regex）', () => {
+    setActivePassphraseForRedaction('correct horse battery');
+    const out = redactDebugText('authorization: Bearer correct horse battery end');
+    expect(out).toContain('[REDACTED]');
+    expect(out).not.toContain('correct');
+    expect(out).not.toContain('horse');
+    expect(out).not.toContain('battery');
+    const extra = redactDebugText('Bearer alpha beta gamma tail', ['alpha beta gamma']);
+    expect(extra).not.toContain('alpha');
+    expect(extra).not.toContain('beta');
+    expect(extra).not.toContain('gamma');
+  });
 });
 
 describe('5.0 presence-aware optional 映射', () => {
@@ -171,6 +199,60 @@ describe('5.0 presence-aware optional 映射', () => {
       { vehicle: { state: { health: 0, shields: { level: 0, faces: [0] } } } }, 0, 20);
     expect(zero.ship.hullPercent).toBe(0);
     expect(zero.ship.shields).toEqual([0]);
+  });
+
+  it('真 protobuf round-trip：defaults:true 補非 optional 0/false，optional presence 不變', () => {
+    const dir = resolveBundledProtoDir();
+    expect(dir).not.toBeNull();
+    const def = protoLoader.loadSync(
+      path.join(dir!, 'sc/game/telemetry/v1/api.proto'),
+      {
+        keepCase: true, longs: Number, enums: String,
+        defaults: true, oneofs: true, includeDirs: [dir!],
+      },
+    ) as Record<string, any>;
+    const method = def['sc.game.telemetry.v1.GameTelemetryService'].TelemetryStream;
+    const roundTrip = (msg: unknown) => method.responseDeserialize(
+      method.responseSerialize(msg)) as any;
+
+    // 非 optional scalar 為 0/false 時遊戲在 wire 上省略：以缺欄位序列化模擬，
+    // decode 後 defaults:true 必須補回 0/false（defaults:false 會遺失成 undefined）。
+    const omitted = roundTrip({
+      vehicle: { state: { flight: { instruments: {} }, power: {} } },
+    });
+    const oInst = omitted.vehicle.state.flight.instruments;
+    expect(oInst.speed).toBe(0);
+    expect(oInst.radar_altitude).toBe(0);
+    expect(omitted.vehicle.state.power.engines).toBe(false);
+    // optional 缺席仍 undefined，映射為 null，不編造 0。
+    expect(oInst.altitude).toBeUndefined();
+    expect(oInst.quantum_fuel).toBeUndefined();
+    expect(omitted.vehicle.state.health).toBeUndefined();
+    const oSnap = mapGrpcMessage(omitted, 0, 20);
+    expect(oSnap.ship.speedMps).toBe(0);
+    expect(oSnap.ship.radarAltitudeM).toBe(0);
+    expect(oSnap.ship.subsystems.find((s) => s.name === '引擎')?.on).toBe(false);
+    expect(oSnap.ship.altitudeM).toBeNull();
+    expect(oSnap.ship.qtFuelPercent).toBeNull();
+    expect(oSnap.ship.hullPercent).toBeNull();
+
+    // optional 明確 0 經 wire 後仍是 0，映射保留 0。
+    const explicit = roundTrip({
+      vehicle: {
+        state: {
+          flight: { instruments: { altitude: 0, quantum_fuel: 0 } },
+          health: 0,
+        },
+      },
+    });
+    const eInst = explicit.vehicle.state.flight.instruments;
+    expect(eInst.altitude).toBe(0);
+    expect(eInst.quantum_fuel).toBe(0);
+    expect(explicit.vehicle.state.health).toBe(0);
+    const eSnap = mapGrpcMessage(explicit, 0, 20);
+    expect(eSnap.ship.altitudeM).toBe(0);
+    expect(eSnap.ship.qtFuelPercent).toBe(0);
+    expect(eSnap.ship.hullPercent).toBe(0);
   });
 });
 
@@ -262,18 +344,25 @@ describe('5.0 game-state / menu gating', () => {
       gated.source = 'grpc';
       gated.connected = true;
       gated.gameState = 'LOADING';
+      gated.ship.radarAltitudeM = 100;
+      gated.ship.verticalSpeedMps = -10;
       runtime.onGrpcSnapshot(gated);
-      runtime.tick(2000);
+      const gatedSnap = runtime.tick(2000);
       expect(addSample).not.toHaveBeenCalled();
       expect(update).not.toHaveBeenCalled();
+      // gated 時 touchdown 倒數必須抑制（原本 100/10=10 秒）。
+      expect(gatedSnap.estimates.touchdownSec).toBeNull();
       const normal = emptySnapshot(3000);
       normal.source = 'grpc';
       normal.connected = true;
       normal.gameState = 'IN_GAME';
+      normal.ship.radarAltitudeM = 100;
+      normal.ship.verticalSpeedMps = -10;
       runtime.onGrpcSnapshot(normal);
-      runtime.tick(3000);
+      const normalSnap = runtime.tick(3000);
       expect(addSample).toHaveBeenCalled();
       expect(update).toHaveBeenCalled();
+      expect(normalSnap.estimates.touchdownSec).toBe(10);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

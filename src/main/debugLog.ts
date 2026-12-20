@@ -9,16 +9,18 @@ export function setActivePassphraseForRedaction(passphrase: string): void {
 }
 
 export function redactDebugText(text: string, extraSecrets: string[] = []): string {
-  let out = String(text ?? '')
+  let out = String(text ?? '');
+  // 先遮完整 secret（含空格的 passphrase），再跑 Bearer \S+ regex，
+  // 否則 regex 只吃第一段、空格後殘段會外洩。
+  for (const secret of [activePassphrase, ...extraSecrets]) {
+    if (secret) out = out.split(secret).join('[REDACTED]');
+  }
+  return out
     .replace(/(token\s*[=:]\s*)\S+/gi, '$1[REDACTED]')
     .replace(/(authorization\s*[=:]\s*Bearer\s+)\S+/gi, '$1[REDACTED]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
     .replace(/([A-Za-z]:\\Users\\)[^\\\s]+/g, '$1<user>')
     .replace(/(\/(?:home|Users)\/)[^\/\s]+/g, '$1<user>');
-  for (const secret of [activePassphrase, ...extraSecrets]) {
-    if (secret) out = out.split(secret).join('[REDACTED]');
-  }
-  return out;
 }
 
 export interface DebugLogInput {

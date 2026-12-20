@@ -16,7 +16,9 @@ import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 // - 缺 passphrase / 認證失敗 / 連不上 → 明確狀態並降級 Simulator，不假裝連線；
 //   UNAUTHENTICATED 不重連（避免錯誤 passphrase 重試風暴）。
 // - 不呼叫 TriggerGameAction / ListTriggerableActions（嚴格唯讀）。
-// - proto3 optional presence：缺欄位 = null，明確 0 保留 0（defaults: false）。
+// - proto3 optional presence：缺欄位 = null，明確 0 保留 0。載入用 defaults: true
+//   補回非 optional scalar 在 wire 上省略的 0/false（speed、power.* 等），
+//   optional 欄位缺席仍為 undefined，不受 defaults 影響。
 
 export type GrpcState = 'auth-required' | 'connecting' | 'connected' | 'error' | 'disabled';
 
@@ -800,7 +802,9 @@ export class GrpcTelemetryClient {
           path.join(protoDir, 'sc', 'game', 'telemetry', 'v1', 'api.proto'),
           {
             keepCase: true, longs: Number, enums: String,
-            defaults: false, oneofs: true, includeDirs: [protoDir],
+            // defaults: true 補回非 optional scalar 省略於 wire 的 0/false；
+            // proto3 optional 缺席仍 undefined、明確 0 仍 0（presence 不受影響）。
+            defaults: true, oneofs: true, includeDirs: [protoDir],
           },
         );
         const pkg = grpc.loadPackageDefinition(def);
@@ -818,7 +822,11 @@ export class GrpcTelemetryClient {
       this.scheduleReconnect(host, port, err);
       return;
     }
-    this.call.on('data', (msg: unknown) => {
+    // 捕捉本次 call：舊串流（已 cleanup/cancel）在新連線後遲到的事件一律忽略，
+    // 避免 UNAUTHENTICATED 後的 stale 'end' 又排重連或覆寫狀態。
+    const call = this.call;
+    call.on('data', (msg: unknown) => {
+      if (this.call !== call) return;
       const sequence = asNum(getPath(msg, 'header.sequence'));
       if (!this.deduper.accept(sequence)) return; // 重複幀丟棄
       const now = Date.now();
@@ -832,8 +840,14 @@ export class GrpcTelemetryClient {
       }
       this.onSnapshot(this.fuelGuard.apply(mapGrpcMessage(msg, now, hz)));
     });
-    this.call.on('error', (err: Error) => this.scheduleReconnect(host, port, err));
-    this.call.on('end', () => this.scheduleReconnect(host, port, new Error('串流結束')));
+    call.on('error', (err: Error) => {
+      if (this.call !== call) return;
+      this.scheduleReconnect(host, port, err);
+    });
+    call.on('end', () => {
+      if (this.call !== call) return;
+      this.scheduleReconnect(host, port, new Error('串流結束'));
+    });
   }
 
   private scheduleReconnect(host: string, port: number, err: unknown): void {
@@ -864,6 +878,7 @@ export class GrpcTelemetryClient {
   }
 
   private cleanupCall(): void {
+    try { this.call?.removeAllListeners?.(); } catch { /* ignore */ }
     try { this.call?.cancel?.(); } catch { /* ignore */ }
     try { this.client?.close?.(); } catch { /* ignore */ }
     this.call = null;

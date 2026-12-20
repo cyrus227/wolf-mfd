@@ -510,6 +510,8 @@ export class WolfRuntime {
     this.lastSnapshotState = snap;
     // 5.0 gating：主選單/載入中/暫停選單停用黑盒子樣本、飛行紀錄更新與死亡語音。
     const gated = isTelemetryGated(snap);
+    // gated 時 overlay 不得繼續顯示 TOUCHDOWN 倒數。
+    if (gated) snap.estimates.touchdownSec = null;
     // 黑盒子只收實機 gRPC 樣本（模擬絕不入）；poll 讓到期擷取無新樣本也寫檔。
     if (this.blackbox) {
       if (snap.source === 'grpc' && !gated) this.blackbox.addSample(sampleFromSnapshot(snap));
