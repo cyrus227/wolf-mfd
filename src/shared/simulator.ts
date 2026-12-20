@@ -1,5 +1,6 @@
 import {
-  OperatorMode, QuantumTravelInfo, ShipState, SimulatorScenario, TelemetrySnapshot, emptySnapshot,
+  GameDebugTelemetry, LocationTelemetry, OperatorMode, QuantumTravelInfo, ShipState,
+  SimulatorScenario, TelemetrySnapshot, TrackedContractTelemetry, emptySnapshot,
 } from './types';
 
 // 內建模擬器：未連上遊戲也能完整驗收 MFD / HUD / 語音 / 疊加層。
@@ -72,6 +73,43 @@ export function simNavScmSwap(tSec: number): {
   };
 }
 
+/** 5.0 location fixture：hierarchy 由外而內 + jurisdiction + armistice。 */
+export function simLocationInfo(
+  hierarchy: string[], jurisdiction: string | null, armisticeZone: boolean,
+): LocationTelemetry {
+  return { hierarchy, jurisdiction, armisticeZone };
+}
+
+/** 5.0 tracked contract fixture：endsAt 以 now + remainingSec 計。 */
+export function simTrackedContract(
+  now: number, remainingSec = 360, over: Partial<TrackedContractTelemetry> = {},
+): TrackedContractTelemetry {
+  return {
+    revision: 1, contractId: 'sim-contract', title: 'Bounty (SIM)',
+    giverName: 'Sim Giver', currentObjective: 'Eliminate the target (SIM)',
+    objectivesCompleted: 1, objectivesTotal: 3,
+    endsAtUnixMs: now + remainingSec * 1000,
+    ...over,
+  };
+}
+
+/** 5.0 game.debug fixture；degraded=true 時 server FPS 低 + 封包遺失高。 */
+export function simGameDebug(degraded = false, now = Date.now()): GameDebugTelemetry {
+  return {
+    fps: degraded ? 42 : 72, frameTimeMs: degraded ? 23.8 : 13.9,
+    mainThreadMs: 8.2, renderThreadMs: 6.1, gpuMs: degraded ? 18.4 : 9.7,
+    vramUsedMb: 6144, vramBudgetMb: 12288,
+    networkPingMs: degraded ? 148 : 38,
+    networkPacketLossPercent: degraded ? 7.5 : 0.2,
+    networkBpsIn: 1_240_000, networkBpsOut: 312_000,
+    serverFps: degraded ? 3.5 : 30,
+    serverMinFrameTimeMs: degraded ? 90 : 28,
+    serverMaxFrameTimeMs: degraded ? 420 : 46,
+    serverHitchCount: degraded ? 17 : 0,
+    universeTimeUnixMs: now,
+  };
+}
+
 type ShipExtras = Pick<ShipState,
   'annunciators' | 'manufacturer' | 'vehicleType' | 'isLanded' | 'lightsEnabled'
   | 'doorsOpen' | 'doorsLocked' | 'transformation' | 'atmosphericDensity'
@@ -128,6 +166,12 @@ export class Simulator {
     snap.hz = 20;
     snap.walletAuec = this.walletAuec;
     snap.location = 'Daymar';
+    snap.locationInfo = simLocationInfo(['Stanton', 'Crusader', 'Daymar'], 'UEE', false);
+    snap.zoneStatus = { armistice: false, monitored: true };
+    snap.crimeStat = 0;
+    snap.debugInfo = simGameDebug(false, now);
+    // 合約倒數 6 分鐘起算（跨 5/2 分鐘門檻可驗收 contract_timeout_low）。
+    snap.trackedContract = simTrackedContract(now, Math.max(0, 360 - t));
     const wave = Math.sin(t / 3);
     const wave2 = Math.sin(t / 7 + 1.3);
 
@@ -211,6 +255,10 @@ export class Simulator {
       }
       case 'ship_combat': {
         snap.location = 'Port Tressler';
+        snap.locationInfo = simLocationInfo(['Stanton', 'microTech', 'Port Tressler'], 'UEE', true);
+        snap.zoneStatus = { armistice: true, monitored: true };
+        snap.crimeStat = t >= 10 ? 1 : 0; // CrimeStat 上升 fixture
+        snap.debugInfo = simGameDebug(true, now); // 伺服器降級 fixture
         snap.inShip = true;
         snap.shipName = 'Cutlass Black (SIM)';
         const dmg = clamp(t * 1.6, 0, 88); // 護盾/船體隨時間下降，循環靠切換情境重置
@@ -258,6 +306,9 @@ export class Simulator {
       }
       case 'onfoot_normal': {
         snap.location = 'Orison';
+        snap.locationInfo = simLocationInfo(['Stanton', 'Crusader', 'Orison'], 'UEE', true);
+        snap.zoneStatus = { armistice: true, monitored: true };
+        snap.trackedContract = null;
         snap.inShip = false;
         snap.shipName = null;
         snap.character.oxygenPercent = clamp(92 - t * 0.08, 0, 100); // 可觀測消耗趨勢
@@ -271,6 +322,10 @@ export class Simulator {
       }
       case 'onfoot_hazard': {
         snap.location = 'Grim HEX';
+        snap.locationInfo = simLocationInfo(['Stanton', 'Crusader', 'Grim HEX'], null, false);
+        snap.zoneStatus = { armistice: false, monitored: false };
+        snap.crimeStat = 2;
+        snap.trackedContract = null;
         snap.inShip = false;
         snap.shipName = null;
         snap.character = {

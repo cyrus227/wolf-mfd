@@ -4,7 +4,7 @@ import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
 import { Bookmark, Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState,
-  defaultSettings, emptySnapshot, isTelemetryGated, telemetryStandbyLabel,
+  defaultSettings, emptySnapshot, isServerDegraded, isTelemetryGated, telemetryStandbyLabel,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
 import { defaultUpdateStatus } from '../../shared/updater';
@@ -139,13 +139,38 @@ export function App() {
             : zone.monitored === true ? 'Monitored Space（監控空域）'
               : zone.armistice === false || zone.monitored === false
                 ? '非停火區 / 非監控空域' : '區域狀態未知';
-          const locText = snap.location
-            ? `目前位置：${snap.location}` : '無位置資料（Game.log 未解析到位置）';
+          const info = snap.locationInfo;
+          const hierarchyText = info && info.hierarchy.length
+            ? info.hierarchy.join(' › ') : null;
+          const locText = hierarchyText
+            ? `目前位置：${hierarchyText}`
+            : snap.location ? `目前位置：${snap.location}` : '無位置資料';
+          const jurisdictionText = info?.jurisdiction
+            ? `管轄：${info.jurisdiction}` : '管轄：--';
           return (
             <span className={`status-chip location-chip${zoneCls}`}
-              title={`${locText} · ${zoneText}`}>
+              title={`${locText} · ${jurisdictionText} · ${zoneText}`}>
               <MapPin size={12} /> <b>{snap.location ?? '--'}</b>
             </span>
+          );
+        })()}
+        {snap.crimeStat !== null && snap.crimeStat > 0 && (
+          <span className="status-chip crimestat-chip"
+            title={`CrimeStat ${snap.crimeStat}${snap.locationInfo?.jurisdiction ? ` · 管轄：${snap.locationInfo.jurisdiction}` : ''}`}>
+            <b>CS {snap.crimeStat}</b>
+          </span>
+        )}
+        {isServerDegraded(snap.debugInfo) && (() => {
+          const d = snap.debugInfo!;
+          const severe = (d.serverFps !== null && d.serverFps < 2.5)
+            || (d.networkPacketLossPercent !== null && d.networkPacketLossPercent >= 10);
+          const fpsText = d.serverFps !== null ? d.serverFps.toFixed(1) : '--';
+          const lossText = d.networkPacketLossPercent !== null
+            ? d.networkPacketLossPercent.toFixed(1) : '--';
+          return (
+            <span className={`server-degraded-dot${severe ? ' severe' : ''}`} role="img"
+              aria-label="伺服器降級"
+              title={`伺服器降級 · Server FPS ${fpsText} · 封包遺失 ${lossText}%`} />
           );
         })()}
         {(() => {
@@ -188,6 +213,30 @@ export function App() {
           ))}
         </nav>
       </header>
+
+      {snap.trackedContract && !isTelemetryGated(snap) && (() => {
+        const c = snap.trackedContract;
+        const remainingSec = c.endsAtUnixMs !== null
+          ? Math.max(0, Math.round((c.endsAtUnixMs - snap.timestamp) / 1000)) : null;
+        const timeoutCls = remainingSec !== null && remainingSec <= 120 ? ' crit'
+          : remainingSec !== null && remainingSec <= 300 ? ' warn' : '';
+        const barPct = remainingSec !== null
+          ? Math.max(0, Math.min(100, (remainingSec / 1800) * 100)) : 0;
+        const remainText = remainingSec !== null
+          ? `${Math.floor(remainingSec / 60)}:${String(remainingSec % 60).padStart(2, '0')}` : '--';
+        const objective = c.currentObjective ?? '';
+        return (
+          <div className="contract-strip" title={objective || c.title}>
+            <span className="contract-strip-title">{c.title || '--'}</span>
+            <span className="contract-strip-count">{c.objectivesCompleted}/{c.objectivesTotal}</span>
+            <span className="contract-strip-objective">{objective}</span>
+            <span className={`contract-timeout${timeoutCls}`} aria-hidden="true">
+              <span style={{ width: `${barPct}%` }} />
+            </span>
+            <span className={`contract-strip-remain${timeoutCls}`}>{remainText}</span>
+          </div>
+        );
+      })()}
 
       <main className={`content${fitPage ? ' content-fit' : ''}${mfdStandby ? ' mfd-standby' : ''}`}>
         {mfdStandby && (

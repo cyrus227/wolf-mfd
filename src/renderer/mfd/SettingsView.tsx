@@ -57,7 +57,7 @@ export function SettingsView({ state, update }: {
         <button type="button" className="btn" onClick={() => setAllPanels(false)}>全部摺疊</button>
       </div>
 
-      <UpdaterDebugSection updater={state.updater}
+      <UpdaterDebugSection updater={state.updater} snapshot={state.snapshot}
         updaterPanel={panel('updater')} debugPanel={panel('debug')} />
 
       <CollapsiblePanel title="模擬器 SIMULATOR" {...panel('simulator')}>

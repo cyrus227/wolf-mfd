@@ -107,6 +107,10 @@ export class AlertEngine {
   private sawDecoyAbove3 = false;
   private sawNoiseAbove1 = false;
   private prevShipName: string | null = null;
+  // 5.0 context cues：邊緣追蹤（首次觀測/gated 只同步，不觸發）。
+  private prevArmistice: boolean | null = null;
+  private prevCrimeStat: number | null = null;
+  private contractTimeout: { key: string; fired5m: boolean; fired2m: boolean } | null = null;
 
   reset(): void {
     this.rules.clear();
@@ -127,6 +131,9 @@ export class AlertEngine {
     this.prevQtState = null;
     this.qtTMinusFired.clear();
     this.qtDestination = null;
+    this.prevArmistice = null;
+    this.prevCrimeStat = null;
+    this.contractTimeout = null;
     this.zeroMute = newZeroMuteGates();
   }
 
@@ -167,10 +174,84 @@ export class AlertEngine {
     if (opts.gate && value !== null && value <= 0) opts.gate.muted = true;
   }
 
+  /** 合約逾時追蹤鍵與剩餘秒數；無合約/無期限回 null。 */
+  private contractTimeoutState(snapshot: TelemetrySnapshot, now: number):
+    { key: string; remainingSec: number } | null {
+    const c = snapshot.trackedContract;
+    if (!c || c.endsAtUnixMs === null) return null;
+    return {
+      key: `${c.contractId}|${c.endsAtUnixMs}`,
+      remainingSec: (c.endsAtUnixMs - now) / 1000,
+    };
+  }
+
+  /** gated 時靜默同步 5.0 context 追蹤器，解除 gating 不補播 stale 轉換。 */
+  private syncContextTrackers(snapshot: TelemetrySnapshot, now: number): void {
+    const armistice = snapshot.zoneStatus.armistice;
+    if (armistice !== null) this.prevArmistice = armistice;
+    if (snapshot.crimeStat !== null) this.prevCrimeStat = snapshot.crimeStat;
+    const ct = this.contractTimeoutState(snapshot, now);
+    if (ct) {
+      if (!this.contractTimeout || this.contractTimeout.key !== ct.key) {
+        this.contractTimeout = { key: ct.key, fired5m: false, fired2m: false };
+      }
+      if (ct.remainingSec <= 300) this.contractTimeout.fired5m = true;
+      if (ct.remainingSec <= 120) this.contractTimeout.fired2m = true;
+    }
+  }
+
+  /** armistice_left / contract_timeout_low / crimestat_gained（無 server_degraded cue）。 */
+  private evaluateContextCues(out: AlertEvent[], snapshot: TelemetrySnapshot, now: number): void {
+    const armistice = snapshot.zoneStatus.armistice;
+    if (this.prevArmistice === true && armistice === false) {
+      out.push(makeAlert('armistice_left', 'INFO',
+        snapshot.location ?? '', null, now));
+    }
+    if (armistice !== null) this.prevArmistice = armistice;
+
+    const crime = snapshot.crimeStat;
+    if (this.prevCrimeStat !== null && crime !== null && crime > this.prevCrimeStat) {
+      const jurisdiction = snapshot.locationInfo?.jurisdiction;
+      const alert = makeAlert('crimestat_gained', 'CAUTION',
+        `CrimeStat ${crime}${jurisdiction ? ` · ${jurisdiction}` : ''}`, crime, now);
+      alert.speechEnOverride = `Crime stat ${crime}.`;
+      out.push(alert);
+    }
+    if (crime !== null) this.prevCrimeStat = crime;
+
+    const ct = this.contractTimeoutState(snapshot, now);
+    if (!ct) return;
+    if (!this.contractTimeout || this.contractTimeout.key !== ct.key) {
+      this.contractTimeout = { key: ct.key, fired5m: false, fired2m: false };
+    }
+    const state = this.contractTimeout;
+    if (ct.remainingSec <= 0) return; // 已逾時不播（門檻標記保留，避免回跳重播）
+    // 短期限守衛：首次見到已 <=120s 時 5 分鐘標記已過，只播 2 分鐘一次。
+    if (ct.remainingSec <= 120 && !state.fired2m) state.fired5m = true;
+    const title = snapshot.trackedContract?.title ?? '';
+    if (ct.remainingSec <= 300 && !state.fired5m) {
+      state.fired5m = true;
+      const alert = makeAlert('contract_timeout_low', 'CAUTION',
+        `${title} 剩餘約 5 分鐘`, Math.round(ct.remainingSec), now);
+      alert.speechEnOverride = 'Contract timeout in five minutes.';
+      alert.voiceClips = ['contract_timeout_5m'];
+      out.push(alert);
+    }
+    if (ct.remainingSec <= 120 && !state.fired2m) {
+      state.fired2m = true;
+      const alert = makeAlert('contract_timeout_low', 'CAUTION',
+        `${title} 剩餘約 2 分鐘`, Math.round(ct.remainingSec), now);
+      alert.speechEnOverride = 'Contract timeout in two minutes.';
+      alert.voiceClips = ['contract_timeout_2m'];
+      out.push(alert);
+    }
+  }
+
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
     // 5.0 gating：主選單/載入中/暫停選單不產生任何警報（連帶無語音/疊加層）。
     // 邊緣追蹤照常同步，避免解除 gating 後補播暫停期間的 stale 轉換。
     if (isTelemetryGated(snapshot)) {
+      this.syncContextTrackers(snapshot, now);
       this.prevShieldFaces = snapshot.ship.shields.length ? [...snapshot.ship.shields] : null;
       this.prevQtState = snapshot.ship.quantumTravel?.state ?? null;
       if (this.prevQtState !== 'traveling') this.qtTMinusFired.clear();
@@ -507,6 +588,8 @@ export class AlertEngine {
       }
     }
     if (snapshot.inShip !== null) this.prevInShip = snapshot.inShip;
+
+    this.evaluateContextCues(out, snapshot, now);
 
     if (!settings.combatFocus) return out;
     // 戰鬥專注：過濾 INFO 與非戰鬥 CAUTION，保留 CRITICAL 與戰鬥相關。

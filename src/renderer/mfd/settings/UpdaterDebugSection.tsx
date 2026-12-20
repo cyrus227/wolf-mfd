@@ -3,11 +3,17 @@ import { Copy, Download, FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppState } from '../../../shared/types';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 
-export function UpdaterDebugSection({ updater, updaterPanel, debugPanel }: {
+const fmtDebug = (v: number | null | undefined, digits = 1, unit = ''): string => (
+  v === null || v === undefined || !Number.isFinite(v) ? '--' : `${v.toFixed(digits)}${unit}`
+);
+
+export function UpdaterDebugSection({ updater, snapshot, updaterPanel, debugPanel }: {
   updater: AppState['updater'];
+  snapshot: AppState['snapshot'];
   updaterPanel: PanelControl;
   debugPanel: PanelControl;
 }) {
+  const debug = snapshot.debugInfo;
   const [debugMsg, setDebugMsg] = useState('');
   const [updateBusy, setUpdateBusy] = useState(false);
   const [confirmDeps, setConfirmDeps] = useState(false);
@@ -73,6 +79,37 @@ export function UpdaterDebugSection({ updater, updaterPanel, debugPanel }: {
           </button>
         </div>
         {debugMsg && <p className="note debug-msg">{debugMsg}</p>}
+        <details className="debug-telemetry">
+          <summary>game.debug 即時診斷（5.0）</summary>
+          <div className="debug-telemetry-grid">
+            {([
+              ['Client FPS', fmtDebug(debug?.fps)],
+              ['Frame', fmtDebug(debug?.frameTimeMs, 1, ' ms')],
+              ['Main thread', fmtDebug(debug?.mainThreadMs, 1, ' ms')],
+              ['Render thread', fmtDebug(debug?.renderThreadMs, 1, ' ms')],
+              ['GPU', fmtDebug(debug?.gpuMs, 1, ' ms')],
+              ['VRAM', debug && (debug.vramUsedMb !== null || debug.vramBudgetMb !== null)
+                ? `${fmtDebug(debug.vramUsedMb, 0)} / ${fmtDebug(debug.vramBudgetMb, 0)} MB` : '--'],
+              ['Ping', fmtDebug(debug?.networkPingMs, 0, ' ms')],
+              ['Packet loss', fmtDebug(debug?.networkPacketLossPercent, 1, ' %')],
+              ['Network in', fmtDebug(debug?.networkBpsIn, 0, ' bps')],
+              ['Network out', fmtDebug(debug?.networkBpsOut, 0, ' bps')],
+              ['Server FPS', fmtDebug(debug?.serverFps)],
+              ['Server frame min/max', debug
+                && (debug.serverMinFrameTimeMs !== null || debug.serverMaxFrameTimeMs !== null)
+                ? `${fmtDebug(debug.serverMinFrameTimeMs)} / ${fmtDebug(debug.serverMaxFrameTimeMs)} ms` : '--'],
+              ['Server hitch', fmtDebug(debug?.serverHitchCount, 0)],
+              ['Shard ID', snapshot.shardId ?? '--'],
+              ['Shard name', snapshot.shardName ?? '--'],
+              ['Universe time', debug?.universeTimeUnixMs
+                ? new Date(debug.universeTimeUnixMs).toISOString() : '--'],
+            ] as [string, string][]).map(([label, value]) => (
+              <div className="debug-telemetry-row" key={label}>
+                <span>{label}</span><b>{value}</b>
+              </div>
+            ))}
+          </div>
+        </details>
       </CollapsiblePanel>
     </>
   );

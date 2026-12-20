@@ -161,6 +161,52 @@ export interface EnvironmentState {
 
 export type GameState = 'UNSPECIFIED' | 'FRONT_END' | 'LOADING' | 'IN_GAME';
 
+/** actor.state.location（5.0 ActorLocation）；hierarchy 由外而內，末項為最內層位置。 */
+export interface LocationTelemetry {
+  hierarchy: string[];
+  jurisdiction: Nullable<string>;
+  armisticeZone: boolean;
+}
+
+/** actor.state.tracked_contract（5.0 ActorContract + delta details 快取後）。 */
+export interface TrackedContractTelemetry {
+  revision: number;
+  contractId: string;
+  title: string;
+  giverName: Nullable<string>;
+  currentObjective: Nullable<string>;
+  objectivesCompleted: number;
+  objectivesTotal: number;
+  endsAtUnixMs: Nullable<number>;
+}
+
+/** game.debug（5.0 GameDebugInfo）；optional 子訊息缺席時對應欄位 null，不編造。 */
+export interface GameDebugTelemetry {
+  fps: Nullable<number>;
+  frameTimeMs: Nullable<number>;
+  mainThreadMs: Nullable<number>;
+  renderThreadMs: Nullable<number>;
+  gpuMs: Nullable<number>;
+  vramUsedMb: Nullable<number>;
+  vramBudgetMb: Nullable<number>;
+  networkPingMs: Nullable<number>;
+  networkPacketLossPercent: Nullable<number>;
+  networkBpsIn: Nullable<number>;
+  networkBpsOut: Nullable<number>;
+  serverFps: Nullable<number>;
+  serverMinFrameTimeMs: Nullable<number>;
+  serverMaxFrameTimeMs: Nullable<number>;
+  serverHitchCount: Nullable<number>;
+  universeTimeUnixMs: Nullable<number>;
+}
+
+/** 伺服器降級判定：server FPS < 5 或封包遺失 >= 5%；無資料不判定降級。 */
+export function isServerDegraded(debug: Nullable<GameDebugTelemetry>): boolean {
+  if (!debug) return false;
+  return (debug.serverFps !== null && debug.serverFps < 5)
+    || (debug.networkPacketLossPercent !== null && debug.networkPacketLossPercent >= 5);
+}
+
 export interface TelemetrySnapshot {
   timestamp: number;
   /** Telemetry schema 版本（gRPC 5.0 = 'sc-5.0.0'；Simulator/無資料 null）。 */
@@ -185,8 +231,16 @@ export interface TelemetrySnapshot {
   shardSource: 'telemetry' | 'gamelog' | null;
   /** 目前位置顯示名（Game.log 解析或 Simulator）；無資料 null，不編造。 */
   location: Nullable<string>;
-  /** 停火區 / 監控空域（Game.log）；無資料兩者皆 null。 */
+  /** 停火區 / 監控空域（5.0 native 優先，Game.log fallback）；無資料兩者皆 null。 */
   zoneStatus: ZoneStatus;
+  /** actor.state.location（5.0）；缺席 null（location/zoneStatus 走 Game.log fallback）。 */
+  locationInfo: Nullable<LocationTelemetry>;
+  /** actor.state.tracked_contract（5.0，delta details 已快取）；未追蹤合約 null。 */
+  trackedContract: Nullable<TrackedContractTelemetry>;
+  /** actor.state.crime_stat（5.0）；actor.state 缺席 null，明確 0 保留 0。 */
+  crimeStat: Nullable<number>;
+  /** game.debug（5.0，需 displayinfo）；缺席 null。永不含 player_name。 */
+  debugInfo: Nullable<GameDebugTelemetry>;
   /** gRPC events 含 ACTOR_DEAD 時 true（死亡語音觸發來源之一）。 */
   actorDead: boolean;
   ship: ShipState;
@@ -231,6 +285,10 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     shardSource: null,
     location: null,
     zoneStatus: { armistice: null, monitored: null },
+    locationInfo: null,
+    trackedContract: null,
+    crimeStat: null,
+    debugInfo: null,
     actorDead: false,
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,

@@ -3,9 +3,9 @@ import * as path from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import {
-  AnnunciatorState, Annunciators, CountermeasuresState, GameState, GearDeploymentState,
-  IfcsState, OperatorMode, QuantumTravelInfo, QuantumTravelState, TelemetrySnapshot,
-  WeaponsState, emptySnapshot,
+  AnnunciatorState, Annunciators, CountermeasuresState, GameDebugTelemetry, GameState,
+  GearDeploymentState, IfcsState, LocationTelemetry, OperatorMode, QuantumTravelInfo,
+  QuantumTravelState, TelemetrySnapshot, TrackedContractTelemetry, WeaponsState, emptySnapshot,
 } from '../../shared/types';
 import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 
@@ -477,11 +477,94 @@ export class SequenceDeduper {
   reset(): void { this.last = null; }
 }
 
+/** LocationName {id, display_name} -> display_name || id；空字串視為缺席。 */
+function locationNameFrom(v: unknown): string | null {
+  if (!isObj(v)) return asStr(v);
+  return asStr(v.display_name ?? v.displayName) ?? asStr(v.id);
+}
+
+/** actor.state.location（5.0 optional message）；缺席/非物件回 null。 */
+export function locationFrom(v: unknown): LocationTelemetry | null {
+  if (!isObj(v)) return null;
+  const hierarchy = Array.isArray(v.hierarchy)
+    ? v.hierarchy.map(locationNameFrom).filter((n): n is string => n !== null && n.trim() !== '')
+    : [];
+  return {
+    hierarchy,
+    jurisdiction: locationNameFrom(v.jurisdiction),
+    armisticeZone: Boolean(v.armistice_zone ?? v.armisticeZone),
+  };
+}
+
+/**
+ * tracked_contract delta 快取：details 每 revision 只送一次，之後省略。
+ * - 有 details：更新快取並輸出。
+ * - 無 details 且有快取：沿用上次 details，revision 更新為本幀值
+ *   （新 revision 的 details 尚未到達時亦然）。
+ * - 無 details 且快取空：null（不編造合約）。
+ * - tracked_contract 缺席：清快取並回 null。重連/斷線呼叫 reset()。
+ */
+export class TrackedContractCache {
+  private cached: TrackedContractTelemetry | null = null;
+  reset(): void { this.cached = null; }
+  update(raw: unknown): TrackedContractTelemetry | null {
+    if (!isObj(raw)) { this.cached = null; return null; }
+    const revision = asNum(raw.revision) ?? 0;
+    const details = raw.details;
+    if (isObj(details)) {
+      const objective = details.current_objective ?? details.currentObjective;
+      this.cached = {
+        revision,
+        contractId: asStr(details.contract_id ?? details.contractId) ?? '',
+        title: asStr(details.title) ?? '',
+        giverName: asStr(details.giver_name ?? details.giverName),
+        currentObjective: isObj(objective) ? asStr(objective.text) : asStr(objective),
+        objectivesCompleted: asNum(details.objectives_completed ?? details.objectivesCompleted) ?? 0,
+        objectivesTotal: asNum(details.objectives_total ?? details.objectivesTotal) ?? 0,
+        endsAtUnixMs: asNum(details.ends_at_unix_ms ?? details.endsAtUnixMs),
+      };
+      return { ...this.cached };
+    }
+    if (!this.cached) return null;
+    this.cached = { ...this.cached, revision };
+    return { ...this.cached };
+  }
+}
+
+/** game.debug（5.0 GameDebugInfo optional message）；缺席回 null，子訊息缺席欄位 null。 */
+export function gameDebugFrom(v: unknown): GameDebugTelemetry | null {
+  if (!isObj(v)) return null;
+  const vram = isObj(v.vram) ? v.vram : null;
+  const network = isObj(v.network) ? v.network : null;
+  const server = isObj(v.server) ? v.server : null;
+  return {
+    fps: asNum(v.fps),
+    frameTimeMs: asNum(v.frame_time_ms ?? v.frameTimeMs),
+    mainThreadMs: asNum(v.main_thread_ms ?? v.mainThreadMs),
+    renderThreadMs: asNum(v.render_thread_ms ?? v.renderThreadMs),
+    gpuMs: asNum(v.gpu_ms ?? v.gpuMs),
+    vramUsedMb: vram ? asNum(vram.used_mb ?? vram.usedMb) : null,
+    vramBudgetMb: vram ? asNum(vram.budget_mb ?? vram.budgetMb) : null,
+    networkPingMs: network ? asNum(network.ping_ms ?? network.pingMs) : null,
+    networkPacketLossPercent: network
+      ? asNum(network.packet_loss_percent ?? network.packetLossPercent) : null,
+    networkBpsIn: network ? asNum(network.bits_per_second_in ?? network.bitsPerSecondIn) : null,
+    networkBpsOut: network ? asNum(network.bits_per_second_out ?? network.bitsPerSecondOut) : null,
+    serverFps: server ? asNum(server.fps) : null,
+    serverMinFrameTimeMs: server ? asNum(server.min_frame_time_ms ?? server.minFrameTimeMs) : null,
+    serverMaxFrameTimeMs: server ? asNum(server.max_frame_time_ms ?? server.maxFrameTimeMs) : null,
+    serverHitchCount: server ? asNum(server.hitch_count ?? server.hitchCount) : null,
+    universeTimeUnixMs: asNum(v.universe_time_unix_ms ?? v.universeTimeUnixMs),
+  };
+}
+
 /**
  * 欄位映射：優先文件真實路徑（actor.* / vehicle.state.*），
  * 對不到再以舊候選鍵名在對應子樹搜尋；仍對不到維持 null，不編造資料。
  */
-export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): TelemetrySnapshot {
+export function mapGrpcMessage(
+  msg: unknown, now = Date.now(), hz = 0, contractCache?: TrackedContractCache,
+): TelemetrySnapshot {
   const snap = emptySnapshot(now);
   snap.source = 'grpc';
   snap.connected = true;
@@ -506,6 +589,21 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
   snap.shardName = asStr(getPath(msg, 'game.debug.shard_name'))
     ?? pickString(msg, ['shard_name', 'shardName', 'shardname']);
   snap.shardSource = snap.shardId || snap.shardName ? 'telemetry' : null;
+  snap.debugInfo = gameDebugFrom(getPath(msg, 'game.debug'));
+  // 5.0 context：location / tracked_contract / crime_stat。
+  // P0：actor.state.player_name 明確忽略，永不讀取、儲存或輸出。
+  const actorState = getPath(msg, 'actor.state');
+  if (isObj(actorState)) {
+    snap.locationInfo = locationFrom(actorState.location);
+    if (snap.locationInfo) {
+      snap.location = snap.locationInfo.hierarchy.length
+        ? snap.locationInfo.hierarchy[snap.locationInfo.hierarchy.length - 1] : null;
+      snap.zoneStatus = { armistice: snap.locationInfo.armisticeZone, monitored: null };
+    }
+    snap.crimeStat = asNum(actorState.crime_stat ?? actorState.crimeStat) ?? 0;
+  }
+  snap.trackedContract = (contractCache ?? new TrackedContractCache())
+    .update(isObj(actorState) ? actorState.tracked_contract : undefined);
   snap.shipName = asStr(getPath(vState, 'class_name')) ?? asStr(getPath(vState, 'name'))
     ?? pickString(vehicle ?? msg, ['ship_name', 'shipName', 'vehicle_name', 'vehicleName', 'current_ship']);
   const seatName = asStr(getPath(actor, 'state.seat_name'));
@@ -806,6 +904,7 @@ export class GrpcTelemetryClient {
   private msgTimes: number[] = [];
   private fuelGuard = new FuelZeroGuard();
   private deduper = new SequenceDeduper();
+  private contractCache = new TrackedContractCache();
   private passphrase = '';
   status: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   lastSnapshotAt = 0;
@@ -826,6 +925,7 @@ export class GrpcTelemetryClient {
     this.stopped = false;
     this.backoffMs = 1000;
     this.deduper.reset();
+    this.contractCache.reset();
     this.passphrase = typeof passphrase === 'string' ? passphrase.trim() : '';
     setActivePassphraseForRedaction(this.passphrase);
     if (!this.passphrase) {
@@ -839,6 +939,7 @@ export class GrpcTelemetryClient {
   private connect(host: string, port: number): void {
     if (this.stopped) return;
     this.deduper.reset(); // 重連後新串流 sequence 從頭接受
+    this.contractCache.reset(); // 重連後合約 details 重新接收，不沿用舊快取
     this.setStatus('connecting', `連線 ${host}:${port}（官方 SDK sc-5.0.0 proto）…`);
     try {
       if (this.deps.createStream) {
@@ -890,7 +991,7 @@ export class GrpcTelemetryClient {
         this.backoffMs = 1000;
         this.setStatus('connected', `已連線 ${host}:${port}（Star Citizen 5.0 Telemetry）`);
       }
-      this.onSnapshot(this.fuelGuard.apply(mapGrpcMessage(msg, now, hz)));
+      this.onSnapshot(this.fuelGuard.apply(mapGrpcMessage(msg, now, hz, this.contractCache)));
     });
     call.on('error', (err: Error) => {
       if (this.call !== call) return;
@@ -903,6 +1004,7 @@ export class GrpcTelemetryClient {
   }
 
   private scheduleReconnect(host: string, port: number, err: unknown): void {
+    this.contractCache.reset(); // 斷線即清合約快取
     if (this.stopped) return;
     const code = grpcErrorCode(err);
     const delay = reconnectDelayMs(err, this.backoffMs);
@@ -938,6 +1040,7 @@ export class GrpcTelemetryClient {
   }
 
   stop(): void {
+    this.contractCache.reset();
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
