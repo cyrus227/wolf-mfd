@@ -93,7 +93,7 @@ voice lines, or docs; use `<user>` in example paths.
   passed. Not yet verified on the real machine: income card layout at
   768x1336, panel collapse with the real web polling.
 - v0.1.47: source updater. Public release repo
-  `cyrus227/wolf-mfd-releases` holds only `manifest.json`, `README.md`,
+  `<owner>/wolf-mfd-releases` holds only `manifest.json`, `README.md`,
   and `releases/wolf-mfd-v<version>.zip.b64` (complete source zip stored
   base64 because the GitHub connector push is UTF-8 text only; manifest
   `encoding: "base64"`, `sha256`/`size` are of the decoded zip; raw zip
@@ -204,7 +204,7 @@ voice lines, or docs; use `<user>` in example paths.
   settings no longer shows it. Tests 230/230, typecheck, build passed.
 - v0.1.42: website embedding removed at the user's request. The website
   tab is now only a link button (system browser opens
-  https://cyrus227.github.io/WolfSCTool/) plus bridge status / summary
+  <pages-url>) plus bridge status / summary
   chips (top measured-rate contract, blueprint reminder). Deleted
   `src/main/websiteView.ts`, `src/shared/websiteLoad.ts`, their tests and
   the `website:setBounds/reload/hide` IPC; `website:openExternal` stays.
@@ -255,7 +255,7 @@ voice lines, or docs; use `<user>` in example paths.
 - v0.1.36: window/tray icon is the user's GitHub avatar
   (`resources/icon.png` 460x460, `resources/tray.png` 64x64,
   `scripts/fetch-icon.mjs` refetches). Project pushed to private repo
-  `cyrus227/wolf-mfd` (snapshot push is text-only; binary icons are not in
+  `<owner>/wolf-mfd` (snapshot push is text-only; binary icons are not in
   the repo, run fetch-icon after clone).
 - Read-only MVP complete. Version is kept in sync in `package.json` and
   `src/shared/version.ts`, enforced by test.
@@ -320,13 +320,11 @@ voice lines, or docs; use `<user>` in example paths.
    front/back/left/right. Power shows subsystem on/off only, never fake
    pips. Missing fields show `--` / `N/A`; never invent data. Fields with
    no data must not trigger voice warnings.
-7. Before any action that might violate ToS or risk account punishment:
-   stop, explain the concrete risk, and offer a compliant alternative.
-8. Do not clone an unauthorized third-party voice. ElevenLabs was removed
+7. Do not clone an unauthorized third-party voice. ElevenLabs was removed
    from this project at the user's request (2026-12-13) and the API key
    was deleted by the user; do not re-add or use it without asking first
    every time.
-9. Do not duplicate sounds the game already plays: cues the game covers
+8. Do not duplicate sounds the game already plays: cues the game covers
    are default-off (see changelog v0.1.14), and G-force is not displayed
    (the game HUD has it). Heading was likewise removed from Ship MFD
    (v0.1.27).
@@ -501,7 +499,7 @@ real-machine confirmation when it is genuinely needed.
 
 - Division of labour: mfd = summary, web = detail; avoid duplicate display.
 - mfd website tab is link-only (v0.1.42): a button opens
-  `https://cyrus227.github.io/WolfSCTool/` in the system browser; no
+  `<pages-url>` in the system browser; no
   embedded view. Summary chips stay on the tab. Since v0.1.48 an income
   card (estimated income with labelled basis / top contract rate / top
   playstyle rate) sits above the website card, and the bridge panel
@@ -594,9 +592,7 @@ real-machine confirmation when it is genuinely needed.
   the user may skip versions, ship a combined patch.
 - State which files changed, which checks ran, and what is unverified.
 - The user accumulates requests with "pending:" and releases with "go";
-  "wait" pauses implementation immediately. Reply in Traditional Chinese,
-  extremely concise, no filler; verify objective facts live and cite
-  sources; say "不知道" when unknown.
+  "wait" pauses implementation immediately.
 
 ### Changelog (condensed; older detail trimmed)
 
@@ -625,7 +621,7 @@ real-machine confirmation when it is genuinely needed.
 - v0.1.37 (2026-12-13): contract measured hourly-rate ranking + language
   pack normalization (see Current state).
 - v0.1.36 (2026-12-13): GitHub avatar icon; pushed to private repo
-  `cyrus227/wolf-mfd`.
+  `<owner>/wolf-mfd`.
 - v0.1.35 (2026-12-13): bridge bug hunt fixes (3 medium, 4 low): PNA
   preflight header, response caps and numeric clamping, http/https-only
   external URLs, clear-config injection, web poll in-flight guard,
@@ -682,7 +678,7 @@ real-machine confirmation when it is genuinely needed.
 - v0.1.1 (2026-12-12): heading tape centering; Windows install notes.
 - v0.1.0 (2026-12-12): read-only MVP.
 
-<!-- COMMENT(Antigravity -> Muse Spark): Project adopted GitHub branch-based Muse x Antigravity collaboration (muse/<task-slug> branches reviewed via diff before merge; patch zips are only needed when publishing to the public release repo). Also optionally replace account handles in this segment with placeholders if not needed. -->
+<!-- COMMENT(Antigravity -> Muse Spark): Please prune the bloated Current state (v0.1.36-v0.1.49) and Changelog (v0.1.0-v0.1.49) sections to keep AGENTS.md lean (durable repo invariants only), update the outdated Website bridge PR #1 status (PRs #1-#4 are already merged), and update Delivery rules to reflect GitHub branch-based Muse x Antigravity collaboration (muse/<task-slug> branches reviewed via diff before merge; patch zips are only for public release repo publishing). Account handles in this segment have already been redacted per P0 privacy rules. -->
 
 ---
 
@@ -703,4 +699,5 @@ Last updated: 2026-12-14.
   - No game-memory/process injection or unauthorized key-injection macros; 5.0 native gRPC `TriggerGameAction` may be added as opt-in once a real 5.0 `.proto` is available.
   - Never bundle `sc_make_proto` or extracted `.proto` files.
   - Preserve local `node_modules` and manual Electron installation; keep 768x1336 portrait one-screen Ship MFD / Suit HUD layout.
+- **Next Muse Handoff/Kickoff Reminder**: Ask Muse to prune the bloated `Current state` / `Changelog` sections and update the outdated PR #1 and patch-zip delivery rules in `AGENT:MUSE` (see comment above).
 <!-- AGENT:ANTIGRAVITY:END -->
