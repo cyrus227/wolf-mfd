@@ -212,6 +212,18 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
           </svg>
           <p className="note">青線速度 · 琥珀線高度 · 紅虛線觸發點</p>
 
+          {record.serverDegraded && (
+            <div className="replay-server-degraded">
+              <span className="server-degraded-badge">伺服器降級</span>
+              {record.serverHealthSummary && (
+                <span className="note">
+                  最低 Server FPS {fmt(record.serverHealthSummary.minServerFps, '')}
+                  {' · '}最高封包遺失 {fmt(record.serverHealthSummary.maxPacketLossPercent, '%', 1)}
+                </span>
+              )}
+            </div>
+          )}
+
           {trend && (
             <div className="replay-trend">
               <span className="label">觸發前 3 分鐘趨勢（{trend.sampleCount} 樣本）</span>

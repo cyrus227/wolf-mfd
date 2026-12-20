@@ -1054,3 +1054,86 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 @media (prefers-reduced-motion: reduce) {
   .shield-qt-slot, .shield-face, .qt-state-badge { animation: none; transition: none; }
 }
+
+/* ===== TASK-010C: 5.0 context (location / contract / crimestat / server) ===== */
+.crimestat-chip {
+  border-color: var(--crit); color: var(--crit);
+  background: var(--surface-recessed); border-radius: 2px;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700;
+}
+.crimestat-chip b { color: var(--crit); }
+.server-degraded-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  flex: none; align-self: center;
+  background: var(--warn); box-shadow: 0 0 6px var(--warn);
+}
+.server-degraded-dot.severe { background: var(--crit); box-shadow: 0 0 6px var(--crit); }
+/* Slim tracked-contract strip: single line, flex-none so fit-mode content
+   shrinks instead of scrolling at 768x1336; absent = 0px (not rendered). */
+.contract-strip {
+  flex: none; height: 30px; min-height: 30px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 11px; overflow: hidden; white-space: nowrap;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-recessed);
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 12px; color: var(--text-secondary); z-index: 2;
+}
+.contract-strip-title {
+  font-family: var(--font-display); font-weight: 600; color: var(--text-primary);
+  max-width: 38%; overflow: hidden; text-overflow: ellipsis;
+}
+.contract-strip-count { color: var(--cyan); flex: none; }
+.contract-strip-objective {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+.contract-timeout {
+  flex: 0 1 140px; min-width: 48px; height: 5px;
+  background: var(--cyan-soft); border: 1px solid var(--hairline);
+  border-radius: 2px; overflow: hidden;
+}
+.contract-timeout > span {
+  display: block; height: 100%; background: var(--cyan);
+  transition: width 160ms ease;
+}
+.contract-timeout.warn > span { background: var(--warn); }
+.contract-timeout.crit > span { background: var(--crit); }
+.contract-strip-remain { flex: none; color: var(--text-primary); font-weight: 700; }
+.contract-strip-remain.warn { color: var(--warn); }
+.contract-strip-remain.crit { color: var(--crit); }
+.debug-telemetry { margin-top: 12px; }
+.debug-telemetry summary {
+  cursor: pointer; color: var(--text-secondary); font-size: 13px;
+  font-family: var(--font-display); letter-spacing: 0.06em;
+}
+.debug-telemetry summary:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.debug-telemetry-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 4px 18px; margin-top: 8px;
+}
+.debug-telemetry-row {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 3px 0; border-bottom: 1px dashed var(--hairline);
+  font-size: 12px; color: var(--text-secondary);
+}
+.debug-telemetry-row b {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  color: var(--text-primary); font-weight: 500; text-align: right;
+  overflow-wrap: anywhere;
+}
+.session-locations { margin-top: 10px; overflow-wrap: anywhere; }
+.replay-server-degraded {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px;
+}
+.server-degraded-badge {
+  padding: 1px 7px; border: 1px solid var(--warn); border-radius: 2px;
+  color: var(--warn); background: var(--surface-recessed);
+  font-family: var(--font-display); font-size: 11px; font-weight: 700;
+  letter-spacing: 0.06em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .contract-timeout > span, .server-degraded-dot { animation: none; transition: none; }
+}

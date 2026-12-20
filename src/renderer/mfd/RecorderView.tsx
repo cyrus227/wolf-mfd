@@ -83,12 +83,22 @@ export function RecorderView({ state }: { state: AppState }) {
               ['最大 G 力', `${cur.maxG.toFixed(1)} G`],
               ['警告次數', String(cur.alertCount)],
               ['事件數', String(cur.events.length)],
+              ['最後位置', cur.lastLocation ?? '--'],
+              ['追蹤合約', cur.lastContractTitle ?? '--'],
+              ['Shard', cur.shardLabel ?? '--'],
+              ['最低 Server FPS', cur.minServerFps !== null && cur.minServerFps !== undefined
+                ? cur.minServerFps.toFixed(1) : '--'],
             ].map(([label, value]) => (
               <div key={label} className="stat-tile"><div className="label">{label}</div>
                 <div className="stat-value">{value}</div></div>
             ))}
           </div>
         ) : <p className="note">尚無進行中航段。</p>}
+        {cur && cur.locationsVisited && cur.locationsVisited.length > 0 && (
+          <p className="note session-locations">
+            到訪位置：{cur.locationsVisited.join(' › ')}
+          </p>
+        )}
         <div className="action-row">
           <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> 匯出 JSON</button>
           <button className="btn" onClick={() => void doExport('csv')}><Download size={14} /> 匯出 CSV</button>

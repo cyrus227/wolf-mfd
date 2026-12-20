@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   BlackBoxEvent, BlackBoxRecord, BlackBoxSample, BlackBoxSummary,
-  BlackBoxTrigger, BlackBoxTriggerKind, Nullable, TelemetrySnapshot,
+  BlackBoxTrigger, BlackBoxTriggerKind, GameDebugTelemetry, Nullable,
+  TelemetrySnapshot, isServerDegraded,
 } from '../shared/types';
 import { computeBlackBoxTrendSummary } from '../shared/blackboxReplay';
 
@@ -49,10 +50,35 @@ export function sampleFromSnapshot(snap: TelemetrySnapshot): BlackBoxSample {
   };
 }
 
+interface ServerHealthEntry {
+  t: number;
+  degraded: boolean;
+  serverFps: Nullable<number>;
+  packetLossPercent: Nullable<number>;
+}
+
+export function serverHealthSummaryFrom(entries: ServerHealthEntry[]): {
+  degraded: boolean; minServerFps: Nullable<number>; maxPacketLossPercent: Nullable<number>;
+} {
+  let minServerFps: Nullable<number> = null;
+  let maxPacketLossPercent: Nullable<number> = null;
+  for (const e of entries) {
+    if (e.serverFps !== null) {
+      minServerFps = minServerFps === null ? e.serverFps : Math.min(minServerFps, e.serverFps);
+    }
+    if (e.packetLossPercent !== null) {
+      maxPacketLossPercent = maxPacketLossPercent === null
+        ? e.packetLossPercent : Math.max(maxPacketLossPercent, e.packetLossPercent);
+    }
+  }
+  return { degraded: entries.some((e) => e.degraded), minServerFps, maxPacketLossPercent };
+}
+
 interface Capture {
   triggers: BlackBoxTrigger[];
   samples: BlackBoxSample[];
   events: BlackBoxEvent[];
+  health: ServerHealthEntry[];
   captureUntil: number;
 }
 
@@ -60,6 +86,7 @@ export type BlackBoxTriggerResult = 'started' | 'merged' | 'cooldown';
 
 export class BlackBoxRecorder {
   private buffer: BlackBoxSample[] = [];
+  private healthBuffer: ServerHealthEntry[] = [];
   private eventBuffer: BlackBoxEvent[] = [];
   private lastSampleAt: Nullable<number> = null;
   private capture: Capture | null = null;
@@ -113,18 +140,28 @@ export class BlackBoxRecorder {
   }
 
   /** 餵樣本（index.ts 僅在 source==='grpc' 時呼叫）。4Hz 降頻 + 5 分鐘環形緩衝。 */
-  addSample(sample: BlackBoxSample): void {
+  addSample(sample: BlackBoxSample, debugInfo?: Nullable<GameDebugTelemetry>): void {
     if (this.lastSampleAt !== null
       && sample.t - this.lastSampleAt < BLACKBOX_SAMPLE_INTERVAL_MS) {
       return;
     }
     this.lastSampleAt = sample.t;
     this.buffer.push(sample);
+    // 伺服器健康只記在紀錄層（BlackBoxRecord），不進 BlackBoxSample 形狀。
+    const health: ServerHealthEntry = {
+      t: sample.t,
+      degraded: isServerDegraded(debugInfo ?? null),
+      serverFps: debugInfo?.serverFps ?? null,
+      packetLossPercent: debugInfo?.networkPacketLossPercent ?? null,
+    };
+    this.healthBuffer.push(health);
     const cutoff = sample.t - BLACKBOX_PRE_MS;
     while (this.buffer.length && this.buffer[0].t < cutoff) this.buffer.shift();
+    while (this.healthBuffer.length && this.healthBuffer[0].t < cutoff) this.healthBuffer.shift();
     while (this.eventBuffer.length && this.eventBuffer[0].t < cutoff) this.eventBuffer.shift();
     if (this.capture) {
       this.capture.samples.push(sample);
+      this.capture.health.push(health);
       if (sample.t >= this.capture.captureUntil) this.finalize(sample.t);
     }
   }
@@ -170,6 +207,7 @@ export class BlackBoxRecorder {
       triggers: [trig],
       samples: this.buffer.filter((s) => s.t >= cutoff && s.t <= at),
       events: this.eventBuffer.filter((e) => e.t >= cutoff && e.t <= at),
+      health: this.healthBuffer.filter((h) => h.t >= cutoff && h.t <= at),
       captureUntil: at + BLACKBOX_POST_MS,
     };
     return 'started';
@@ -198,6 +236,7 @@ export class BlackBoxRecorder {
       triggers: [trig],
       samples: this.buffer.filter((s) => s.t >= cutoff && s.t <= at),
       events: this.eventBuffer.filter((e) => e.t >= cutoff && e.t <= at),
+      health: this.healthBuffer.filter((h) => h.t >= cutoff && h.t <= at),
       captureUntil: at + BLACKBOX_MANUAL_POST_MS,
     };
     return 'started';
@@ -219,6 +258,7 @@ export class BlackBoxRecorder {
     const first = capture.triggers[0];
     const id = `bb-${first.at}-${++this.seq}`;
     const samples = [...capture.samples].sort((a, b) => a.t - b.t);
+    const serverHealthSummary = serverHealthSummaryFrom(capture.health);
     const events = [...capture.events].sort((a, b) => a.t - b.t);
     const record: BlackBoxRecord = {
       id,
@@ -233,6 +273,8 @@ export class BlackBoxRecorder {
       samples,
       events,
       trendSummary: computeBlackBoxTrendSummary(samples, first.at),
+      serverHealthSummary,
+      serverDegraded: serverHealthSummary.degraded,
     };
     if (capture.triggers.some((tr) => tr.kind === 'MANUAL')) {
       try {

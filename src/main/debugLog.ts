@@ -16,6 +16,9 @@ export function redactDebugText(text: string, extraSecrets: string[] = []): stri
     if (secret) out = out.split(secret).join('[REDACTED]');
   }
   return out
+    // P0：player_name / passphrase 即使被誤塞進 debug 輸入也一律遮蔽。
+    .replace(/("(?:player_name|playerName|telemetryPassphrase)"\s*:\s*")[^"]*(")/gi, '$1[REDACTED]$2')
+    .replace(/\b(player_name|playerName|telemetryPassphrase)\s*[=:]\s*\S+/gi, '$1=[REDACTED]')
     .replace(/(token\s*[=:]\s*)\S+/gi, '$1[REDACTED]')
     .replace(/(authorization\s*[=:]\s*Bearer\s+)\S+/gi, '$1[REDACTED]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')

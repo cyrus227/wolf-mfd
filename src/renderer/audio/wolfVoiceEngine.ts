@@ -119,6 +119,8 @@ export function resolveModularClips(
       return alert.level === 'CRITICAL' ? ['overheat', 'critical'] : ['overheat', 'warning'];
     case 'hypothermia_warning':
       return alert.level === 'CRITICAL' ? ['hypothermia', 'critical'] : ['hypothermia', 'warning'];
+    // armistice_left / crimestat_gained 走 legacy 單檔（<key>.mp3）或 TTS；
+    // contract_timeout_low 由 alert.voiceClips 帶 contract_timeout_5m/2m 片段。
     default: return null;
   }
 }

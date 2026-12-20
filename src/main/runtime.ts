@@ -50,6 +50,25 @@ export interface WolfRuntimeOptions {
   onGrpcFirstConnect?: () => void;
 }
 
+/**
+ * 5.0 native location/armistice 優先；Game.log 只補 null 欄位，
+ * 不覆寫 native gRPC zoneStatus.armistice（monitored 仍由 Game.log 提供）。
+ */
+export function mergeLogLocationFallback(
+  snap: TelemetrySnapshot,
+  logLocation: string | null,
+  logZoneStatus: ZoneStatus,
+): TelemetrySnapshot {
+  if (snap.source === 'simulator') return snap;
+  if (!snap.location) snap.location = logLocation;
+  const nativeArmistice = snap.locationInfo ? snap.locationInfo.armisticeZone : null;
+  snap.zoneStatus = {
+    armistice: nativeArmistice ?? logZoneStatus.armistice ?? snap.zoneStatus.armistice,
+    monitored: logZoneStatus.monitored ?? snap.zoneStatus.monitored,
+  };
+  return snap;
+}
+
 export interface TopStats {
   contract: ContractStat | null;
   playstyle: PlaystyleStat | null;
@@ -476,8 +495,7 @@ export class WolfRuntime {
     if (!snap.shardId && this.logShard.shardId) snap.shardId = this.logShard.shardId;
     if (!snap.shardName && this.logShard.shardName) snap.shardName = this.logShard.shardName;
     if (!snap.shardSource && (snap.shardId || snap.shardName)) snap.shardSource = 'gamelog';
-    if (snap.source !== 'simulator' && !snap.location) snap.location = this.logLocation;
-    if (snap.source !== 'simulator') snap.zoneStatus = { ...this.logZoneStatus };
+    mergeLogLocationFallback(snap, this.logLocation, this.logZoneStatus);
     const minShield = snap.ship.shields.length ? Math.min(...snap.ship.shields) : null;
     this.shipTrend.add('h2', now, snap.ship.h2FuelPercent);
     this.shipTrend.add('shieldMin', now, minShield);
@@ -514,7 +532,7 @@ export class WolfRuntime {
     if (gated) snap.estimates.touchdownSec = null;
     // 黑盒子只收實機 gRPC 樣本（模擬絕不入）；poll 讓到期擷取無新樣本也寫檔。
     if (this.blackbox) {
-      if (snap.source === 'grpc' && !gated) this.blackbox.addSample(sampleFromSnapshot(snap));
+      if (snap.source === 'grpc' && !gated) this.blackbox.addSample(sampleFromSnapshot(snap), snap.debugInfo);
       this.blackbox.poll(now);
     }
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。

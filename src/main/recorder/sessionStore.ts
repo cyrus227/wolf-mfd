@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {
   ActivityEvent, FlightSession, HourlyEarning, RunSegment, TelemetrySnapshot,
 } from '../../shared/types';
+import { shardChipLabel } from '../../shared/shard';
 
 // 飛行與活動紀錄器：aUEC 淨收支 / 每小時收益（每滿 1 小時結算一次，不即時跳動）、
 // 任務關聯與收支標籤、Run Timer、事件時間軸、30 秒 auto-flush（atomic write）、
@@ -80,6 +81,8 @@ export function normalizeSession(session: FlightSession): FlightSession {
     hourlyEarnings: Array.isArray(session.hourlyEarnings) ? session.hourlyEarnings : [],
     events: Array.isArray(session.events) ? session.events : [],
     runs: Array.isArray(session.runs) ? session.runs : [],
+    locationsVisited: Array.isArray(session.locationsVisited)
+      ? session.locationsVisited.filter((x) => typeof x === 'string').slice(-50) : [],
   };
 }
 
@@ -124,6 +127,8 @@ export class SessionRecorder {
       id: uid(now), startedAt: now, endedAt: null, shipName,
       startAuec: auec, endAuec: auec, netAuec: null, auecPerHour: null, hourlyEarnings: [],
       maxSpeedMps: 0, maxG: 0, alertCount: 0, events: [], runs: [],
+      lastLocation: null, locationsVisited: [], lastContractTitle: null,
+      shardLabel: null, minServerFps: null,
     };
     this.lastAuec = auec;
     this.lastMission = null;
@@ -142,6 +147,27 @@ export class SessionRecorder {
     if (!this.current) this.start(snapshot.timestamp, snapshot.shipName, snapshot.walletAuec);
     const s = this.current!;
     if (snapshot.shipName) s.shipName = snapshot.shipName;
+    // 5.0 context 本機紀錄：location / tracked contract / shard / server FPS。
+    // 永不記錄 player_name / telemetryPassphrase（snapshot 本身亦不含）。
+    if (snapshot.location) {
+      s.lastLocation = snapshot.location;
+      const visited = Array.isArray(s.locationsVisited) ? s.locationsVisited : [];
+      if (!visited.includes(snapshot.location)) {
+        visited.push(snapshot.location);
+        s.locationsVisited = visited.slice(-50);
+      } else {
+        s.locationsVisited = visited;
+      }
+    }
+    if (snapshot.trackedContract?.title) s.lastContractTitle = snapshot.trackedContract.title;
+    if (snapshot.shardName || snapshot.shardId) {
+      s.shardLabel = shardChipLabel(snapshot.shardName, snapshot.shardId);
+    }
+    const serverFps = snapshot.debugInfo?.serverFps;
+    if (serverFps !== null && serverFps !== undefined && Number.isFinite(serverFps)) {
+      s.minServerFps = s.minServerFps === null || s.minServerFps === undefined
+        ? serverFps : Math.min(s.minServerFps, serverFps);
+    }
     if (snapshot.ship.speedMps !== null) s.maxSpeedMps = Math.max(s.maxSpeedMps, snapshot.ship.speedMps);
     if (snapshot.ship.gForce !== null) s.maxG = Math.max(s.maxG, Math.abs(snapshot.ship.gForce));
     if (snapshot.walletAuec !== null) {
@@ -287,6 +313,7 @@ export function sessionsToCsv(sessions: FlightSession[]): string {
   const header = [
     'session_id', 'started_at', 'ended_at', 'ship', 'start_auec', 'end_auec',
     'net_auec', 'auec_per_hour', 'max_speed_mps', 'max_g', 'alert_count', 'event_count',
+    'last_location', 'locations_visited', 'last_contract_title', 'shard_label', 'min_server_fps',
   ].join(',');
   const rows = sessions.map((s) => [
     s.id, new Date(s.startedAt).toISOString(),
@@ -294,6 +321,9 @@ export function sessionsToCsv(sessions: FlightSession[]): string {
     s.shipName ?? '', s.startAuec, s.endAuec, s.netAuec,
     s.auecPerHour !== null ? Math.round(s.auecPerHour) : '',
     s.maxSpeedMps.toFixed(1), s.maxG.toFixed(2), s.alertCount, s.events.length,
+    s.lastLocation ?? '', (s.locationsVisited ?? []).join(' > '),
+    s.lastContractTitle ?? '', s.shardLabel ?? '',
+    s.minServerFps !== null && s.minServerFps !== undefined ? s.minServerFps : '',
   ].map(csvCell).join(','));
   const eventHeader = 'session_id,timestamp,type,title,detail,auec_delta,auec_balance,label,mission_name,mission_id,reward_auec';
   const eventRows: string[] = [];

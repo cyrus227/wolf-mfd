@@ -67,6 +67,12 @@ export interface FlightSession {
   maxSpeedMps: number;
   maxG: number;
   alertCount: number;
+  /** 5.0 context 本機紀錄（可匯出；永不含 player_name / passphrase）。 */
+  lastLocation?: Nullable<string>;
+  locationsVisited?: string[];
+  lastContractTitle?: Nullable<string>;
+  shardLabel?: Nullable<string>;
+  minServerFps?: Nullable<number>;
   recovered?: boolean;
   events: ActivityEvent[];
   runs: RunSegment[];
@@ -141,6 +147,13 @@ export interface BlackBoxRecord extends BlackBoxSummary {
   trendSummary?: BlackBoxTrendSummary;
   /** 已遮蔽的 Game.log 尾段摘錄（僅 MANUAL；本機限定，bridge 不外送）。 */
   gameLogExcerpt?: string[];
+  /** 擷取窗（含觸發前緩衝）內 game.debug 伺服器降級標記；舊紀錄 undefined。 */
+  serverDegraded?: boolean;
+  serverHealthSummary?: {
+    degraded: boolean;
+    minServerFps: Nullable<number>;
+    maxPacketLossPercent: Nullable<number>;
+  };
 }
 
 /** mfd 摘要：黑盒子總數 + 最新一筆（明細回放在 web）。 */

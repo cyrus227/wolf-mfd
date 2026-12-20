@@ -14,7 +14,8 @@ export type VoiceCueKey =
   | 'blueprint_drop_reminder'
   | 'ship_boarding_status' | 'deploy_landing_gear' | 'countermeasures_low'
   | 'doors_open' | 'proximity_warning' | 'intoxication_warning' | 'player_death'
-  | 'shield_face_down' | 'qt_t_minus' | 'qt_aligning' | 'qt_traveling' | 'qt_cooldown';
+  | 'shield_face_down' | 'qt_t_minus' | 'qt_aligning' | 'qt_traveling' | 'qt_cooldown'
+  | 'armistice_left' | 'contract_timeout_low' | 'crimestat_gained';
 
 /** 遊戲本身已有明確音效／播報的 cue：預設關閉，避免與遊戲雙聲；設定頁可手動重開。 */
 export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
@@ -28,6 +29,8 @@ export const DEFAULT_OFF_CUES: ReadonlySet<VoiceCueKey> = new Set([
   ...GAME_DUPLICATED_CUES, 'high_g', 'player_death',
   // 5.0 QT 狀態轉換 cue 預設關（遊戲已有 QT 音效）；qt_t_minus 倒數預設開。
   'qt_aligning', 'qt_traveling', 'qt_cooldown',
+  // 離開停火區預設關（進出頻繁易吵）；合約逾時與 CrimeStat 上升預設開。
+  'armistice_left',
 ]);
 
 export interface VoiceCueMeta {
@@ -84,6 +87,9 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'qt_aligning', labelZh: 'QT 對準中', categoryZh: '座艙狀態回報', speechEn: 'Quantum aligning.' },
   { key: 'qt_traveling', labelZh: 'QT 航行中', categoryZh: '座艙狀態回報', speechEn: 'Quantum traveling.' },
   { key: 'qt_cooldown', labelZh: 'QT 冷卻中', categoryZh: '座艙狀態回報', speechEn: 'Quantum drive cooldown.' },
+  { key: 'armistice_left', labelZh: '離開停火區', categoryZh: '座艙狀態回報', speechEn: 'Leaving armistice zone.' },
+  { key: 'contract_timeout_low', labelZh: '合約即將逾時', categoryZh: '合約', speechEn: 'Contract timeout warning.' },
+  { key: 'crimestat_gained', labelZh: 'CrimeStat 上升', categoryZh: '合約', speechEn: 'Crime stat increased.' },
 ];
 
 export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';
