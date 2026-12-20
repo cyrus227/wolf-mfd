@@ -63,7 +63,7 @@ describe('mapGrpcMessage 實機形狀（文件路徑）', () => {
     expect(s.character).toEqual({
       healthPercent: 85, heartRateBpm: 60, bodyTempC: 36.6, oxygenPercent: 42,
       hydrationPercent: 55, nutritionPercent: 70,
-      locomotion: 'seated', crewRole: 'pilot', intoxicationLevel: 0,
+      locomotion: 'seated', crewRole: 'pilot', intoxicationLevel: 0, operatorMode: null,
     });
     expect(s.ship.manufacturer).toBe('Drake');
     expect(s.ship.annunciators.misl).toBe('major_on');

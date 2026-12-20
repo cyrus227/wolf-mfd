@@ -68,6 +68,26 @@ export interface ZoneStatus {
   monitored: Nullable<boolean>;
 }
 
+/** actor.state.operator_mode（5.0 ActorOperatorMode；10 reserved 跳過）；缺欄位 null。 */
+export type OperatorMode =
+  | 'inactive' | 'flight' | 'combat' | 'turret' | 'missile' | 'scanning'
+  | 'mining' | 'quantum_navigation' | 'refuel' | 'salvage';
+
+/** vehicle.state.quantum_travel.state（5.0 QuantumTravelState）。 */
+export type QuantumTravelState = 'off' | 'idle' | 'aligning' | 'traveling' | 'cooldown';
+
+/** vehicle.state.quantum_travel（5.0）；quantum_travel 缺席時整個為 null。 */
+export interface QuantumTravelInfo {
+  state: QuantumTravelState;
+  /** spool_ratio 0-100。 */
+  spoolPercent: number;
+  /** calibration_ratio 0-100。 */
+  calibrationPercent: number;
+  destinationName: Nullable<string>;
+  etaSeconds: Nullable<number>;
+  remainingDistanceM: Nullable<number>;
+}
+
 export interface ShipState {
   headingDeg: Nullable<number>;
   radarAltitudeM: Nullable<number>;
@@ -75,8 +95,10 @@ export interface ShipState {
   verticalSpeedMps: Nullable<number>;
   speedMps: Nullable<number>;
   gForce: Nullable<number>;
-  /** 護盾面 0-100，方向未確認，UI 只標 A/B/C/D。長度可變。 */
+  /** 護盾面 0-100，5.0 官方順序 Front/Back/Left/Right。長度可變（1/2/4）。 */
   shields: number[];
+  /** vehicle.state.shields.level 0-100；無 shields 欄位 null。 */
+  shieldLevelPercent: Nullable<number>;
   hullPercent: Nullable<number>;
   h2FuelPercent: Nullable<number>;
   qtFuelPercent: Nullable<number>;
@@ -85,8 +107,12 @@ export interface ShipState {
   /** 部署過渡狀態（DEPLOYING/RETRACTING 顯示用）；與 gearDown 分離，不影響警報引擎。 */
   gearState: Nullable<GearDeploymentState>;
   vtol: Nullable<boolean>;
-  /** 例如 'SCM' / 'NAV'，欄位不存在時 null。 */
+  /** 例如 'SCM' / 'NAV' / 'NAVIGATION' / 'STEALTH'，欄位不存在時 null。 */
   masterMode: Nullable<string>;
+  /** vehicle.state.master_mode.spooled；缺欄位 null。 */
+  masterModeSpooled: Nullable<boolean>;
+  /** vehicle.state.quantum_travel；缺欄位 null。 */
+  quantumTravel: Nullable<QuantumTravelInfo>;
   quantumReady: Nullable<boolean>;
   quantumActive: Nullable<boolean>;
   missileLock: Nullable<boolean>;
@@ -119,6 +145,8 @@ export interface CharacterState {
   crewRole: Nullable<string>;
   /** 0-100；缺欄位 null。 */
   intoxicationLevel: Nullable<number>;
+  /** actor.state.operator_mode（5.0）；缺欄位 null。 */
+  operatorMode: Nullable<OperatorMode>;
 }
 
 export interface EnvironmentState {
@@ -206,9 +234,10 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     actorDead: false,
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,
-      speedMps: null, gForce: null, shields: [], hullPercent: null, h2FuelPercent: null,
+      speedMps: null, gForce: null, shields: [], shieldLevelPercent: null, hullPercent: null, h2FuelPercent: null,
       qtFuelPercent: null, boostPercent: null, gearDown: null, gearState: null, vtol: null,
-      masterMode: null, quantumReady: null, quantumActive: null, missileLock: null,
+      masterMode: null, masterModeSpooled: null, quantumTravel: null,
+      quantumReady: null, quantumActive: null, missileLock: null,
       subsystems: [],
       annunciators: {
         pwr: null, wpn: null, thr: null, shld: null, cool: null,
@@ -226,7 +255,7 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     character: {
       healthPercent: null, heartRateBpm: null, bodyTempC: null,
       oxygenPercent: null, hydrationPercent: null, nutritionPercent: null,
-      locomotion: null, crewRole: null, intoxicationLevel: null,
+      locomotion: null, crewRole: null, intoxicationLevel: null, operatorMode: null,
     },
     environment: { gravityG: null, pressureKpa: null, ambientTempC: null, radiation: null, radiationLabel: null, breathableAtmosphere: null },
     walletAuec: null,
@@ -253,4 +282,21 @@ export function telemetryStandbyLabel(snap: TelemetrySnapshot): string | null {
   if (snap.gameState === 'FRONT_END') return '主選單 — MFD 已停用';
   if (snap.gameState === 'LOADING') return '載入中 — MFD 已停用';
   return '暫停選單 — MFD 已停用';
+}
+
+/** NAV master mode 判定（接受 'NAV' 與官方 'NAVIGATION'，大小寫不敏感）。 */
+export function isNavMasterMode(masterMode: string | null | undefined): boolean {
+  if (!masterMode) return false;
+  const m = masterMode.trim().toUpperCase();
+  return m === 'NAV' || m === 'NAVIGATION';
+}
+
+/**
+ * Ship MFD 護盾槽 ↔ QT 資訊槽切換：NAV 模式或 QT aligning/traveling/cooldown
+ * 顯示 QT 資訊；SCM/STEALTH/未知且 QT off/idle/缺席顯示方向護盾。
+ */
+export function shouldShowQtPanel(ship: Pick<ShipState, 'masterMode' | 'quantumTravel'>): boolean {
+  if (isNavMasterMode(ship.masterMode)) return true;
+  const st = ship.quantumTravel?.state;
+  return st === 'aligning' || st === 'traveling' || st === 'cooldown';
 }

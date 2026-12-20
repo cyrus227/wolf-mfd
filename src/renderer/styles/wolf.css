@@ -987,3 +987,62 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 @media (prefers-reduced-motion: reduce) {
   .content.mfd-standby > *:not(.standby-banner) { transition: none; }
 }
+
+/* ===== TASK-010B Shield <-> QT context slot (same slot, fixed height parity) ===== */
+.shield-qt-slot {
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: var(--surface-recessed);
+  padding: 8px 10px;
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+.ship-fit .shield-qt-slot { height: clamp(168px, 24vh, 212px); min-height: 0; overflow: hidden; }
+.slot-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.shield-level-badge, .qt-state-badge {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+  color: var(--cyan); border: 1px solid var(--cyan-line);
+  background: var(--cyan-soft); border-radius: 2px; padding: 1px 7px;
+  white-space: nowrap;
+}
+.shield-quadrant {
+  flex: 1; min-height: 0;
+  display: grid; gap: 5px;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-rows: 1fr auto 1fr;
+  grid-template-areas:
+    ". front ."
+    "left ship right"
+    ". rear .";
+  align-items: stretch;
+}
+.shield-quadrant .quad-front { grid-area: front; }
+.shield-quadrant .quad-rear { grid-area: rear; }
+.shield-quadrant .quad-left { grid-area: left; }
+.shield-quadrant .quad-right { grid-area: right; }
+.shield-quadrant .shield-face { padding: 3px 6px; display: flex; flex-direction: column; justify-content: center; }
+.shield-quadrant .face-val { font-size: clamp(15px, 1.7vh, 20px); line-height: 1.1; }
+.shield-quadrant .bar { margin: 2px 0 0; }
+.shield-ship { grid-area: ship; width: clamp(34px, 4.5vh, 48px); height: clamp(34px, 4.5vh, 48px); align-self: center; justify-self: center; }
+.shield-face.face-weakest { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.shield-bubble, .shield-bubble-wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.shield-bubble .face-val, .shield-bubble-wrap .face-val { font-size: clamp(30px, 3.6vh, 42px); font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.shield-slot .shield-grid { flex: 1; align-content: center; }
+.qt-destination {
+  font-family: var(--font-display); font-size: clamp(16px, 1.9vh, 21px); font-weight: 600;
+  color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qt-slot .value-row { padding: 1px 0; }
+.qt-slot .bar { margin: 1px 0 3px; }
+.qt-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.qt-meta-grid b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: clamp(15px, 1.7vh, 19px); color: var(--cyan); }
+.operator-badge { letter-spacing: 0.06em; }
+@media (prefers-reduced-motion: reduce) {
+  .shield-qt-slot, .shield-face, .qt-state-badge { animation: none; transition: none; }
+}
