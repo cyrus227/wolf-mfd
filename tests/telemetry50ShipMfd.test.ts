@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -447,5 +449,51 @@ describe('Simulator 5.0 fixtures', () => {
     expect(cruise.character.operatorMode).toBe('flight');
     sim.setScenario('ship_combat');
     expect(sim.tick(Date.now()).character.operatorMode).toBe('combat');
+  });
+});
+
+describe('TASK-010B Round 2 regression', () => {
+  it('master_mode UNSPECIFIED 物件 -> null，不漏原始 enum 字串', () => {
+    const s = mapGrpcMessage({
+      vehicle: { state: { name: 'Cutlass Black', master_mode: { mode: 'VEHICLE_MASTER_MODE_UNSPECIFIED', spooled: false } } },
+    }, 1000, 20);
+    expect(s.ship.masterMode).toBeNull();
+    expect(s.ship.masterModeSpooled).toBe(false);
+    const str = mapGrpcMessage({
+      vehicle: { state: { name: 'Cutlass Black', master_mode: 'VEHICLE_MASTER_MODE_UNSPECIFIED' } },
+    }, 1000, 20);
+    expect(str.ship.masterMode).toBeNull();
+  });
+
+  it('等值護盾面不全亮 face-weakest；0 面 OVERALL 依 warn/cyan 上色', () => {
+    const equal = renderShip(snap((s) => {
+      s.ship.masterMode = 'SCM';
+      s.ship.shields = [80, 80, 80, 80];
+      s.ship.shieldLevelPercent = 80;
+    }));
+    expect(equal).not.toContain('face-weakest');
+    const low = renderShip(snap((s) => { s.ship.shields = []; s.ship.shieldLevelPercent = 20; }));
+    expect(low).toContain('color:var(--warn)');
+    const ok = renderShip(snap((s) => { s.ship.shields = []; s.ship.shieldLevelPercent = 60; }));
+    expect(ok).toContain('color:var(--cyan)');
+  });
+
+  it('qt_t_minus 短跳躍首幀 eta<=10 只播 10 秒，不雙播 30 秒', () => {
+    const engine = new AlertEngine();
+    const out = engine.evaluate(snap((s) => {
+      s.ship.masterMode = 'NAVIGATION';
+      s.ship.quantumTravel = simQuantumTravel('traveling', { etaSeconds: 8, destinationName: 'Daymar' });
+    }, 0), defaultSettings(), 0).filter((a) => a.key === 'qt_t_minus');
+    expect(out).toHaveLength(1);
+    expect(out[0].speechEnOverride).toBe('Quantum arrival in 10 seconds.');
+    expect(out[0].voiceClips).toEqual(['qt_t_minus_10']);
+  });
+
+  it('wolf.css 槽內 compact 規則 specificity 與槽高（防 QT meta/REAR 裁切）', () => {
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/styles/wolf.css'), 'utf8');
+    expect(css).toContain('.ship-fit .shield-panel .shield-qt-slot .value-row');
+    expect(css).toContain('.ship-fit .shield-panel .shield-qt-slot .bar { height: 5px; margin: 2px 0; }');
+    expect(css).toContain('.ship-fit .shield-qt-slot { height: clamp(188px, 25vh, 232px);');
+    expect(css).toContain('.ship-fit .shield-panel .shield-quadrant .face-val');
   });
 });

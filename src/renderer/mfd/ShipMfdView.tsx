@@ -173,7 +173,9 @@ export function ShipMfdView({ state }: { state: AppState }) {
               s.shieldLevelPercent !== null ? (
                 <div className="shield-bubble">
                   <div className="face-label">OVERALL 整體</div>
-                  <div className={`face-val${s.shieldLevelPercent < t.shieldCriticalPercent ? ' crit-glow' : ''}`}>
+                  <div className={`face-val${s.shieldLevelPercent < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                    style={s.shieldLevelPercent < t.shieldCriticalPercent ? undefined
+                      : { color: s.shieldLevelPercent < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
                     {Math.round(s.shieldLevelPercent)}%
                   </div>
                   <Bar value={s.shieldLevelPercent} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
@@ -186,7 +188,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
                 {[0, 2, 3, 1].map((i) => {
                   const v = s.shields[i];
                   const label = shieldFaceLabels(4)[i];
-                  const weakest = v === Math.min(...s.shields);
+                  const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
                   return (
                     <div
                       className={`shield-face quad-${label.en.toLowerCase()}${weakest ? ' face-weakest' : ''}`}
@@ -211,7 +213,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
               <div className={s.shields.length === 1 ? 'shield-bubble-wrap' : 'shield-grid'}>
                 {s.shields.slice(0, 8).map((v, i) => {
                   const label = shieldFaceLabels(s.shields.length)[i];
-                  const weakest = s.shields.length > 1 && v === Math.min(...s.shields);
+                  const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
                   return (
                     <div className={`shield-face${weakest ? ' face-weakest' : ''}`} key={i}>
                       <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>

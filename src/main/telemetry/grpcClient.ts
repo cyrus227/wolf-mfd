@@ -550,11 +550,14 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     gearState: deploymentState(getPath(fState, 'gear')),
     vtol: deploymentBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
     masterMode: (() => {
+      const rawMasterMode = getPath(vState, 'master_mode');
+      // master_mode 為物件時只認 mode 欄位：UNSPECIFIED 經 asMappedEnum 回 null，
+      // 不可再 fallback asStr(rawMasterMode) 把原始 enum 字串漏出。
       const m = asMappedEnum(getPath(vState, 'master_mode.mode'), 'vehicle_master_mode_',
         { 1: 'navigation', 2: 'scm', 3: 'stealth' })
-        ?? asStr(getPath(vState, 'master_mode'))
+        ?? (isObj(rawMasterMode) ? null : asStr(rawMasterMode))
         ?? pickString(vehicle ?? msg, ['master_mode', 'masterMode', 'flight_mode', 'mode']);
-      return m === null ? null : m.toUpperCase();
+      return m === null || /unspecified/i.test(m) ? null : m.toUpperCase();
     })(),
     masterModeSpooled,
     quantumTravel,

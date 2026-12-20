@@ -195,6 +195,10 @@ export class AlertEngine {
       && snapshot.shipName !== this.prevShipName) {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
+      this.prevShieldFaces = null;
+      this.shieldFaceLastFired = [];
+      this.prevQtState = null;
+      this.qtTMinusFired.clear();
     }
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
@@ -290,6 +294,8 @@ export class AlertEngine {
           this.qtDestination = qt.destinationName;
         }
         if (qt.etaSeconds !== null) {
+          // 短跳躍首幀 eta<=10：30 秒標記已過，只播 10 秒（同 tick 不雙播）。
+          if (qt.etaSeconds <= 10 && !this.qtTMinusFired.has(10)) this.qtTMinusFired.add(30);
           for (const thr of [30, 10]) {
             if (qt.etaSeconds <= thr && !this.qtTMinusFired.has(thr)) {
               this.qtTMinusFired.add(thr);
