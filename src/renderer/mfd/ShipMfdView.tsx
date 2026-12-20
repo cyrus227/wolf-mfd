@@ -1,6 +1,14 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
-import { AppState, fmtNum, resolveThresholds, shouldShowQtPanel } from '../../shared/types';
+import {
+  AppState, EMPTY_ACTIONS_STATE, TriggerActionResult, fmtNum,
+  resolveThresholds, shouldShowQtPanel,
+} from '../../shared/types';
+import {
+  SHIP_MFD_CONTROL_SLOTS, controlDisabledReason, isControlButtonEnabled,
+  resolveControlSlots,
+} from '../../shared/actionsCatalog';
+import { formatActionFeedback } from './ControlsView';
 import { Bar } from './components';
 import {
   SpeedFreezeTracker, SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
@@ -85,6 +93,56 @@ export function ShipMfdView({ state }: { state: AppState }) {
   );
   const gearTransitional = s.gearState === 'deploying' || s.gearState === 'retracting';
   const inferredBadge = <span className="inferred-badge">推斷</span>;
+  // 控制（TASK-010D）：opt-in 預設關；僅已發現非 denied 動作、live gRPC、
+  // 非選單時啟用。1 press = 1 action，main ActionGate 為最後防線。
+  const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
+  const resolvedSlots = resolveControlSlots(SHIP_MFD_CONTROL_SLOTS, actionsState.actions);
+  const slotById = new Map(resolvedSlots.map((r) => [r.slot.id, r]));
+  const [actionBusy, setActionBusy] = useState(false);
+  const [localResult, setLocalResult] = useState<TriggerActionResult | null>(null);
+  const actionResult = localResult ?? actionsState.lastResult;
+  const enableInput = (action: (typeof resolvedSlots)[number]['action']) => ({
+    actionsEnabled: state.settings.actionsEnabled === true,
+    source: snap.source,
+    menuOpen: snap.menuOpen === true,
+    action,
+  });
+  const triggerSlot = async (slotId: string) => {
+    const resolved = slotById.get(slotId);
+    if (!resolved?.action || actionBusy) return;
+    if (!isControlButtonEnabled(enableInput(resolved.action))) return;
+    setActionBusy(true);
+    try {
+      const r = await window.mfdApi?.triggerAction({
+        actionName: resolved.action.actionName,
+        ...(resolved.slot.holdMs && resolved.action.holdable
+          ? { holdMs: resolved.slot.holdMs } : {}),
+      });
+      if (r) setLocalResult(r);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+  const controlStrip = (group: string, label: string) => (
+    <div className="control-strip" aria-label={label}>
+      <span className="control-strip-label">{label}</span>
+      {resolvedSlots.filter((r) => r.slot.group === group).map(({ slot, action }) => {
+        const input = enableInput(action);
+        const enabled = isControlButtonEnabled(input) && !actionBusy;
+        return (
+          <button key={slot.id} type="button"
+            className={`control-strip-btn${group === 'turrets' ? ' turret-btn' : ''}`}
+            disabled={!enabled}
+            title={action
+              ? `${action.actionName}${controlDisabledReason(input) ? ` · ${controlDisabledReason(input)}` : ''}`
+              : controlDisabledReason(input)}
+            onClick={() => void triggerSlot(slot.id)}>
+            {slot.labelZh}
+          </button>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="grid-3 fit-page ship-fit">
       <section className={`panel flight-panel${spot('flight')}`}>
@@ -262,6 +320,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
         <div className="button-box">
           {([
             {
+              slotId: 'gear',
               label: '起落架 GEAR',
               value: gearTransitional
                 ? (s.gearState === 'deploying' ? 'DEPLOYING' : 'RETRACTING')
@@ -270,17 +329,20 @@ export function ShipMfdView({ state }: { state: AppState }) {
               na: false, transitioning: gearTransitional, inferred: false,
             },
             {
+              slotId: 'vtol',
               label: 'VTOL', value: boolText(s.vtol, 'ENGAGED', 'OFF'),
               on: s.vtol === true, na: liveMissing && s.vtol === null,
               transitioning: false, inferred: false,
             },
             {
+              slotId: 'masterMode',
               label: 'MASTER MODE', value: inferred.masterMode ?? '--',
               on: !!inferred.masterMode,
               na: liveMissing && inferred.masterMode === null,
               transitioning: false, inferred: inferred.masterModeInferred,
             },
             {
+              slotId: 'qt',
               label: '量子 QT',
               value: s.quantumTravel && s.quantumTravel.state !== 'idle' && s.quantumTravel.state !== 'off'
                 ? s.quantumTravel.state.toUpperCase()
@@ -292,14 +354,36 @@ export function ShipMfdView({ state }: { state: AppState }) {
                 && inferred.quantumActive !== true,
               transitioning: false, inferred: inferred.quantumInferred,
             },
-          ]).map((tile) => (
-            <div
-              className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
-              key={tile.label}>
-              {tile.label}<span className="bb-state">{tile.value}</span>
-              {tile.inferred ? inferredBadge : tile.na && liveNote}
-            </div>
-          ))}
+          ]).map((tile) => {
+            const resolved = slotById.get(tile.slotId);
+            const input = enableInput(resolved?.action ?? null);
+            const enabled = isControlButtonEnabled(input) && !actionBusy;
+            return (
+              <button type="button"
+                className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+                key={tile.label}
+                disabled={!enabled}
+                title={resolved?.action
+                  ? `${resolved.action.actionName}${controlDisabledReason(input) ? ` · ${controlDisabledReason(input)}` : ''}`
+                  : controlDisabledReason(input)}
+                onClick={() => void triggerSlot(tile.slotId)}>
+                {tile.label}<span className="bb-state">{tile.value}</span>
+                {tile.inferred ? inferredBadge : tile.na && liveNote}
+              </button>
+            );
+          })}
+        </div>
+        <div className="ship-control-strips">
+          {controlStrip('systems', '系統')}
+          {controlStrip('ifcs', 'IFCS')}
+          {controlStrip('turrets', '砲塔')}
+          <div className={`action-feedback${actionResult ? (actionResult.ok ? ' ok' : ' warn') : ''}`}
+            role="status" aria-live="polite" title={formatActionFeedback(actionResult)}>
+            {actionResult ? formatActionFeedback(actionResult)
+              : state.settings.actionsEnabled
+                ? `已發現 ${actionsState.actions.length} 個安全動作`
+                : '控制未啟用（opt-in 預設關）'}
+          </div>
         </div>
         <div className="cm-weapons-strip">
           <span className="cm-cell">

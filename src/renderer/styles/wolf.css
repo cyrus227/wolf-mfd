@@ -1137,3 +1137,124 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 @media (prefers-reduced-motion: reduce) {
   .contract-timeout > span, .server-degraded-dot { animation: none; transition: none; }
 }
+
+/* ===== TASK-010D 控制（TriggerGameAction opt-in）===== */
+/* Core 4 tiles 現為 <button>：繼承 .bb-btn 視覺，補齊互動狀態。 */
+button.bb-btn {
+  font-family: var(--font-ui); cursor: pointer; width: 100%;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+button.bb-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--cyan-line); }
+button.bb-btn:active:not(:disabled) { background: var(--cyan-soft); }
+button.bb-btn:focus-visible,
+.control-strip-btn:focus-visible,
+.control-btn:focus-visible,
+.controls-category summary:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
+
+/* Ship MFD compact control strips：固定高度、零 layout shift，
+   button-box 為 flex 吸收區，768x1336 一屏不捲動。 */
+.ship-control-strips {
+  display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; min-width: 0;
+}
+.control-strip { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
+.control-strip-label {
+  flex: 0 0 34px; display: grid; place-items: center;
+  font-family: var(--font-display); font-size: 10px; letter-spacing: 0.08em;
+  color: var(--text-dim); border: 1px solid var(--hairline);
+  background: var(--surface-recessed);
+}
+.control-strip-btn {
+  flex: 1 1 0; min-width: 0; height: 32px; padding: 2px 3px;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-ui); font-size: 11px; line-height: 1.15;
+  cursor: pointer; overflow: hidden;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.control-strip-btn.turret-btn {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  height: 26px; font-size: 12px; font-weight: 700;
+}
+.control-strip-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--cyan-line); }
+.control-strip-btn:active:not(:disabled) { background: var(--cyan-soft); color: var(--cyan); }
+.control-strip-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.action-feedback {
+  height: 20px; line-height: 20px; padding: 0 6px; flex: 0 0 auto;
+  border: 1px solid var(--hairline); background: var(--surface-recessed);
+  color: var(--text-dim); font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; font-size: 11px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.action-feedback.ok { color: var(--ok); border-color: var(--ok); }
+.action-feedback.warn { color: var(--warn); border-color: var(--warn); }
+
+/* fit-mode 壓縮：strips 加入後收斂 cockpit 固定列，button-box 吸收剩餘。 */
+.ship-fit .cockpit-panel { gap: clamp(3px, 0.4vh, 6px); }
+.ship-fit .cockpit-panel .bb-btn { padding: clamp(5px, 0.7vh, 10px) 6px; }
+.ship-fit .cockpit-panel .cm-weapons-strip { gap: 5px; }
+.ship-fit .cockpit-panel .cockpit-flags { gap: 4px; }
+.ship-fit .cockpit-panel .flag-badge { padding: 1px 5px; font-size: 10px; }
+@media (max-height: 950px) {
+  .control-strip-btn { height: 26px; font-size: 10px; }
+  .control-strip-btn.turret-btn { height: 22px; font-size: 11px; }
+  .action-feedback { height: 17px; line-height: 17px; font-size: 10px; }
+  .ship-control-strips { gap: 3px; }
+}
+
+/* 控制分頁（可捲動）：banner / toolbar / feedback / slot grids。 */
+.controls-page { display: flex; flex-direction: column; gap: 12px; }
+.controls-banner {
+  padding: 10px 12px; border: 1px solid var(--warn); border-radius: 2px;
+  color: var(--warn); background: var(--surface-recessed);
+  font-size: 13px; line-height: 1.6;
+}
+.controls-banner.on { border-color: var(--ok); color: var(--ok); }
+.controls-toolbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.controls-discovery {
+  flex: 1 1 auto; color: var(--text-secondary); font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.controls-feedback {
+  min-height: 34px; display: flex; align-items: center; padding: 6px 10px;
+  border: 1px solid var(--hairline); background: var(--surface-recessed);
+  color: var(--text-dim); font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; font-size: 12px; overflow-wrap: anywhere;
+}
+.controls-feedback.ok { color: var(--ok); border-color: var(--ok); }
+.controls-feedback.warn { color: var(--warn); border-color: var(--warn); }
+.controls-panel { margin-bottom: 0; }
+.control-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+.control-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 10px 12px; text-align: left; cursor: pointer;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-ui);
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.control-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--cyan-line); }
+.control-btn:active:not(:disabled) { background: var(--cyan-soft); }
+.control-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.control-btn-label { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.control-btn-action {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere;
+}
+.controls-category { margin-top: 10px; }
+.controls-category summary {
+  cursor: pointer; color: var(--cyan); font-family: var(--font-display);
+  font-size: 12px; letter-spacing: 0.12em; padding: 6px 0;
+}
+.controls-category .control-grid { margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  button.bb-btn, .control-strip-btn, .control-btn { transition: none; }
+}

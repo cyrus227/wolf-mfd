@@ -107,6 +107,11 @@ export interface AppSettings {
   bridgePort: number;
   /** 橋接 token（本機設定保存；空字串時 main 啟動自動產生）。 */
   bridgeToken: string;
+  /**
+   * SC 5.0 TriggerGameAction 控制開關（opt-in，預設 false，遷移永不自動開啟）。
+   * 須同時在遊戲內啟用 Telemetry Actions，main ActionGate 才允許送出 RPC。
+   */
+  actionsEnabled: boolean;
 }
 
 export function defaultSettings(): AppSettings {
@@ -144,6 +149,7 @@ export function defaultSettings(): AppSettings {
     bridgeEnabled: false,
     bridgePort: 2943,
     bridgeToken: '',
+    actionsEnabled: false,
   };
 }
 
@@ -218,6 +224,9 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     bridgeEnabled: partial.bridgeEnabled === true,
     bridgePort,
     bridgeToken: typeof partial.bridgeToken === 'string' ? partial.bridgeToken.slice(0, 128) : '',
+    // opt-in 控制：僅接受明確 boolean true；舊設定缺欄位/遺留送鍵鍵一律 false，
+    // 永不因遷移自動開啟（遺留鍵由上方白名單組裝自然丟棄）。
+    actionsEnabled: partial.actionsEnabled === true,
   };
 }
 

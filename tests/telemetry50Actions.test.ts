@@ -1,0 +1,492 @@
+import { EventEmitter } from 'node:events';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ActionGate } from '../src/main/actionGate';
+import { GrpcTelemetryClient } from '../src/main/telemetry/grpcClient';
+import {
+  formatDebugLog, setActivePassphraseForRedaction,
+} from '../src/main/debugLog';
+import {
+  CONTROLS_TAB_SLOTS, SHIP_MFD_CONTROL_SLOTS, filterSafeActions,
+  getExtraDiscoveredActions, isDeniedAction, resolveControlSlots,
+} from '../src/shared/actionsCatalog';
+import {
+  ActionsState, AppState, EMPTY_ACTIONS_STATE, TriggerActionResult,
+  TriggerableActionInfo, defaultSettings, emptySnapshot, mergeSettings,
+  normalizeTriggerActionStatus,
+} from '../src/shared/types';
+import { ShipMfdView } from '../src/renderer/mfd/ShipMfdView';
+import { ControlsView } from '../src/renderer/mfd/ControlsView';
+import { SettingsView } from '../src/renderer/mfd/SettingsView';
+
+// TASK-010D：TriggerGameAction opt-in 控制、denylist、ActionGate、discovery、UI。
+
+const act = (
+  actionName: string, category = 'vehicle', holdable = false,
+): TriggerableActionInfo => ({ actionName, category, holdable });
+
+afterEach(() => {
+  vi.useRealTimers();
+  setActivePassphraseForRedaction('');
+});
+
+describe('isDeniedAction denylist', () => {
+  it('危險/排除/射擊/移動類一律拒絕', () => {
+    for (const name of [
+      'v_eject', 'v_emergency_exit', 'v_self_destruct',
+      'v_jettison_volatile_cargo', 'v_flightready', 'v_invoke_ping',
+      'v_attack1', 'v_pitch_up', 'v_eject_seat', 'v_self_destruct_arm',
+      'v_jettison_cargo', 'v_weapon_fire', 'v_fire_weapon', 'v_launch_missile',
+      'v_target_lock', 'v_yaw_left', 'v_roll_right', 'v_strafe_forward',
+      'v_throttle_up', 'v_boost', 'v_afterburner', 'v_brake', 'v_space_brake',
+      'v_autoland', 'v_weapon_primary_fire', 'v_turret_fire_1',
+      'v_doors_eject', 'v_exit_seat', '',
+    ]) {
+      expect(isDeniedAction(name), name).toBe(true);
+    }
+  });
+
+  it('安全設定類不誤擋', () => {
+    for (const name of [
+      'v_toggle_landing_system', 'v_weapon_gimbal_mode', 'v_ifcs_toggle_esp',
+      'v_weapon_pip_toggle', 'v_weapon_staggered_fire_toggle',
+      'v_weapon_precision_lines_toggle', 'v_lights_toggle', 'v_doors_toggle',
+      'v_atc_request_landing', 'v_turret_remote_1', 'v_power_toggle',
+      'v_master_mode_cycle', 'v_operator_mode_cycle', 'v_vtol_toggle',
+      'v_toggle_qdrive_engagement', 'v_light_amplification_toggle',
+      'v_night_vision_toggle', 'v_ifcs_toggle_coupled_mode',
+    ]) {
+      expect(isDeniedAction(name), name).toBe(false);
+    }
+  });
+
+  it('filterSafeActions 剝除 denied/重複，保留安全動作', () => {
+    const out = filterSafeActions([
+      act('v_eject'), act('v_invoke_ping'), act('v_vtol_toggle'),
+      act('v_vtol_toggle'), act('v_attack1'), act('v_lights_toggle'),
+    ]);
+    expect(out.map((a) => a.actionName)).toEqual(['v_vtol_toggle', 'v_lights_toggle']);
+  });
+});
+
+describe('actionsEnabled opt-in 設定', () => {
+  it('預設 false，遷移永不自動開啟，明確 true 才開啟', () => {
+    expect(defaultSettings().actionsEnabled).toBe(false);
+    expect(mergeSettings(null).actionsEnabled).toBe(false);
+    expect(mergeSettings({}).actionsEnabled).toBe(false);
+    expect(mergeSettings({ actionsEnabled: true }).actionsEnabled).toBe(true);
+    expect(mergeSettings({ actionsEnabled: 'yes' as never }).actionsEnabled).toBe(false);
+  });
+
+  it('遺留送鍵鍵仍被剝除且不開啟控制', () => {
+    const legacy = {
+      [`keySend${'Enabled'}`]: true,
+      [`keySend${'Mode'}`]: 'focus-sendinput',
+    };
+    const s = mergeSettings(legacy as never);
+    expect(s.actionsEnabled).toBe(false);
+    expect(JSON.stringify(s)).not.toContain('keySend');
+  });
+});
+
+describe('normalizeTriggerActionStatus', () => {
+  it('proto 全名/numeric 正規化', () => {
+    expect(normalizeTriggerActionStatus('TRIGGER_GAME_ACTION_STATUS_RATE_LIMITED')).toBe('RATE_LIMITED');
+    expect(normalizeTriggerActionStatus('TRIGGER_GAME_ACTION_STATUS_FILTERED')).toBe('FILTERED');
+    expect(normalizeTriggerActionStatus('TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE')).toBe('MAP_INACTIVE');
+    expect(normalizeTriggerActionStatus('TRIGGER_GAME_ACTION_STATUS_OK')).toBe('OK');
+    expect(normalizeTriggerActionStatus('TRIGGER_GAME_ACTION_STATUS_HOLD_NOT_ALLOWED')).toBe('HOLD_NOT_ALLOWED');
+    expect(normalizeTriggerActionStatus('TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION')).toBe('UNKNOWN_ACTION');
+    expect(normalizeTriggerActionStatus(1)).toBe('OK');
+    expect(normalizeTriggerActionStatus(4)).toBe('RATE_LIMITED');
+    expect(normalizeTriggerActionStatus('nonsense')).toBe('FAILED');
+    expect(normalizeTriggerActionStatus(undefined)).toBe('FAILED');
+  });
+});
+
+describe('slot 解析（runtime discovery only）', () => {
+  it('candidate 順序優先，未發現不編造', () => {
+    const discovered = [act('v_master_mode_cycle'), act('v_master_mode_cycle_long', 'vehicle', true)];
+    const resolved = resolveControlSlots(SHIP_MFD_CONTROL_SLOTS, discovered);
+    const master = resolved.find((r) => r.slot.id === 'masterMode');
+    expect(master?.action?.actionName).toBe('v_master_mode_cycle_long');
+    const gear = resolved.find((r) => r.slot.id === 'gear');
+    expect(gear?.action).toBeNull();
+  });
+
+  it('pattern fallback 只比對已發現清單，同一動作不重複分配', () => {
+    const discovered = [act('v_weapon_gimbal_lock_toggle')];
+    const resolved = resolveControlSlots(CONTROLS_TAB_SLOTS, discovered);
+    const lock = resolved.find((r) => r.slot.id === 'gimbalLock');
+    const mode = resolved.find((r) => r.slot.id === 'gimbalMode');
+    expect(lock?.action?.actionName).toBe('v_weapon_gimbal_lock_toggle');
+    expect(mode?.action).toBeNull(); // 不重複使用同一動作
+  });
+
+  it('denied 永不解析，extra 排除已 slotted 與 denied', () => {
+    const discovered = [
+      act('v_eject'), act('v_invoke_ping'), act('v_vtol_toggle'),
+      act('v_ifcs_toggle_esp'), act('v_custom_safe_thing', 'misc'),
+    ];
+    const extra = getExtraDiscoveredActions(discovered);
+    expect(extra.map((a) => a.actionName)).toEqual(['v_custom_safe_thing']);
+  });
+});
+
+function makeGate(overrides: {
+  enabled?: boolean;
+  source?: 'grpc' | 'simulator' | 'none';
+  actions?: TriggerableActionInfo[];
+  menuOpen?: boolean;
+  rpc?: (actionName: string, holdMs: number) => Promise<TriggerActionResult>;
+  now?: () => number;
+} = {}) {
+  const rpcCalls: { actionName: string; holdMs: number }[] = [];
+  const gate = new ActionGate({
+    getActionsEnabled: () => overrides.enabled ?? true,
+    getSource: () => overrides.source ?? 'grpc',
+    getActionsState: (): ActionsState => ({
+      ...EMPTY_ACTIONS_STATE,
+      available: true,
+      actions: overrides.actions ?? [act('v_vtol_toggle')],
+    }),
+    isMenuOpen: () => overrides.menuOpen ?? false,
+    triggerRpc: async (actionName, holdMs) => {
+      rpcCalls.push({ actionName, holdMs });
+      if (overrides.rpc) return overrides.rpc(actionName, holdMs);
+      return { ok: true, status: 'OK', actionName, holdMs, message: 'OK' };
+    },
+    now: overrides.now,
+  });
+  return { gate, rpcCalls };
+}
+
+describe('ActionGate 安全閘門', () => {
+  it('actionsEnabled false -> DISABLED，RPC 0 次', async () => {
+    const { gate, rpcCalls } = makeGate({ enabled: false });
+    const r = await gate.trigger({ actionName: 'v_vtol_toggle' });
+    expect(r).toMatchObject({ ok: false, status: 'DISABLED' });
+    expect(rpcCalls).toHaveLength(0);
+  });
+
+  it('Simulator -> SIMULATOR，RPC 0 次；未連線 -> DISCONNECTED', async () => {
+    const sim = makeGate({ source: 'simulator' });
+    expect(await sim.gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: false, status: 'SIMULATOR' });
+    expect(sim.rpcCalls).toHaveLength(0);
+    const none = makeGate({ source: 'none' });
+    expect(await none.gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: false, status: 'DISCONNECTED' });
+    expect(none.rpcCalls).toHaveLength(0);
+  });
+
+  it('未發現 -> BLOCKED，RPC 0 次；選單開啟 -> BLOCKED', async () => {
+    const { gate, rpcCalls } = makeGate({ actions: [act('v_lights_toggle')] });
+    expect(await gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: false, status: 'BLOCKED' });
+    expect(rpcCalls).toHaveLength(0);
+    const menu = makeGate({ menuOpen: true });
+    expect(await menu.gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: false, status: 'BLOCKED' });
+    expect(menu.rpcCalls).toHaveLength(0);
+  });
+
+  it('denied 注入 raw 清單：filter 剝除且直接 trigger BLOCKED，RPC 0 次', async () => {
+    const raw = [act('v_eject'), act('v_invoke_ping'), act('v_vtol_toggle')];
+    expect(filterSafeActions(raw).map((a) => a.actionName)).toEqual(['v_vtol_toggle']);
+    // 即使未過濾清單被塞進 gate，denylist 仍阻擋。
+    const { gate, rpcCalls } = makeGate({ actions: raw });
+    expect(await gate.trigger({ actionName: 'v_eject' }))
+      .toMatchObject({ ok: false, status: 'BLOCKED' });
+    expect(await gate.trigger({ actionName: 'v_invoke_ping' }))
+      .toMatchObject({ ok: false, status: 'BLOCKED' });
+    expect(rpcCalls).toHaveLength(0);
+  });
+
+  it('holdMs 25000 on holdable -> RPC 收到 10000', async () => {
+    const { gate, rpcCalls } = makeGate({ actions: [act('v_vtol_toggle', 'vehicle', true)] });
+    const r = await gate.trigger({ actionName: 'v_vtol_toggle', holdMs: 25000 });
+    expect(r).toMatchObject({ ok: true, status: 'OK', holdMs: 10000 });
+    expect(rpcCalls).toEqual([{ actionName: 'v_vtol_toggle', holdMs: 10000 }]);
+  });
+
+  it('holdMs 500 on non-holdable -> HOLD_NOT_ALLOWED，RPC 0 次', async () => {
+    const { gate, rpcCalls } = makeGate({ actions: [act('v_vtol_toggle', 'vehicle', false)] });
+    expect(await gate.trigger({ actionName: 'v_vtol_toggle', holdMs: 500 }))
+      .toMatchObject({ ok: false, status: 'HOLD_NOT_ALLOWED' });
+    expect(rpcCalls).toHaveLength(0);
+  });
+
+  it('第二呼叫在第一 RPC pending 時 -> IN_FLIGHT', async () => {
+    let resolveRpc: ((r: TriggerActionResult) => void) | null = null;
+    const { gate, rpcCalls } = makeGate({
+      rpc: (actionName, holdMs) => new Promise<TriggerActionResult>((resolve) => {
+        resolveRpc = resolve;
+        void actionName; void holdMs;
+      }),
+    });
+    const first = gate.trigger({ actionName: 'v_vtol_toggle' });
+    const second = await gate.trigger({ actionName: 'v_vtol_toggle' });
+    expect(second).toMatchObject({ ok: false, status: 'IN_FLIGHT' });
+    resolveRpc!({ ok: true, status: 'OK', actionName: 'v_vtol_toggle', holdMs: 0, message: 'OK' });
+    expect(await first).toMatchObject({ ok: true, status: 'OK' });
+    expect(rpcCalls).toHaveLength(1);
+  });
+
+  it('300ms 冷卻：完成後立即再按 -> COOLDOWN，RPC 不增加', async () => {
+    let now = 1000;
+    const { gate, rpcCalls } = makeGate({ now: () => now });
+    expect(await gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: true, status: 'OK' });
+    now = 1100;
+    expect(await gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: false, status: 'COOLDOWN' });
+    expect(rpcCalls).toHaveLength(1);
+    now = 1400;
+    expect(await gate.trigger({ actionName: 'v_vtol_toggle' }))
+      .toMatchObject({ ok: true, status: 'OK' });
+    expect(rpcCalls).toHaveLength(2);
+  });
+
+  it('遊戲狀態原樣透傳（RATE_LIMITED / FILTERED / MAP_INACTIVE）', async () => {
+    for (const status of ['RATE_LIMITED', 'FILTERED', 'MAP_INACTIVE'] as const) {
+      const { gate } = makeGate({
+        rpc: async (actionName, holdMs) => ({
+          ok: false, status, actionName, holdMs, message: status,
+        }),
+      });
+      expect(await gate.trigger({ actionName: 'v_vtol_toggle' }))
+        .toMatchObject({ ok: false, status });
+    }
+  });
+});
+
+class FakeCall extends EventEmitter {
+  cancel(): void { /* noop */ }
+}
+
+describe('GrpcTelemetryClient discovery / trigger', () => {
+  it('連線首幀自動發現並過濾 denied；trigger 帶 metadata；stop 清空', async () => {
+    const calls: FakeCall[] = [];
+    const states: ActionsState[] = [];
+    const triggerRequests: unknown[] = [];
+    const triggerMetadata: { get: (k: string) => string[] }[] = [];
+    const client = new GrpcTelemetryClient(
+      () => undefined,
+      () => undefined,
+      {
+        createStream: () => {
+          const call = new FakeCall();
+          calls.push(call);
+          return call;
+        },
+        listTriggerableActions: async () => ({
+          actions: [
+            { action_name: 'v_eject', category: 'vehicle', holdable: false },
+            { action_name: 'v_invoke_ping', category: 'vehicle', holdable: true },
+            { action_name: 'v_vtol_toggle', category: 'vehicle', holdable: false },
+            { action_name: 'v_lights_toggle', category: 'vehicle', holdable: false },
+          ],
+        }),
+        triggerGameAction: async (request, metadata) => {
+          triggerRequests.push(request);
+          triggerMetadata.push(metadata as never);
+          return { status: 'TRIGGER_GAME_ACTION_STATUS_OK', message: 'done' };
+        },
+        onActionsUpdate: (s) => states.push(s),
+      },
+    );
+    client.start('127.0.0.1', 2942, 'test-passphrase-value');
+    calls[0].emit('data', {
+      header: { sequence: 1 },
+      game: { state: 'GAME_STATE_IN_GAME', menu_open: false },
+    });
+    await vi.waitFor(() => expect(states.length).toBeGreaterThan(0));
+    const discovered = states[states.length - 1];
+    expect(discovered.available).toBe(true);
+    expect(discovered.actions.map((a) => a.actionName))
+      .toEqual(['v_vtol_toggle', 'v_lights_toggle']);
+
+    const r = await client.triggerGameAction('v_vtol_toggle', 0);
+    expect(r).toMatchObject({ ok: true, status: 'OK' });
+    expect(triggerRequests).toEqual([{ action_name: 'v_vtol_toggle' }]);
+    expect(triggerMetadata[0].get('authorization')[0]).toMatch(/^Bearer /);
+    expect(JSON.stringify(r)).not.toContain('test-passphrase-value');
+
+    // denied 在 client 層直接拒絕，不送 RPC。
+    const denied = await client.triggerGameAction('v_eject', 0);
+    expect(denied).toMatchObject({ ok: false, status: 'BLOCKED' });
+    expect(triggerRequests).toHaveLength(1);
+
+    client.stop();
+    expect(states[states.length - 1]).toEqual(EMPTY_ACTIONS_STATE);
+  });
+
+  it('discovery 進行中斷線：結果丟棄，不復活已清空清單', async () => {
+    const states: ActionsState[] = [];
+    let resolveList: ((v: unknown) => void) | null = null;
+    const client = new GrpcTelemetryClient(
+      () => undefined,
+      () => undefined,
+      {
+        createStream: () => new FakeCall(),
+        listTriggerableActions: () => new Promise((resolve) => { resolveList = resolve; }),
+        onActionsUpdate: (s) => states.push(s),
+      },
+    );
+    client.start('127.0.0.1', 2942, 'test-passphrase-value');
+    const pending = client.refreshActions();
+    client.stop();
+    resolveList!({ actions: [{ action_name: 'v_vtol_toggle', category: 'vehicle', holdable: false }] });
+    expect(await pending).toEqual(EMPTY_ACTIONS_STATE);
+    expect(states.every((s) => s.actions.length === 0)).toBe(true);
+  });
+
+  it('discovery 錯誤訊息遮蔽 passphrase', async () => {
+    const client = new GrpcTelemetryClient(
+      () => undefined,
+      () => undefined,
+      {
+        createStream: () => new FakeCall(),
+        listTriggerableActions: async () => {
+          throw new Error('auth failed for test-passphrase-value');
+        },
+      },
+    );
+    client.start('127.0.0.1', 2942, 'test-passphrase-value');
+    const r = await client.listTriggerableActions();
+    expect(r.ok).toBe(false);
+    expect(r.error).not.toContain('test-passphrase-value');
+    client.stop();
+  });
+});
+
+function makeState(overrides: Partial<AppState> = {}): AppState {
+  const snapshot = emptySnapshot(0);
+  snapshot.source = 'grpc';
+  snapshot.connected = true;
+  snapshot.inShip = true;
+  return {
+    settings: defaultSettings(),
+    snapshot,
+    actionsState: {
+      available: true,
+      actions: [act('v_toggle_landing_system'), act('v_vtol_toggle'), act('v_lights_toggle')],
+      discoveredAt: 0, error: null, lastResult: null,
+    },
+    ...overrides,
+  } as unknown as AppState;
+}
+
+const bbButtons = (html: string) =>
+  [...html.matchAll(/<button[^>]*class="bb-btn[^>]*>/g)].map((m) => m[0]);
+const stripButtons = (html: string) =>
+  [...html.matchAll(/<button[^>]*class="control-strip-btn[^>]*>/g)].map((m) => m[0]);
+
+describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
+  it('ShipMfdView：actionsEnabled false 時 Core 4 與 strips 全停用', () => {
+    const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state: makeState() }));
+    expect(bbButtons(html)).toHaveLength(4);
+    expect(bbButtons(html).every((b) => b.includes('disabled'))).toBe(true);
+    expect(stripButtons(html).length).toBeGreaterThan(0);
+    expect(stripButtons(html).every((b) => b.includes('disabled'))).toBe(true);
+    expect(html).toContain('燈光');
+    expect(html).toContain('呼叫塔台');
+    expect(html).toContain('T1');
+    expect(html).toContain('控制未啟用');
+  });
+
+  it('ShipMfdView：opt-in + grpc + 已發現時對應按鈕啟用，未發現停用', () => {
+    const state = makeState();
+    state.settings = { ...state.settings, actionsEnabled: true };
+    const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
+    const buttons = bbButtons(html);
+    // GEAR / VTOL 已發現 -> 啟用；MASTER MODE / QT 未發現 -> 停用。
+    expect(buttons[0]).not.toContain('disabled');
+    expect(buttons[1]).not.toContain('disabled');
+    expect(buttons[2]).toContain('disabled');
+    expect(buttons[3]).toContain('disabled');
+    expect(html).toContain('v_toggle_landing_system');
+  });
+
+  it('ShipMfdView：Simulator / 選單開啟時停用', () => {
+    const sim = makeState();
+    sim.settings = { ...sim.settings, actionsEnabled: true };
+    sim.snapshot = { ...sim.snapshot, source: 'simulator' };
+    const simHtml = renderToStaticMarkup(React.createElement(ShipMfdView, { state: sim }));
+    expect(bbButtons(simHtml).every((b) => b.includes('disabled'))).toBe(true);
+    const menu = makeState();
+    menu.settings = { ...menu.settings, actionsEnabled: true };
+    menu.snapshot = { ...menu.snapshot, menuOpen: true };
+    const menuHtml = renderToStaticMarkup(React.createElement(ShipMfdView, { state: menu }));
+    expect(bbButtons(menuHtml).every((b) => b.includes('disabled'))).toBe(true);
+  });
+
+  it('ControlsView：Weapon Settings + ESP/Proximity Assist，永不渲染 denied', () => {
+    const state = makeState({
+      actionsState: {
+        available: true,
+        actions: [
+          act('v_weapon_pip_toggle', 'weapons'), act('v_ifcs_toggle_esp', 'ifcs'),
+          act('v_ifcs_toggle_proximity_assist', 'ifcs'),
+          act('v_eject'), act('v_invoke_ping'), act('v_attack1'),
+          act('v_custom_safe_thing', 'misc'),
+        ],
+        discoveredAt: 0, error: null, lastResult: null,
+      },
+    });
+    state.settings = { ...state.settings, actionsEnabled: true };
+    const html = renderToStaticMarkup(React.createElement(ControlsView, { state }));
+    expect(html).toContain('WEAPON SETTINGS');
+    expect(html).toContain('Lag/Lead PIP');
+    expect(html).toContain('ESP');
+    expect(html).toContain('Proximity Assist');
+    expect(html).toContain('已發現 7 個動作');
+    expect(html).toContain('重新掃描');
+    expect(html).toContain('v_custom_safe_thing');
+    expect(html).not.toContain('v_eject');
+    expect(html).not.toContain('v_invoke_ping');
+    expect(html).not.toContain('v_attack1');
+  });
+
+  it('SettingsView 仍為 8 .panel + 8 aria-expanded=false', () => {
+    const state = makeState({
+      updater: {
+        state: 'up-to-date', currentVersion: '0.0.0', latestVersion: null,
+        notes: '', dependenciesChanged: false, message: '',
+        lastCheckedAt: null, backupVersion: null,
+      },
+      connection: {
+        grpcState: 'disabled', grpcMessage: '', gameLogState: 'disabled',
+        gameLogPath: '', gameLogMessage: '', customAudioDir: '', userDataDir: '',
+      },
+      localization: { state: 'not-found', lang: null, mappedContracts: 0, message: '' },
+      shipData: {
+        patch: null, fetchedAt: '', sources: [], shipCount: 0, withDecelCount: 0,
+        shipNames: [], latestPatch: null, updateState: 'idle', message: '',
+      },
+    } as Partial<AppState>);
+    const html = renderToStaticMarkup(
+      React.createElement(SettingsView, { state, update: () => undefined }));
+    expect(html.match(/class="panel"/g)).toHaveLength(8);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(8);
+  });
+});
+
+describe('debugLog actions 摘要', () => {
+  it('只含 actionsEnabled / discoveredActionsCount，passphrase 遮蔽', () => {
+    setActivePassphraseForRedaction('test-passphrase-value');
+    const log = formatDebugLog({
+      version: '0.0.0', generatedAt: '2026-12-21T00:00:00Z', platform: 'test',
+      windowBounds: null, contentBounds: null, website: 'n/a',
+      consoleMessages: [], bridge: { token: '<redacted>' },
+      grpc: { state: 'connected', message: 'Bearer test-passphrase-value' },
+      actions: { actionsEnabled: true, discoveredActionsCount: 42 },
+      devServerUrl: null, port5173Note: 'n/a',
+    });
+    expect(log).toContain('"actionsEnabled": true');
+    expect(log).toContain('"discoveredActionsCount": 42');
+    expect(log).not.toContain('test-passphrase-value');
+  });
+});

@@ -1,12 +1,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  ActivityEvent, AlertEvent, AppState, BlackBoxMarkResult, BlackBoxRecord,
-  BlackBoxSummary, BlueprintReminder, BridgeStatus,
-  ConnectionStatus, ContractStat, FlightSession, LocalizationStatus, Nullable,
-  PlaystyleStat, RunSegment, SimulatorScenario, TelemetrySnapshot,
-  UpdateStatus, WebsiteImportSummary, ZoneStatus, emptySnapshot, isTelemetryGated,
+  ActionsState, ActivityEvent, AlertEvent, AppState, BlackBoxMarkResult,
+  BlackBoxRecord, BlackBoxSummary, BlueprintReminder, BridgeStatus,
+  ConnectionStatus, ContractStat, EMPTY_ACTIONS_STATE, FlightSession,
+  LocalizationStatus, Nullable, PlaystyleStat, RunSegment, SimulatorScenario,
+  TelemetrySnapshot, TriggerActionResult, UpdateStatus, WebsiteImportSummary,
+  ZoneStatus, emptySnapshot, isTelemetryGated,
 } from '../shared/types';
+import { filterSafeActions } from '../shared/actionsCatalog';
 import { Simulator } from '../shared/simulator';
 import { AlertEngine } from './engine/alertEngine';
 import { VitalsEstimator } from './engine/vitalsEstimator';
@@ -29,10 +31,12 @@ import { groupPlaystyles, topPlaystyle } from '../shared/playstyle';
 import { BlackBoxRecorder, sampleFromSnapshot } from './blackbox';
 import { findBlueprintReminder } from '../shared/blueprintReminder';
 
-// Electron-free 核心 runtime：Telemetry（gRPC 唯讀 / Simulator 降級）+
+// Electron-free 核心 runtime：Telemetry（gRPC / Simulator 降級）+
 // Game.log 事件 → 警報引擎 + 紀錄器 + AppState 組裝。index.ts 只負責
 // Electron 視窗 / IPC / 外部服務接線，經 adapter 回呼 broadcast 與喚醒視窗。
-// 嚴格唯讀：不送任何控制指令，禁 TriggerAction / 序列 / 自動觸發。
+// 控制（TASK-010D）：opt-in 預設關，TriggerGameAction 僅經 main ActionGate
+// （denylist + 已發現清單 + 1 press = 1 action）；禁序列 / 巨集 / 自動觸發。
+// 本 runtime 只保存已發現安全動作狀態與最近結果，不直接送 RPC。
 
 export interface WolfRuntimeOptions {
   userDataDir: string;
@@ -125,6 +129,7 @@ export class WolfRuntime {
   } = { key: '', contract: null, playstyle: null };
   private websiteImportState: WebsiteImportSummary | null = null;
   private lastSnapshotState: TelemetrySnapshot | null = null;
+  private actionsStateState: ActionsState = EMPTY_ACTIONS_STATE;
 
   constructor(options: WolfRuntimeOptions) {
     this.userDataDir = options.userDataDir;
@@ -149,6 +154,26 @@ export class WolfRuntime {
   get gameLogPath(): string { return this.gameLogPathState; }
   get gameLogWatching(): boolean { return this.gameLogWatchingState; }
   get blueprintReminder(): BlueprintReminder | null { return this.blueprintReminderState; }
+  get actionsState(): ActionsState {
+    // Simulator 模式永遠回空：已發現動作不可用、按鈕全停用。
+    return this.settingsStore.settings.simulatorScenario !== null
+      ? EMPTY_ACTIONS_STATE : this.actionsStateState;
+  }
+
+  /** gRPC 動作發現更新（已過濾；此處再過濾一次防禦縱深）。 */
+  onActionsUpdate(state: ActionsState): void {
+    this.actionsStateState = {
+      ...state,
+      actions: filterSafeActions(state.actions),
+    };
+    this.broadcast(true);
+  }
+
+  /** 最近一次 TriggerGameAction 結果（Ship MFD / 控制分頁 feedback 共用）。 */
+  onActionResult(result: TriggerActionResult): void {
+    this.actionsStateState = { ...this.actionsStateState, lastResult: result };
+    this.broadcast(true);
+  }
 
   private broadcast(force = false): void {
     this.onBroadcast?.(force);
@@ -239,7 +264,13 @@ export class WolfRuntime {
       this.wasGrpcConnected = true;
       this.onGrpcFirstConnect?.();
     }
-    if (status.state !== 'connected') this.wasGrpcConnected = false;
+    if (status.state !== 'connected') {
+      this.wasGrpcConnected = false;
+      // 斷線/未連線即清已發現動作（client 亦會推送 EMPTY，此為第二道防線）。
+      if (this.actionsStateState !== EMPTY_ACTIONS_STATE) {
+        this.actionsStateState = EMPTY_ACTIONS_STATE;
+      }
+    }
     this.broadcast(true);
   }
 
@@ -395,6 +426,7 @@ export class WolfRuntime {
       },
       blueprintReminder: this.blueprintReminderState,
       updater: this.updaterStatus(),
+      actionsState: this.actionsState,
     };
   }
 
@@ -571,7 +603,10 @@ export class WolfRuntime {
     if (options.persist !== false) {
       this.settingsStore.update({ simulatorScenario: scenario });
     }
-    if (scenario) this.simulator.setScenario(scenario);
+    if (scenario) {
+      this.simulator.setScenario(scenario);
+      this.actionsStateState = EMPTY_ACTIONS_STATE; // Simulator 中動作不可用
+    }
     this.resetEstimators();
     if (options.broadcast !== false) this.broadcast(true);
   }

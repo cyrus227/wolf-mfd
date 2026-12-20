@@ -134,6 +134,7 @@ export function SettingsView({ state, update }: {
 
       <ConnectionSection settings={s} connection={state.connection}
         localization={state.localization} snapshot={state.snapshot} update={update}
+        actionsState={state.actionsState}
         connectionPanel={panel('connection')} />
     </div>
   );

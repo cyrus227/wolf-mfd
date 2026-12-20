@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_TITLE, APP_VERSION } from '../../shared/version';
 import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
-import { Bookmark, Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { Bookmark, Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, SlidersHorizontal, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
-  AppSettings, AppState,
+  AppSettings, AppState, EMPTY_ACTIONS_STATE,
   defaultSettings, emptySnapshot, isServerDegraded, isTelemetryGated, telemetryStandbyLabel,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
@@ -14,9 +14,10 @@ import { SuitHudView } from './SuitHudView';
 import { RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
 import { WebsiteView } from './WebsiteView';
+import { ControlsView } from './ControlsView';
 import wolfIcon from '../assets/wolf-icon.png';
 
-type Tab = 'auto' | 'ship' | 'suit' | 'recorder' | 'website' | 'settings';
+type Tab = 'auto' | 'ship' | 'suit' | 'controls' | 'recorder' | 'website' | 'settings';
 
 const fallbackState = (): AppState => ({
   snapshot: emptySnapshot(),
@@ -44,6 +45,7 @@ const fallbackState = (): AppState => ({
   blackboxSummary: { count: 0, latest: null, capturing: false },
   blueprintReminder: null,
   updater: defaultUpdateStatus(APP_VERSION),
+  actionsState: EMPTY_ACTIONS_STATE,
 });
 
 export function App() {
@@ -97,6 +99,7 @@ export function App() {
     { id: 'auto', label: 'AUTO', icon: <MonitorSmartphone size={14} /> },
     { id: 'ship', label: 'SHIP MFD', icon: <Crosshair size={14} /> },
     { id: 'suit', label: 'SUIT HUD', icon: <MonitorSmartphone size={14} /> },
+    { id: 'controls', label: '控制', icon: <SlidersHorizontal size={14} /> },
     { id: 'recorder', label: '飛行紀錄', icon: <History size={14} /> },
     { id: 'website', label: '網站', icon: <Globe size={14} /> },
     { id: 'settings', label: '設定', icon: <SettingsIcon size={14} /> },
@@ -247,6 +250,7 @@ export function App() {
         )}
         {effectiveTab === 'ship' && <ShipMfdView state={state} />}
         {effectiveTab === 'suit' && <SuitHudView state={state} />}
+        {effectiveTab === 'controls' && <ControlsView state={state} />}
         {effectiveTab === 'recorder' && <RecorderView state={state} />}
         {effectiveTab === 'website' && <WebsiteView state={state} update={update} />}
         {effectiveTab === 'settings' && <SettingsView state={state} update={update} />}

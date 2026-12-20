@@ -1,7 +1,10 @@
 import { clipboard, dialog, ipcMain, shell } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { AppSettings, BridgeStatus, SimulatorScenario, WOLFSC_SITE_URL } from '../shared/types';
+import {
+  ActionsState, AppSettings, BridgeStatus, SimulatorScenario,
+  TriggerActionResult, WOLFSC_SITE_URL,
+} from '../shared/types';
 import { sessionsToCsv, sessionsToJson } from './recorder/sessionStore';
 import { detectGameLogPath } from './telemetry/gameLogWatcher';
 import { SettingsStore } from './settingsStore';
@@ -38,6 +41,10 @@ export interface IpcHandlerDeps {
   quitApp: () => void;
   /** 同步手動標記全域快捷鍵（settings 變更時呼叫）。 */
   syncMarkMomentShortcut: (accel: string) => void;
+  /** TriggerGameAction 安全閘門（index.ts 以 ActionGate 接線）。 */
+  triggerAction: (request: unknown) => Promise<TriggerActionResult>;
+  /** 手動重新發現動作（ListTriggerableActions）。 */
+  refreshActions: () => Promise<ActionsState>;
 }
 
 export function registerIpcHandlers(deps: IpcHandlerDeps): void {
@@ -45,6 +52,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     runtime, settingsStore, shipDataStore, getWindows, getUpdater,
     getBridgeStatus, getUserDataDir, getCustomAudioDir, syncBridge, startConnections,
     scheduleFlush, broadcast, syntheticCritical, quitApp, syncMarkMomentShortcut,
+    triggerAction, refreshActions,
   } = deps;
   ipcMain.handle('renderer:ready', () => { runtime.onRendererReady(); });
   // 視窗控制（frameless 頂欄按鈕）
@@ -84,6 +92,20 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     }
     broadcast(true);
     return next;
+  });
+
+  // 控制（TASK-010D）：renderer 僅能請求單一動作，main ActionGate 全面驗證
+  // （opt-in 預設關 / Simulator / denylist / 已發現清單 / hold / in-flight）。
+  ipcMain.handle('actions:trigger', async (_e, request: unknown) => {
+    const result = await triggerAction(request);
+    runtime.onActionResult(result);
+    broadcast(true);
+    return result;
+  });
+  ipcMain.handle('actions:refresh', async () => {
+    const state = await refreshActions();
+    broadcast(true);
+    return state;
   });
 
   ipcMain.handle('simulator:set', (_e, scenario: SimulatorScenario | null) => {
@@ -199,6 +221,10 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     consoleMessages: [],
     bridge: { ...getBridgeStatus(), token: '<redacted>' },
     grpc: runtime.grpcStatus,
+    actions: {
+      actionsEnabled: settingsStore.settings.actionsEnabled === true,
+      discoveredActionsCount: runtime.actionsState.actions.length,
+    },
     devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
     port5173Note: process.env.VITE_DEV_SERVER_URL
       ? `dev server at ${process.env.VITE_DEV_SERVER_URL} (auto-selected free port; 5173 held by an old process would be skipped, never connected)`
