@@ -94,10 +94,10 @@ describe('mapGrpcMessage 實機形狀（文件路徑）', () => {
     expect(s.ship.subsystems.find((x) => x.name === '冷卻')?.on).toBe(true);
   });
 
-  it('quantum_fuel 恆 0 視為未知 null（4.10.3）', () => {
+  it('quantum_fuel 明確 0 = 空油箱保留 0（5.0 optional presence）', () => {
     const f = JSON.parse(JSON.stringify(frame));
     f.vehicle.state.flight.instruments.quantum_fuel = 0;
-    expect(mapGrpcMessage(f, 0, 19).ship.qtFuelPercent).toBeNull();
+    expect(mapGrpcMessage(f, 0, 19).ship.qtFuelPercent).toBe(0);
   });
 
   it('徒步：無 vehicle → inShip false；defaults 0/0 不假裝 0%', () => {

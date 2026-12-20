@@ -5,7 +5,7 @@ import {
   BlackBoxSummary, BlueprintReminder, BridgeStatus,
   ConnectionStatus, ContractStat, FlightSession, LocalizationStatus, Nullable,
   PlaystyleStat, RunSegment, SimulatorScenario, TelemetrySnapshot,
-  UpdateStatus, WebsiteImportSummary, ZoneStatus, emptySnapshot,
+  UpdateStatus, WebsiteImportSummary, ZoneStatus, emptySnapshot, isTelemetryGated,
 } from '../shared/types';
 import { Simulator } from '../shared/simulator';
 import { AlertEngine } from './engine/alertEngine';
@@ -508,18 +508,22 @@ export class WolfRuntime {
       brakingVerticalIsProxy: braking.verticalIsProxy,
     };
     this.lastSnapshotState = snap;
+    // 5.0 gating：主選單/載入中/暫停選單停用黑盒子樣本、飛行紀錄更新與死亡語音。
+    const gated = isTelemetryGated(snap);
+    // gated 時 overlay 不得繼續顯示 TOUCHDOWN 倒數。
+    if (gated) snap.estimates.touchdownSec = null;
     // 黑盒子只收實機 gRPC 樣本（模擬絕不入）；poll 讓到期擷取無新樣本也寫檔。
     if (this.blackbox) {
-      if (snap.source === 'grpc') this.blackbox.addSample(sampleFromSnapshot(snap));
+      if (snap.source === 'grpc' && !gated) this.blackbox.addSample(sampleFromSnapshot(snap));
       this.blackbox.poll(now);
     }
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
-    if (snap.source !== 'simulator') this.recorder.update(snap);
+    if (snap.source !== 'simulator' && !gated) this.recorder.update(snap);
     if (snap.inShip === true) this.lastInShipAt = now;
-    if (snap.source === 'grpc' && snap.actorDead) this.emitDeathVoice(now, snap.inShip);
+    if (snap.source === 'grpc' && snap.actorDead && !gated) this.emitDeathVoice(now, snap.inShip);
     const alerts = this.alertEngine.evaluate(snap, this.settingsStore.settings, now);
     for (const a of alerts) this.pushAlert(a);
-    if (this.greetingGate.poll(now)) {
+    if (!gated && this.greetingGate.poll(now)) {
       this.pushAlert({
         id: `conn-${now}`, key: 'telemetry_connected', level: 'INFO',
         titleEn: 'WELCOME BACK', titleZh: 'Telemetry 已連線',

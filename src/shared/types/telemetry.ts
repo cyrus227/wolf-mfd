@@ -131,8 +131,20 @@ export interface EnvironmentState {
   breathableAtmosphere: Nullable<boolean>;
 }
 
+export type GameState = 'UNSPECIFIED' | 'FRONT_END' | 'LOADING' | 'IN_GAME';
+
 export interface TelemetrySnapshot {
   timestamp: number;
+  /** Telemetry schema 版本（gRPC 5.0 = 'sc-5.0.0'；Simulator/無資料 null）。 */
+  schemaVersion: 'sc-5.0.0' | null;
+  /** game.state（5.0）；Simulator/預設 IN_GAME。 */
+  gameState: GameState;
+  /** game.menu_open（5.0 暫停選單）；Simulator/預設 false。 */
+  menuOpen: boolean;
+  /** header.sequence；無 header 時 null。 */
+  headerSequence: Nullable<number>;
+  /** header.game_time_unix_ms；無 header 時 null。 */
+  gameTimeUnixMs: Nullable<number>;
   source: 'simulator' | 'grpc' | 'none';
   connected: boolean;
   hz: number;
@@ -176,6 +188,11 @@ export interface TelemetrySnapshot {
 export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
   return {
     timestamp: now,
+    schemaVersion: null,
+    gameState: 'IN_GAME',
+    menuOpen: false,
+    headerSequence: null,
+    gameTimeUnixMs: null,
     source: 'none',
     connected: false,
     hz: 0,
@@ -222,4 +239,18 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
       brakingShipSource: 'default', brakingVerticalIsProxy: true,
     },
   };
+}
+
+/** 5.0 gating：gRPC 來源在主選單/載入中/暫停選單時停用警報、語音、錄製與 MFD。 */
+export function isTelemetryGated(snap: TelemetrySnapshot): boolean {
+  return snap.source === 'grpc'
+    && (snap.gameState === 'FRONT_END' || snap.gameState === 'LOADING' || snap.menuOpen === true);
+}
+
+/** gating 時的 standby banner 文案；未 gating 回 null。 */
+export function telemetryStandbyLabel(snap: TelemetrySnapshot): string | null {
+  if (!isTelemetryGated(snap)) return null;
+  if (snap.gameState === 'FRONT_END') return '主選單 — MFD 已停用';
+  if (snap.gameState === 'LOADING') return '載入中 — MFD 已停用';
+  return '暫停選單 — MFD 已停用';
 }

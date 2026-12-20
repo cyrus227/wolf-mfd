@@ -1,6 +1,6 @@
 import {
   AlertEvent, AlertLevel, AppSettings, TelemetrySnapshot, VoiceCueKey,
-  VOICE_CUES, resolveThresholds,
+  VOICE_CUES, isTelemetryGated, resolveThresholds,
 } from '../../shared/types';
 
 // 警報規則引擎：門檻（per-ship profile fallback）、debounce、cooldown、
@@ -156,6 +156,8 @@ export class AlertEngine {
   }
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
+    // 5.0 gating：主選單/載入中/暫停選單不產生任何警報（連帶無語音/疊加層）。
+    if (isTelemetryGated(snapshot)) return [];
     const out: AlertEvent[] = [];
     const t = resolveThresholds(settings, snapshot.shipName);
     const s = snapshot.ship;

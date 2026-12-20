@@ -4,7 +4,7 @@ import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
 import { Bookmark, Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState,
-  defaultSettings, emptySnapshot,
+  defaultSettings, emptySnapshot, isTelemetryGated, telemetryStandbyLabel,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
 import { defaultUpdateStatus } from '../../shared/updater';
@@ -22,7 +22,7 @@ const fallbackState = (): AppState => ({
   snapshot: emptySnapshot(),
   settings: defaultSettings(),
   connection: {
-    grpcState: 'no-proto', grpcMessage: '瀏覽器預覽模式（無 Electron IPC），使用本機 Simulator',
+    grpcState: 'auth-required', grpcMessage: '瀏覽器預覽模式（無 Electron IPC），使用本機 Simulator',
     gameLogState: 'not-found', gameLogPath: '', gameLogMessage: '瀏覽器預覽模式',
     customAudioDir: '(Electron userData)/custom-audio', userDataDir: '(Electron userData)',
   },
@@ -67,7 +67,7 @@ export function App() {
     if (window.mfdApi) {
       const off = window.mfdApi.onState((next) => {
         setState(next);
-        if (next.newAlerts.length) voiceEngine.enqueueAlerts(next.newAlerts, next.settings);
+        if (next.newAlerts.length && !isTelemetryGated(next.snapshot)) voiceEngine.enqueueAlerts(next.newAlerts, next.settings);
       });
       void window.mfdApi.notifyReady(); // 語音引擎已訂閱，main 可補送連線問候
       return off;
@@ -91,6 +91,8 @@ export function App() {
 
   const snap = state.snapshot;
   const effectiveTab = tab === 'auto' ? (snap.inShip ? 'ship' : 'suit') : tab;
+  const standbyLabel = telemetryStandbyLabel(snap);
+  const mfdStandby = standbyLabel !== null && (effectiveTab === 'ship' || effectiveTab === 'suit');
   const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
     { id: 'auto', label: 'AUTO', icon: <MonitorSmartphone size={14} /> },
     { id: 'ship', label: 'SHIP MFD', icon: <Crosshair size={14} /> },
@@ -187,7 +189,13 @@ export function App() {
         </nav>
       </header>
 
-      <main className={`content${fitPage ? ' content-fit' : ''}`}>
+      <main className={`content${fitPage ? ' content-fit' : ''}${mfdStandby ? ' mfd-standby' : ''}`}>
+        {mfdStandby && (
+          <div className="standby-banner" role="status" aria-live="polite">
+            <span className="standby-title">{standbyLabel}</span>
+            <small>進入遊戲後自動恢復；設定／飛行紀錄／網站分頁仍可使用。</small>
+          </div>
+        )}
         {effectiveTab === 'ship' && <ShipMfdView state={state} />}
         {effectiveTab === 'suit' && <SuitHudView state={state} />}
         {effectiveTab === 'recorder' && <RecorderView state={state} />}
