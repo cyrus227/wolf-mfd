@@ -1,9 +1,76 @@
-import { ShipState, SimulatorScenario, TelemetrySnapshot, emptySnapshot } from './types';
+import {
+  OperatorMode, QuantumTravelInfo, ShipState, SimulatorScenario, TelemetrySnapshot, emptySnapshot,
+} from './types';
 
 // 內建模擬器：未連上遊戲也能完整驗收 MFD / HUD / 語音 / 疊加層。
 // simAttitude 僅模擬器提供，UI 必須標示 SIM ONLY；live 資料沒有 pitch/roll。
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** 5.0 護盾 fixture：0/1(bubble)/2(前後)/4(象限) 面，level 為整體百分比。 */
+export function simShieldFaces(count: 0 | 1 | 2 | 4, level = 90): { shields: number[]; shieldLevelPercent: number | null } {
+  if (count === 0) return { shields: [], shieldLevelPercent: null };
+  const offsets = [0, -6, 4, -3];
+  const shields = Array.from({ length: count }, (_, i) => clamp(level + offsets[i], 0, 100));
+  return { shields, shieldLevelPercent: clamp(level, 0, 100) };
+}
+
+/** 5.0 QT fixture：單一狀態的 quantumTravel（可覆寫欄位）。 */
+export function simQuantumTravel(
+  state: QuantumTravelInfo['state'], over: Partial<QuantumTravelInfo> = {},
+): QuantumTravelInfo {
+  return {
+    state,
+    spoolPercent: state === 'off' ? 0 : 100,
+    calibrationPercent: state === 'traveling' || state === 'cooldown' ? 100 : 0,
+    destinationName: state === 'aligning' || state === 'traveling' ? 'Daymar' : null,
+    etaSeconds: state === 'traveling' ? 40 : null,
+    remainingDistanceM: state === 'traveling' ? 12_000_000 : null,
+    ...over,
+  };
+}
+
+/**
+ * 5.0 QT 完整循環 fixture（60 秒）：idle -> aligning -> traveling（ETA/距離倒數）
+ * -> cooldown -> idle。abort=true 時 aligning 中途中止回 idle。
+ */
+export function simQtCycle(tSec: number, abort = false): QuantumTravelInfo {
+  const t = ((tSec % 60) + 60) % 60;
+  if (t < 5) return simQuantumTravel('idle', { spoolPercent: 100 });
+  if (t < 15) {
+    if (abort && t >= 10) return simQuantumTravel('idle', { spoolPercent: 40 });
+    const r = (t - 5) / 10;
+    return simQuantumTravel('aligning', {
+      spoolPercent: clamp(r * 100, 0, 100), calibrationPercent: clamp(r * 100, 0, 100),
+    });
+  }
+  if (abort) return simQuantumTravel('idle', { spoolPercent: 40 });
+  if (t < 55) {
+    const eta = 55 - t;
+    return simQuantumTravel('traveling', {
+      etaSeconds: eta, remainingDistanceM: eta * 300_000,
+    });
+  }
+  return simQuantumTravel('cooldown', { spoolPercent: 0, calibrationPercent: 0 });
+}
+
+/** SCM <-> NAV 切換 fixture（20 秒一循環，NAV 段帶 QT aligning/traveling）。 */
+export function simNavScmSwap(tSec: number): {
+  masterMode: string; masterModeSpooled: boolean;
+  quantumTravel: QuantumTravelInfo; operatorMode: OperatorMode;
+} {
+  const t = ((tSec % 20) + 20) % 20;
+  if (t < 10) {
+    return {
+      masterMode: 'SCM', masterModeSpooled: true,
+      quantumTravel: simQuantumTravel('idle'), operatorMode: 'flight',
+    };
+  }
+  return {
+    masterMode: 'NAVIGATION', masterModeSpooled: true,
+    quantumTravel: simQtCycle(t - 10 + 5), operatorMode: 'quantum_navigation',
+  };
+}
 
 type ShipExtras = Pick<ShipState,
   'annunciators' | 'manufacturer' | 'vehicleType' | 'isLanded' | 'lightsEnabled'
@@ -56,6 +123,7 @@ export class Simulator {
     const t = (now - this.startedAt) / 1000; // 秒
     const snap = emptySnapshot(now);
     snap.source = 'simulator';
+    snap.schemaVersion = 'sc-5.0.0';
     snap.connected = true;
     snap.hz = 20;
     snap.walletAuec = this.walletAuec;
@@ -71,7 +139,7 @@ export class Simulator {
       oxygenPercent: 88,
       hydrationPercent: clamp(74 - t * 0.02, 0, 100),
       nutritionPercent: clamp(68 - t * 0.012, 0, 100),
-      locomotion: 'seated', crewRole: 'pilot', intoxicationLevel: 0,
+      locomotion: 'seated', crewRole: 'pilot', intoxicationLevel: 0, operatorMode: 'flight',
     };
     snap.environment = {
       gravityG: 0.98, pressureKpa: 84, ambientTempC: 18, radiation: 4, radiationLabel: 'LOW',
@@ -91,12 +159,13 @@ export class Simulator {
           speedMps: 185 + wave2 * 25,
           gForce: 1.1 + Math.abs(wave) * 0.6,
           shields: [clamp(88 + t * 0.2, 0, 100), clamp(84 + t * 0.2, 0, 100), clamp(92 + t * 0.2, 0, 100), clamp(86 + t * 0.2, 0, 100)], // 護盾回復中，估算列 ETA 有值
-          hullPercent: 100,
+          shieldLevelPercent: 88, hullPercent: 100,
           h2FuelPercent: clamp(76 - t * 0.01, 0, 100),
           qtFuelPercent: 64,
           boostPercent: 82,
-          gearDown: false, vtol: false, masterMode: 'SCM',
-          quantumReady: false, quantumActive: false, missileLock: false,
+          gearDown: false, vtol: false, masterMode: 'SCM', masterModeSpooled: true,
+          quantumTravel: simQuantumTravel('idle'),
+          quantumReady: true, quantumActive: false, missileLock: false,
           subsystems: [
             { name: 'Weapons', on: true }, { name: 'Shields', on: true },
             { name: 'Thrusters', on: true }, { name: 'Lights', on: false },
@@ -120,10 +189,11 @@ export class Simulator {
           speedMps: diving ? 265 : 190,
           gForce: diving ? 1.4 : 4.8,
           shields: [92, 90, 94, 91],
-          hullPercent: 98,
+          shieldLevelPercent: 92, hullPercent: 98,
           h2FuelPercent: clamp(58 - t * 0.03, 0, 100), qtFuelPercent: 51, boostPercent: 44,
-          gearDown: false, vtol: false, masterMode: 'SCM',
-          quantumReady: false, quantumActive: false, missileLock: false,
+          gearDown: false, vtol: false, masterMode: 'SCM', masterModeSpooled: true,
+          quantumTravel: simQuantumTravel('idle'),
+          quantumReady: true, quantumActive: false, missileLock: false,
           subsystems: [
             { name: 'Weapons', on: true }, { name: 'Shields', on: true },
             { name: 'Thrusters', on: true }, { name: 'Lights', on: true },
@@ -153,11 +223,13 @@ export class Simulator {
           speedMps: 320 + wave2 * 60,
           gForce: 3.2 + Math.abs(wave) * 4.5,
           shields: [clamp(95 - dmg, 2, 100), clamp(88 - dmg * 0.8, 2, 100), clamp(99 - dmg * 0.5, 2, 100), clamp(90 - dmg * 0.7, 2, 100)],
+          shieldLevelPercent: clamp(93 - dmg * 0.7, 2, 100),
           hullPercent: clamp(100 - Math.max(0, dmg - 40) * 1.2, 8, 100),
           h2FuelPercent: clamp(44 - t * 0.05, 0, 100),
           qtFuelPercent: 38, boostPercent: clamp(70 - t * 0.4, 0, 100),
-          gearDown: false, vtol: false, masterMode: 'SCM',
-          quantumReady: false, quantumActive: false,
+          gearDown: false, vtol: false, masterMode: 'SCM', masterModeSpooled: true,
+          quantumTravel: simQuantumTravel('idle'),
+          quantumReady: true, quantumActive: false,
           missileLock: Math.sin(t / 4) > 0.55,
           subsystems: [
             { name: 'Weapons', on: true }, { name: 'Shields', on: true },
@@ -181,6 +253,7 @@ export class Simulator {
           }),
         };
         snap.character.heartRateBpm = Math.round(104 + wave * 10);
+        snap.character.operatorMode = 'combat';
         break;
       }
       case 'onfoot_normal': {
@@ -192,6 +265,7 @@ export class Simulator {
         snap.character.nutritionPercent = clamp(72 - t * 0.03, 0, 100);
         snap.character.locomotion = 'walking';
         snap.character.crewRole = null;
+        snap.character.operatorMode = null;
         snap.environment = { gravityG: 0.92, pressureKpa: 61, ambientTempC: 12, radiation: 6, radiationLabel: 'LOW', breathableAtmosphere: true };
         break;
       }
@@ -206,7 +280,7 @@ export class Simulator {
           oxygenPercent: clamp(21 - t * 0.06, 2, 100),
           hydrationPercent: 16,
           nutritionPercent: 14,
-          locomotion: 'running', crewRole: null, intoxicationLevel: 12,
+          locomotion: 'running', crewRole: null, intoxicationLevel: 12, operatorMode: null,
         };
         snap.environment = { gravityG: 0.34, pressureKpa: 3, ambientTempC: -68, radiation: 86, radiationLabel: 'HIGH', breathableAtmosphere: false };
         break;

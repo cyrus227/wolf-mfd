@@ -106,6 +106,9 @@ export function resolveModularClips(
     case 'nutrition_low': return ['nutrition', 'low'];
     case 'health_low': return ['health', 'low'];
     case 'countermeasures_low': return ['countermeasures', 'low'];
+    case 'qt_aligning': return ['quantum', 'aligning'];
+    case 'qt_traveling': return ['quantum', 'traveling'];
+    case 'qt_cooldown': return ['quantum', 'cooldown'];
     case 'braking_margin_low': return ['braking_margin', 'low'];
     case 'radiation_warning': return ['radiation', 'warning'];
     case 'high_g': return ['high_g', 'warning'];

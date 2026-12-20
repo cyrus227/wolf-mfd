@@ -1,10 +1,12 @@
-import type { TelemetrySnapshot } from './types/telemetry';
+import { isNavMasterMode, type TelemetrySnapshot } from './types/telemetry';
+
+export { isNavMasterMode };
 import type { Thresholds } from './types/settings';
 
-// 4.10.3 LIVE 推斷（純函數、僅供 UI 顯示與 Spotlight）：
-// masterMode / quantumActive 在 4.10.3 gRPC 缺欄位時，以 annunciators +
-// 護盾子系統 + 速度凍結等可觀測訊號保守推斷。推斷值絕不寫回
-// TelemetrySnapshot.ship.*，因此不觸發任何語音警報（AlertEngine 只看快照）。
+// Flight 推斷（純函數、僅供 UI 顯示與 Spotlight）：
+// 5.0 native masterMode / quantumTravel / operatorMode 存在時直接使用（inferred=false）；
+// 缺欄位時才以 annunciators + 護盾子系統 + 速度凍結等可觀測訊號保守推斷。
+// 推斷值絕不寫回 TelemetrySnapshot.ship.*，因此不觸發任何語音警報（AlertEngine 只看快照）。
 
 export interface InferredFlightState {
   /** 直接值或推斷值（'NAV' / 'SCM'）；無法判定 null。 */
@@ -59,7 +61,10 @@ export function inferFlightState(
 
   let quantumActive: boolean | null;
   let quantumInferred = false;
-  if (s.quantumActive !== null || s.quantumReady !== null) {
+  if (s.quantumTravel !== null) {
+    // 5.0 native：traveling 才算 active，退役速度凍結推斷。
+    quantumActive = s.quantumTravel.state === 'traveling';
+  } else if (s.quantumActive !== null || s.quantumReady !== null) {
     quantumActive = s.quantumActive;
   } else if (
     qdrvActive && thrActive && allOff && speedFrozen
@@ -142,6 +147,17 @@ export function resolveFlightPhase(
   }
 
   const s = snap.ship;
+  // 5.0 native operator_mode 直接驅動 Spotlight（inShip 時）；inactive/缺席走既有解析。
+  const op = snap.inShip === true ? snap.character.operatorMode : null;
+  if (op === 'combat' || op === 'missile' || op === 'turret') {
+    return { phase: 'combat', activePanels: ['shield', 'cockpit'] };
+  }
+  if (op === 'quantum_navigation') {
+    return { phase: 'quantum', activePanels: ['cockpit', 'shield'] };
+  }
+  if (op === 'mining' || op === 'salvage' || op === 'scanning' || op === 'refuel') {
+    return { phase: 'cruise', activePanels: ['cockpit', 'flight'] };
+  }
   const combat = s.missileLock === true
     || (s.annunciators.misl !== null && ALERT_LAMPS.includes(s.annunciators.misl))
     || (s.annunciators.hit !== null && ALERT_LAMPS.includes(s.annunciators.hit))
@@ -156,11 +172,10 @@ export function resolveFlightPhase(
     || (s.radarAltitudeM !== null && s.radarAltitudeM < 300);
   if (takeoffLanding) return { phase: 'takeoff_landing', activePanels: ['flight', 'cockpit'] };
 
-  const isNav = (v: string | null): boolean => v !== null && v.trim().toUpperCase() === 'NAV';
   const quantum = s.quantumActive === true
     || inferred.quantumActive === true
-    || isNav(s.masterMode)
-    || isNav(inferred.masterMode);
+    || isNavMasterMode(s.masterMode)
+    || isNavMasterMode(inferred.masterMode);
   if (quantum) return { phase: 'quantum', activePanels: ['cockpit', 'shield'] };
 
   return { phase: 'cruise', activePanels: ['flight', 'shield'] };

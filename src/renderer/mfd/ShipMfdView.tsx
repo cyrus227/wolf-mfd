@@ -1,10 +1,44 @@
 import React, { useRef } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
-import { AppState, fmtNum, resolveThresholds } from '../../shared/types';
+import { AppState, fmtNum, resolveThresholds, shouldShowQtPanel } from '../../shared/types';
 import { Bar } from './components';
 import {
   SpeedFreezeTracker, SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
 } from '../../shared/flightInference';
+
+
+/** 護盾面標籤（5.0 官方順序 Front/Back/Left/Right；異常面數 A/B/C...）。 */
+export function shieldFaceLabels(count: number): { en: string; zh: string }[] {
+  if (count === 4) {
+    return [
+      { en: 'FRONT', zh: '前' }, { en: 'REAR', zh: '後' },
+      { en: 'LEFT', zh: '左' }, { en: 'RIGHT', zh: '右' },
+    ];
+  }
+  if (count === 2) return [{ en: 'FRONT', zh: '前' }, { en: 'REAR', zh: '後' }];
+  if (count === 1) return [{ en: 'BUBBLE', zh: '全向護盾' }];
+  return Array.from({ length: count }, (_, i) => {
+    const letter = String.fromCharCode(65 + i);
+    return { en: letter, zh: letter };
+  });
+}
+
+/** QT ETA 格式：null -> --；>=60 秒 MM:SS；否則 Xs。 */
+export function formatQtEta(sec: number | null): string {
+  if (sec === null || !Number.isFinite(sec)) return '--';
+  const total = Math.max(0, Math.round(sec));
+  if (total < 60) return `${total}s`;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** QT 剩餘距離格式：null -> --；Mkm / km / m。 */
+export function formatQtDistance(m: number | null): string {
+  if (m === null || !Number.isFinite(m)) return '--';
+  const abs = Math.abs(m);
+  if (abs >= 1_000_000) return `${(m / 1_000_000).toFixed(2)} Mkm`;
+  if (abs >= 1000) return `${(m / 1000).toFixed(1)} km`;
+  return `${Math.round(m)} m`;
+}
 
 export function ShipMfdView({ state }: { state: AppState }) {
   const snap = state.snapshot;
@@ -19,8 +53,8 @@ export function ShipMfdView({ state }: { state: AppState }) {
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };
   const est = snap.estimates;
   const boolText = (v: boolean | null, on: string, off: string) => (v === null ? '--' : v ? on : off);
-  // 4.10 LIVE 無護盾/船體/Master Mode 等 5.0 欄位；live 缺值時註明，避免誤認故障
-  const liveMissing = snap.source === 'grpc';
+  // 5.0 schema 已提供護盾/船體/Master Mode/QT：不再標 4.10.3 不支援，缺值只顯示 --/N/A。
+  const liveMissing = snap.source === 'grpc' && snap.schemaVersion !== 'sc-5.0.0';
   const liveNote = <span className="unsupported-badge">4.10.3 不支援</span>;
   const annunciatorLamps = ([
     ['PWR', s.annunciators.pwr], ['WPN', s.annunciators.wpn], ['THR', s.annunciators.thr],
@@ -107,24 +141,95 @@ export function ShipMfdView({ state }: { state: AppState }) {
 
       <section className={`panel shield-panel${spot('shield')}`}>
         <h2><Shield size={15} /> 護盾 / 船體 / 燃料</h2>
-        <div className="label fit-mb">護盾面 SHIELD FACES（方向未確認，標示 A–D）</div>
-        {s.shields.length === 0
-          ? <p className="note unsupported-cell">護盾資料 N/A {liveMissing && liveNote}</p>
-          : (
-            <div className="shield-grid">
-              {s.shields.slice(0, 8).map((v, i) => (
-                <div className="shield-face" key={i}>
-                  <div className="face-label">FACE {String.fromCharCode(65 + i)}</div>
-                  <div
-                    className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
-                    style={v < t.shieldCriticalPercent ? undefined : { color: v < t.shieldLowPercent ? 'var(--amber)' : 'var(--cyan)' }}>
-                    {Math.round(v)}%
-                  </div>
-                  <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
-                </div>
-              ))}
+        {shouldShowQtPanel(s) ? (
+          <div className="shield-qt-slot qt-slot" aria-label="Quantum travel">
+            <div className="slot-head">
+              <span className="label">量子航行 QT INFO</span>
+              <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
             </div>
-          )}
+            <div className="qt-destination">{s.quantumTravel?.destinationName ?? '--'}</div>
+            <div className="value-row"><span className="label">Spool</span>
+              <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.spoolPercent)}%` : '--'}</b></div>
+            <Bar value={s.quantumTravel?.spoolPercent ?? null} warnBelow={0} critBelow={0} />
+            <div className="value-row"><span className="label">Calibration</span>
+              <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.calibrationPercent)}%` : '--'}</b></div>
+            <Bar value={s.quantumTravel?.calibrationPercent ?? null} warnBelow={0} critBelow={0} />
+            <div className="qt-meta-grid">
+              <div><div className="label">ETA</div>
+                <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}</b></div>
+              <div><div className="label">剩餘距離</div>
+                <b>{formatQtDistance(s.quantumTravel?.remainingDistanceM ?? null)}</b></div>
+            </div>
+          </div>
+        ) : (
+          <div className="shield-qt-slot shield-slot" aria-label="Shield health">
+            <div className="slot-head">
+              <span className="label">護盾 SHIELD HEALTH</span>
+              <span className="shield-level-badge">
+                {s.shieldLevelPercent === null ? '--' : `${Math.round(s.shieldLevelPercent)}%`}
+              </span>
+            </div>
+            {s.shields.length === 0 ? (
+              s.shieldLevelPercent !== null ? (
+                <div className="shield-bubble">
+                  <div className="face-label">OVERALL 整體</div>
+                  <div className={`face-val${s.shieldLevelPercent < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                    style={s.shieldLevelPercent < t.shieldCriticalPercent ? undefined
+                      : { color: s.shieldLevelPercent < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
+                    {Math.round(s.shieldLevelPercent)}%
+                  </div>
+                  <Bar value={s.shieldLevelPercent} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                </div>
+              ) : (
+                <p className="note unsupported-cell">護盾資料 N/A {liveMissing && liveNote}</p>
+              )
+            ) : s.shields.length === 4 ? (
+              <div className="shield-quadrant">
+                {[0, 2, 3, 1].map((i) => {
+                  const v = s.shields[i];
+                  const label = shieldFaceLabels(4)[i];
+                  const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
+                  return (
+                    <div
+                      className={`shield-face quad-${label.en.toLowerCase()}${weakest ? ' face-weakest' : ''}`}
+                      key={label.en}>
+                      <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>
+                      <div className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                        style={v < t.shieldCriticalPercent ? undefined
+                          : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
+                        {Math.round(v)}%
+                      </div>
+                      <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                    </div>
+                  );
+                })}
+                <svg className="shield-ship" viewBox="0 0 60 60" aria-hidden="true">
+                  <polygon points="30,4 38,24 52,44 40,40 36,54 24,54 20,40 8,44 22,24"
+                    fill="none" stroke="var(--cyan-line)" strokeWidth="1.5" />
+                  <circle cx="30" cy="30" r="3" fill="var(--cyan)" />
+                </svg>
+              </div>
+            ) : (
+              <div className={s.shields.length === 1 ? 'shield-bubble-wrap' : 'shield-grid'}>
+                {s.shields.slice(0, 8).map((v, i) => {
+                  const label = shieldFaceLabels(s.shields.length)[i];
+                  const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
+                  return (
+                    <div className={`shield-face${weakest ? ' face-weakest' : ''}`} key={i}>
+                      <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>
+                      <div className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                        style={v < t.shieldCriticalPercent ? undefined
+                          : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
+                        {Math.round(v)}%
+                      </div>
+                      <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <div className="fit-mt">
           <div className={`value-row${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}><span className="label">船體 HULL</span>
             <b className={s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent ? 'crit-glow' : undefined}>
@@ -177,8 +282,10 @@ export function ShipMfdView({ state }: { state: AppState }) {
             },
             {
               label: '量子 QT',
-              value: inferred.quantumActive === true ? 'ACTIVE'
-                : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
+              value: s.quantumTravel && s.quantumTravel.state !== 'idle' && s.quantumTravel.state !== 'off'
+                ? s.quantumTravel.state.toUpperCase()
+                : inferred.quantumActive === true ? 'ACTIVE'
+                  : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
               on: s.quantumReady === true || s.quantumActive === true
                 || inferred.quantumActive === true,
               na: liveMissing && s.quantumReady === null && !s.quantumActive
@@ -215,6 +322,11 @@ export function ShipMfdView({ state }: { state: AppState }) {
           </span>
         </div>
         <div className="cockpit-flags">
+          {snap.character.operatorMode !== null && (
+            <span className="flag-badge flag-on operator-badge">
+              OPERATOR {snap.character.operatorMode.replace(/_/g, ' ').toUpperCase()}
+            </span>
+          )}
           <span className={s.doorsOpen === null ? 'flag-badge flag-null' : s.doorsOpen ? 'flag-badge flag-warn' : 'flag-badge'}>
             DOORS {s.doorsOpen === null ? '--' : s.doorsOpen ? 'OPEN' : 'CLOSED'}
           </span>

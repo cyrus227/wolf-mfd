@@ -8,7 +8,7 @@ import {
 // 只輸出「本次新觸發」的警報；語音逐條開關在派發層（renderer）再檢查一次。
 
 const COMBAT_KEYS = new Set<VoiceCueKey>([
-  'shields_low', 'shields_critical', 'hull_critical', 'pull_up', 'terrain',
+  'shields_low', 'shields_critical', 'shield_face_down', 'hull_critical', 'pull_up', 'terrain',
   'sink_rate', 'missile_lock', 'high_g', 'oxygen_critical', 'health_low', 'brake_now',
   'countermeasures_low', 'proximity_warning',
 ]);
@@ -97,6 +97,13 @@ export class AlertEngine {
   private gearRetractedAt = Number.NEGATIVE_INFINITY;
   // countermeasures_low：曾高於門檻才算「耗低」；離船/換船重置。
   private zeroMute = newZeroMuteGates();
+  // shield_face_down：逐面 >0 -> 0 邊緣（開機已 0 不播），逐面 20 秒 cooldown。
+  private prevShieldFaces: number[] | null = null;
+  private shieldFaceLastFired: number[] = [];
+  // QT cues：狀態轉換邊緣 + qt_t_minus 30/10 秒各一次（離開 traveling/換目的地重置）。
+  private prevQtState: string | null = null;
+  private qtTMinusFired = new Set<number>();
+  private qtDestination: string | null = null;
   private sawDecoyAbove3 = false;
   private sawNoiseAbove1 = false;
   private prevShipName: string | null = null;
@@ -115,6 +122,11 @@ export class AlertEngine {
     this.sawDecoyAbove3 = false;
     this.sawNoiseAbove1 = false;
     this.prevShipName = null;
+    this.prevShieldFaces = null;
+    this.shieldFaceLastFired = [];
+    this.prevQtState = null;
+    this.qtTMinusFired.clear();
+    this.qtDestination = null;
     this.zeroMute = newZeroMuteGates();
   }
 
@@ -157,7 +169,13 @@ export class AlertEngine {
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
     // 5.0 gating：主選單/載入中/暫停選單不產生任何警報（連帶無語音/疊加層）。
-    if (isTelemetryGated(snapshot)) return [];
+    // 邊緣追蹤照常同步，避免解除 gating 後補播暫停期間的 stale 轉換。
+    if (isTelemetryGated(snapshot)) {
+      this.prevShieldFaces = snapshot.ship.shields.length ? [...snapshot.ship.shields] : null;
+      this.prevQtState = snapshot.ship.quantumTravel?.state ?? null;
+      if (this.prevQtState !== 'traveling') this.qtTMinusFired.clear();
+      return [];
+    }
     const out: AlertEvent[] = [];
     const t = resolveThresholds(settings, snapshot.shipName);
     const s = snapshot.ship;
@@ -169,11 +187,18 @@ export class AlertEngine {
     if (snapshot.inShip === false) {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
+      this.prevShieldFaces = null;
+      this.prevQtState = null;
+      this.qtTMinusFired.clear();
     }
     if (snapshot.shipName !== null && this.prevShipName !== null
       && snapshot.shipName !== this.prevShipName) {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
+      this.prevShieldFaces = null;
+      this.shieldFaceLastFired = [];
+      this.prevQtState = null;
+      this.qtTMinusFired.clear();
     }
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
@@ -223,6 +248,67 @@ export class AlertEngine {
           this.shieldRestoredSince = null;
         }
       }
+
+      // shield_face_down（5.0 方向護盾）：逐面 >0 -> <=0 才播，開機/首次觀測已 0 不播。
+      const faces = s.shields;
+      if (this.prevShieldFaces !== null) {
+        const dirEn = faces.length === 4 ? ['Front', 'Rear', 'Left', 'Right']
+          : faces.length === 2 ? ['Front', 'Rear'] : null;
+        const dirZh = faces.length === 4 ? ['前', '後', '左', '右']
+          : faces.length === 2 ? ['前', '後'] : null;
+        for (let i = 0; i < Math.min(faces.length, this.prevShieldFaces.length); i++) {
+          if (this.prevShieldFaces[i] > 0 && faces[i] <= 0
+            && now - (this.shieldFaceLastFired[i] ?? Number.NEGATIVE_INFINITY) >= 20000) {
+            this.shieldFaceLastFired[i] = now;
+            const speech = faces.length === 1 ? 'Shields down.'
+              : dirEn ? `${dirEn[i]} shield down.`
+                : `Shield ${String.fromCharCode(65 + i)} down.`;
+            const clip = faces.length === 1 ? 'shields_down'
+              : dirEn ? `shield_${dirEn[i].toLowerCase()}_down`
+                : `shield_${String.fromCharCode(97 + i)}_down`;
+            const alert = makeAlert('shield_face_down', 'CRITICAL',
+              faces.length === 1 ? '護盾失效' : `${dirZh ? dirZh[i] : String.fromCharCode(65 + i)}護盾面失效`,
+              0, now);
+            alert.speechEnOverride = speech;
+            alert.voiceClips = [clip];
+            out.push(alert);
+          }
+        }
+      }
+      this.prevShieldFaces = faces.length ? [...faces] : null;
+
+      // QT 狀態轉換 + 到達倒數（5.0 quantum_travel）。
+      const qt = s.quantumTravel;
+      const qtState = qt?.state ?? null;
+      if (qtState !== null && this.prevQtState !== null && qtState !== this.prevQtState) {
+        if (qtState === 'aligning') out.push(makeAlert('qt_aligning', 'INFO', qt?.destinationName ?? '', null, now));
+        else if (qtState === 'traveling') out.push(makeAlert('qt_traveling', 'INFO', qt?.destinationName ?? '', null, now));
+        else if (qtState === 'cooldown') out.push(makeAlert('qt_cooldown', 'INFO', '', null, now));
+      }
+      if (qtState !== 'traveling') {
+        this.qtTMinusFired.clear();
+        this.qtDestination = qt?.destinationName ?? null;
+      } else if (qt) {
+        if (qt.destinationName !== this.qtDestination) {
+          this.qtTMinusFired.clear();
+          this.qtDestination = qt.destinationName;
+        }
+        if (qt.etaSeconds !== null) {
+          // 短跳躍首幀 eta<=10：30 秒標記已過，只播 10 秒（同 tick 不雙播）。
+          if (qt.etaSeconds <= 10 && !this.qtTMinusFired.has(10)) this.qtTMinusFired.add(30);
+          for (const thr of [30, 10]) {
+            if (qt.etaSeconds <= thr && !this.qtTMinusFired.has(thr)) {
+              this.qtTMinusFired.add(thr);
+              const alert = makeAlert('qt_t_minus', 'INFO',
+                `QT 到達倒數 ${thr} 秒`, qt.etaSeconds, now);
+              alert.speechEnOverride = `Quantum arrival in ${thr} seconds.`;
+              alert.voiceClips = [`qt_t_minus_${thr}`];
+              out.push(alert);
+            }
+          }
+        }
+      }
+      this.prevQtState = qtState;
 
       // 4.10.3 QT 燃料恆 0 = 無資料，gRPC live 不語音；Simulator 的 0 為真值照常警告。
       this.check(out, 'quantum_fuel_low', 'CAUTION',

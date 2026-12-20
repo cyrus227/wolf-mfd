@@ -4,7 +4,8 @@ import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import {
   AnnunciatorState, Annunciators, CountermeasuresState, GameState, GearDeploymentState,
-  IfcsState, TelemetrySnapshot, WeaponsState, emptySnapshot,
+  IfcsState, OperatorMode, QuantumTravelInfo, QuantumTravelState, TelemetrySnapshot,
+  WeaponsState, emptySnapshot,
 } from '../../shared/types';
 import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 
@@ -416,6 +417,41 @@ function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
   };
 }
 
+/** actor.state.operator_mode（5.0 ActorOperatorMode；10 reserved）→ OperatorMode；缺席/未知 null。 */
+export function operatorModeFrom(v: unknown): OperatorMode | null {
+  const st = asMappedEnum(v, 'actor_operator_mode_', {
+    1: 'inactive', 2: 'flight', 3: 'combat', 4: 'turret', 5: 'missile',
+    6: 'scanning', 7: 'mining', 8: 'quantum_navigation', 9: 'refuel', 11: 'salvage',
+  });
+  const known: OperatorMode[] = [
+    'inactive', 'flight', 'combat', 'turret', 'missile', 'scanning',
+    'mining', 'quantum_navigation', 'refuel', 'salvage',
+  ];
+  return st !== null && (known as string[]).includes(st) ? st as OperatorMode : null;
+}
+
+/**
+ * vehicle.state.quantum_travel（5.0 optional message）→ QuantumTravelInfo；
+ * 缺席/非物件回 null。state 未知/UNSPECIFIED 以 'off' 表示（不編造航行狀態）；
+ * optional destination/eta/remaining 缺席為 null，明確 0 保留 0。
+ */
+export function quantumTravelFrom(v: unknown): QuantumTravelInfo | null {
+  if (!isObj(v)) return null;
+  const st = asMappedEnum(v.state, 'quantum_travel_state_', {
+    1: 'off', 2: 'idle', 3: 'aligning', 4: 'traveling', 5: 'cooldown',
+  });
+  const known: QuantumTravelState[] = ['off', 'idle', 'aligning', 'traveling', 'cooldown'];
+  const dest = isObj(v.destination) ? asStr(v.destination.display_name ?? v.destination.displayName) : null;
+  return {
+    state: st !== null && (known as string[]).includes(st) ? st as QuantumTravelState : 'off',
+    spoolPercent: ratioPct(v.spool_ratio ?? v.spoolRatio) ?? 0,
+    calibrationPercent: ratioPct(v.calibration_ratio ?? v.calibrationRatio) ?? 0,
+    destinationName: dest,
+    etaSeconds: asNum(v.eta_seconds ?? v.etaSeconds),
+    remainingDistanceM: asNum(v.remaining_distance_m ?? v.remainingDistanceM),
+  };
+}
+
 /** game.state enum（字串或 numeric）→ GameState；未知/缺欄位 UNSPECIFIED。 */
 export function gameStateFrom(v: unknown): GameState {
   const st = asMappedEnum(v, 'game_state_', { 1: 'front_end', 2: 'loading', 3: 'in_game' });
@@ -482,12 +518,15 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     ?? pickNumber(msg, ['auec', 'wallet_auec', 'walletAuec', 'uec_balance', 'balance', 'credits', 'money']);
 
   const shieldsObj = getPath(vState, 'shields');
+  // 5.0 shields.level 與 faces 分開映射；faces 缺席維持 []（UI 以 level 顯示整體），
+  // 不再把 level 合成為單面，避免與 1-face bubble 混淆。
+  const shieldLevelPercent = isObj(shieldsObj) ? ratioPct(shieldsObj.level) : ratioPct(shieldsObj);
   let shields = shieldFaces(isObj(shieldsObj) ? shieldsObj.faces : undefined);
-  if (!shields.length) {
-    const level = ratioPct(isObj(shieldsObj) ? shieldsObj.level : shieldsObj);
-    if (level !== null) shields = [level];
+  if (!shields.length && !isObj(shieldsObj)) {
+    shields = pickNumberArray(vehicle ?? msg, ['shield_faces', 'shieldFaces', 'shield_percents']);
   }
-  if (!shields.length) shields = pickNumberArray(vehicle ?? msg, ['shield_faces', 'shieldFaces', 'shield_percents']);
+  const quantumTravel = quantumTravelFrom(getPath(vState, 'quantum_travel'));
+  const masterModeSpooled = asBool(getPath(vState, 'master_mode.spooled'));
 
   const boost = getPath(inst, 'boost');
   snap.ship = {
@@ -498,6 +537,7 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     speedMps: asNum(getPath(inst, 'speed')) ?? pickNumber(vehicle ?? msg, ['speed', 'speed_mps', 'speedMps', 'velocity_magnitude', 'ground_speed']),
     gForce: asNum(getPath(inst, 'g_meter')) ?? pickNumber(vehicle ?? msg, ['g_force', 'gForce', 'gforce', 'g_load']),
     shields,
+    shieldLevelPercent,
     hullPercent: isObj(vState) ? ratioPct(vState.health) : pct(pickNumber(vehicle ?? msg, ['hull_percent', 'hullPercent', 'hull_health', 'ship_health'])),
     h2FuelPercent: ratioPct(getPath(inst, 'hydrogen_fuel')) ?? pct(pickNumber(vehicle ?? msg, ['h2_fuel_percent', 'h2FuelPercent', 'hydrogen_fuel', 'fuel_percent', 'fuelPercent'])),
     // 5.0 quantum_fuel 為 optional：缺欄位 null，明確 0 = 空油箱保留 0%。
@@ -510,15 +550,26 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
     gearState: deploymentState(getPath(fState, 'gear')),
     vtol: deploymentBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
     masterMode: (() => {
+      const rawMasterMode = getPath(vState, 'master_mode');
+      // master_mode 為物件時只認 mode 欄位：UNSPECIFIED 經 asMappedEnum 回 null，
+      // 不可再 fallback asStr(rawMasterMode) 把原始 enum 字串漏出。
       const m = asMappedEnum(getPath(vState, 'master_mode.mode'), 'vehicle_master_mode_',
         { 1: 'navigation', 2: 'scm', 3: 'stealth' })
-        ?? asStr(getPath(vState, 'master_mode'))
+        ?? (isObj(rawMasterMode) ? null : asStr(rawMasterMode))
         ?? pickString(vehicle ?? msg, ['master_mode', 'masterMode', 'flight_mode', 'mode']);
-      return m === null ? null : m.toUpperCase();
+      return m === null || /unspecified/i.test(m) ? null : m.toUpperCase();
     })(),
-    quantumReady: asBool(getPath(vState, 'master_mode.spooled'))
-      ?? pickBool(vehicle ?? msg, ['quantum_ready', 'quantumReady', 'qt_ready', 'spool_complete', 'spooled']),
-    quantumActive: pickBool(vehicle ?? msg, ['quantum_active', 'quantumActive', 'in_quantum', 'quantum_travel']),
+    masterModeSpooled,
+    quantumTravel,
+    // quantumReady：有 quantum_travel 時 idle 且 spool>=99；缺席 fallback master_mode.spooled。
+    quantumReady: quantumTravel !== null
+      ? quantumTravel.state === 'idle' && quantumTravel.spoolPercent >= 99
+      : masterModeSpooled
+        ?? pickBool(vehicle ?? msg, ['quantum_ready', 'quantumReady', 'qt_ready', 'spool_complete', 'spooled']),
+    // quantumActive：僅 traveling（aligning 不算）；無 quantum_travel 時舊候選鍵 fallback。
+    quantumActive: quantumTravel !== null
+      ? quantumTravel.state === 'traveling'
+      : pickBool(vehicle ?? msg, ['quantum_active', 'quantumActive', 'in_quantum']),
     missileLock: missileFromAnnunciators(getPath(vState, 'annunciators'))
       ?? pickBool(vehicle ?? msg, ['missile_lock', 'missileLock', 'missile_warning', 'locked_by_missile']),
     subsystems: subsystemsFrom(getPath(vState, 'power')),
@@ -625,6 +676,7 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
         'actor_crew_role_', { 1: 'pilot', 2: 'gunner', 3: 'crew' }),
     intoxicationLevel: ratioPct(getPath(vitals, 'intoxication_level') ?? getPath(vitals, 'intoxication'))
       ?? pct(pickNumber(actor ?? msg, ['intoxication_level', 'intoxicationLevel', 'intoxication'])),
+    operatorMode: operatorModeFrom(getPath(actor, 'state.operator_mode')),
   };
   // events.events 含 ACTOR_DEAD（type 2 或字串含 ACTOR_DEAD）→ 死亡語音觸發。
   const eventList = getPath(msg, 'events.events');

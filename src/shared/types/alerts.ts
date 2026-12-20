@@ -13,7 +13,8 @@ export type VoiceCueKey =
   | 'radiation_warning' | 'overheat_warning' | 'hypothermia_warning' | 'health_low'
   | 'blueprint_drop_reminder'
   | 'ship_boarding_status' | 'deploy_landing_gear' | 'countermeasures_low'
-  | 'doors_open' | 'proximity_warning' | 'intoxication_warning' | 'player_death';
+  | 'doors_open' | 'proximity_warning' | 'intoxication_warning' | 'player_death'
+  | 'shield_face_down' | 'qt_t_minus' | 'qt_aligning' | 'qt_traveling' | 'qt_cooldown';
 
 /** 遊戲本身已有明確音效／播報的 cue：預設關閉，避免與遊戲雙聲；設定頁可手動重開。 */
 export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
@@ -25,6 +26,8 @@ export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
 /** 預設關閉的 cue：遊戲已播報者 + high_g + player_death（設定頁可手動開啟）。 */
 export const DEFAULT_OFF_CUES: ReadonlySet<VoiceCueKey> = new Set([
   ...GAME_DUPLICATED_CUES, 'high_g', 'player_death',
+  // 5.0 QT 狀態轉換 cue 預設關（遊戲已有 QT 音效）；qt_t_minus 倒數預設開。
+  'qt_aligning', 'qt_traveling', 'qt_cooldown',
 ]);
 
 export interface VoiceCueMeta {
@@ -76,6 +79,11 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'proximity_warning', labelZh: '碰撞警告', categoryZh: '飛船警報', speechEn: 'Collision alert.' },
   { key: 'intoxication_warning', labelZh: '醉酒警告', categoryZh: '徒步生存與環境', speechEn: 'Intoxication level critical.' },
   { key: 'player_death', labelZh: '死亡語音', categoryZh: '徒步生存與環境', speechEn: 'Vital signs lost.' },
+  { key: 'shield_face_down', labelZh: '護盾面失效（方向）', categoryZh: '飛船警報', speechEn: 'Shield down.' },
+  { key: 'qt_t_minus', labelZh: 'QT 到達倒數', categoryZh: '座艙狀態回報', speechEn: 'Quantum arrival imminent.' },
+  { key: 'qt_aligning', labelZh: 'QT 對準中', categoryZh: '座艙狀態回報', speechEn: 'Quantum aligning.' },
+  { key: 'qt_traveling', labelZh: 'QT 航行中', categoryZh: '座艙狀態回報', speechEn: 'Quantum traveling.' },
+  { key: 'qt_cooldown', labelZh: 'QT 冷卻中', categoryZh: '座艙狀態回報', speechEn: 'Quantum drive cooldown.' },
 ];
 
 export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';
