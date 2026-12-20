@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
 import {
   AppState, EMPTY_ACTIONS_STATE, TriggerActionResult, fmtNum,
@@ -100,6 +100,10 @@ export function ShipMfdView({ state }: { state: AppState }) {
   const slotById = new Map(resolvedSlots.map((r) => [r.slot.id, r]));
   const [actionBusy, setActionBusy] = useState(false);
   const [localResult, setLocalResult] = useState<TriggerActionResult | null>(null);
+  // 斷線（discovery 不可用）即清本機 feedback，不殘留舊結果。
+  useEffect(() => {
+    if (!actionsState.available) setLocalResult(null);
+  }, [actionsState.available]);
   const actionResult = localResult ?? actionsState.lastResult;
   const enableInput = (action: (typeof resolvedSlots)[number]['action']) => ({
     actionsEnabled: state.settings.actionsEnabled === true,

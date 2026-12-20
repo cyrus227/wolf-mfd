@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import {
   AppState, EMPTY_ACTIONS_STATE, TriggerActionResult,
@@ -23,6 +23,10 @@ export function ControlsView({ state }: { state: AppState }) {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [localResult, setLocalResult] = useState<TriggerActionResult | null>(null);
+  // 斷線（discovery 不可用）即清本機 feedback，不殘留舊結果。
+  useEffect(() => {
+    if (!actionsState.available) setLocalResult(null);
+  }, [actionsState.available]);
   const result = localResult ?? actionsState.lastResult;
   const resolved = resolveControlSlots(CONTROLS_TAB_SLOTS, actionsState.actions);
   const weapons = resolved.filter((r) => r.slot.group === 'weapons');

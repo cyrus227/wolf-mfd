@@ -622,7 +622,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .recorder-page, .settings-page { display: flex; flex-direction: column; gap: 14px; }
 .recorder-page .panel, .settings-page .panel, .website-page .panel { margin-bottom: 0; }
 .website-page { gap: 12px; }
-.recorder-page .btn, .website-page .btn, .settings-page .btn {
+.recorder-page .btn, .website-page .btn, .settings-page .btn, .controls-page .btn {
   font-family: var(--font-display); border-radius: 2px;
 }
 .panel-subhead { margin-top: 20px; }

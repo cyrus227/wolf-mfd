@@ -343,6 +343,62 @@ describe('GrpcTelemetryClient discovery / trigger', () => {
     expect(states.every((s) => s.actions.length === 0)).toBe(true);
   });
 
+  it('discovery 卡住時斷線重連：新世代重新發現，舊結果不覆寫不清旗標', async () => {
+    const calls: FakeCall[] = [];
+    const states: ActionsState[] = [];
+    const resolvers: ((v: unknown) => void)[] = [];
+    let listCalls = 0;
+    const client = new GrpcTelemetryClient(
+      () => undefined,
+      () => undefined,
+      {
+        createStream: () => {
+          const call = new FakeCall();
+          calls.push(call);
+          return call;
+        },
+        listTriggerableActions: () => {
+          listCalls += 1;
+          return new Promise((resolve) => { resolvers.push(resolve); });
+        },
+        onActionsUpdate: (s) => states.push(s),
+      },
+    );
+    const frame = {
+      header: { sequence: 1 },
+      game: { state: 'GAME_STATE_IN_GAME', menu_open: false },
+    };
+    client.start('127.0.0.1', 2942, 'test-passphrase-value');
+    calls[0].emit('data', frame); // 首幀自動發現，RPC 卡住不回
+    expect(listCalls).toBe(1);
+
+    // 斷線後重連：舊 in-flight 不得擋新世代的自動發現。
+    client.stop();
+    client.start('127.0.0.1', 2942, 'test-passphrase-value');
+    calls[calls.length - 1].emit('data', frame);
+    expect(listCalls).toBe(2);
+
+    // 舊 discovery 遲到完成：結果丟棄、不覆寫狀態、不清新世代 in-flight
+    //（併發 refresh 仍被擋，不發第三次 RPC）。
+    resolvers[0]({
+      actions: [{ action_name: 'v_vtol_toggle', category: 'vehicle', holdable: false }],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(states.every((s) => !s.available && s.actions.length === 0)).toBe(true);
+    await client.refreshActions();
+    expect(listCalls).toBe(2);
+
+    // 新世代 discovery 完成後正常推送。
+    resolvers[1]({
+      actions: [{ action_name: 'v_lights_toggle', category: 'vehicle', holdable: false }],
+    });
+    await vi.waitFor(() => expect(states[states.length - 1]?.available).toBe(true));
+    expect(states[states.length - 1].actions.map((a) => a.actionName))
+      .toEqual(['v_lights_toggle']);
+    client.stop();
+  });
+
   it('discovery 錯誤訊息遮蔽 passphrase', async () => {
     const client = new GrpcTelemetryClient(
       () => undefined,

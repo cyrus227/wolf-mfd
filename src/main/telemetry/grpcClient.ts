@@ -1073,6 +1073,7 @@ export class GrpcTelemetryClient {
 
   private resetActions(): void {
     this.discoveryStarted = false;
+    this.discoveryInFlight = false; // 舊 discovery 已失效，不得擋重連後的新發現
     this.discoveryGeneration += 1; // 使進行中的 discovery 結果失效
     if (this.actionsState !== EMPTY_ACTIONS_STATE) {
       this.pushActions(EMPTY_ACTIONS_STATE);
@@ -1160,7 +1161,10 @@ export class GrpcTelemetryClient {
       this.pushActions(state);
       return state;
     } finally {
-      this.discoveryInFlight = false;
+      // 僅本世代可清旗標：斷線後遲到的舊 discovery 不得清掉新世代的 in-flight。
+      if (generation === this.discoveryGeneration) {
+        this.discoveryInFlight = false;
+      }
     }
   }
 
