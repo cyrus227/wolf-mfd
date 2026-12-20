@@ -2,17 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { AppSettings, AppState, UserCfgWriteResult, WizardReport } from '../../../shared/types';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 
-const USER_CFG_GUIDE = `# Star Citizen Telemetry 啟用方式（依版本不同，未文件化 API 可能變動）
-# 4.10 LIVE：設定環境變數後啟動遊戲
-GRPC_CLIENT_SERVER_ENABLED=true
-# 預設 port 2942（本程式設定頁可調整 host/port）
-
-# 5.0 PTU：在 USER.cfg 加入
+const USER_CFG_GUIDE = `# Star Citizen 5.0 Game Telemetry 啟用方式
+# 1. 遊戲內 Options > Comms, FOIP, VR & Head Tracking > Game Telemetry：
+#    啟用 Telemetry、保持 Local Only，複製 passphrase 貼到上方欄位。
+#    警告：External 模式會把未加密的 passphrase 與 Telemetry 暴露在
+#    區域網路上，請勿啟用（保持 server.game.telemetry.external = 0）。
+# 2. USER.cfg 加入（加入後重啟遊戲）：
 server.game.telemetry.enabled = 1
-
-# 頂欄 Region / Shard 顯示（USER.cfg 加入後重啟遊戲）：
 server.game.telemetry.debug.displayinfo = 1
-# 無此 cvar 時改由 Game.log 解析 shard，解析不到顯示 Shard --。
+grpc.client.server.port = 2942
+# displayinfo 供頂欄 Region / Shard 顯示；無此 cvar 時改由 Game.log 解析。
 
 # 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。`;
 
@@ -50,6 +49,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
     const t = setInterval(check, 5000);
     return () => { alive = false; clearInterval(t); };
   }, []);
+  const [passphraseDraft, setPassphraseDraft] = useState(s.telemetryPassphrase);
   const [cfgBusy, setCfgBusy] = useState(false);
   const writeDisplayInfo = async () => {
     setCfgBusy(true);
@@ -61,9 +61,9 @@ export function ConnectionSection({ settings, connection, localization, snapshot
       <CollapsiblePanel title="連線與日誌 CONNECTION" {...connectionPanel}>
         <h2 className="panel-subhead panel-subhead-tight">Telemetry 連線精靈</h2>
         <p className="note">
-          逐步唯讀檢查：環境變數 → 埠偵測 → 外部 .proto 格式 → gRPC 狀態。
-          本程式不內建、不產生 .proto，也不讀取遊戲程序；.proto 請在本機自行準備後於下方指定路徑。
-          步驟 1 只檢查 Wolf MFD 的啟動環境，不等於遊戲程序的環境。
+          逐步唯讀檢查：USER.cfg 安全設定 → 埠偵測 → passphrase → gRPC 狀態。
+          本程式內建官方 SDK sc-5.0.0 .proto，不需指定路徑，也不讀取遊戲程序。
+          passphrase 只保存在本機設定，不會寫入 log 或經橋接傳出。
         </p>
         <div className="action-row action-row-compact">
           <button className="btn primary" disabled={wizardBusy} onClick={() => void runWizard()}>
@@ -73,8 +73,8 @@ export function ConnectionSection({ settings, connection, localization, snapshot
             重新連線並檢查
           </button>
           <button className="btn" disabled={cfgBusy || gameRunning} onClick={() => void writeDisplayInfo()}
-            title={gameRunning ? '遊戲執行中，請先關閉遊戲' : '備份 USER.cfg.bak 後加入 server.game.telemetry.debug.displayinfo = 1，頂欄才會顯示 Region / Shard'}>
-            {cfgBusy ? '寫入中…' : gameRunning ? '請先關閉遊戲' : '一鍵寫入 USER.cfg（Shard 顯示）'}
+            title={gameRunning ? '遊戲執行中，請先關閉遊戲' : '備份 USER.cfg.bak 後加入 5.0 Telemetry 三行（enabled / displayinfo / port 2942）'}>
+            {cfgBusy ? '寫入中…' : gameRunning ? '請先關閉遊戲' : '一鍵寫入 USER.cfg（5.0 Telemetry）'}
           </button>
           {wizard && (
             <span className="note action-note">
@@ -114,13 +114,13 @@ export function ConnectionSection({ settings, connection, localization, snapshot
             onChange={(e) => update({ grpcPort: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
-          <label>外部 .proto 路徑（使用者自備，熱載入）<small>本程式不內建 CIG .proto；未設定或不符時降級 Simulator</small></label>
-          <input type="text" value={s.protoPath} placeholder="C:\path\to\telemetry.proto" className="text-input-lg mono-input"
-            onChange={(e) => update({ protoPath: e.target.value })} />
-          <button className="btn" onClick={async () => {
-            const p = await window.mfdApi?.pickFile('proto');
-            if (p) update({ protoPath: p });
-          }}>選擇檔案</button>
+          <label>Game Telemetry passphrase<small>Options &gt; Comms, FOIP, VR &amp; Head Tracking &gt; Game Telemetry 複製後貼上；只存本機，重新產生後須重新複製</small></label>
+          <input type="password" value={passphraseDraft} placeholder="貼上 passphrase" className="text-input-lg mono-input"
+            autoComplete="off" spellCheck={false}
+            onChange={(e) => setPassphraseDraft(e.target.value)} />
+          <button className="btn" onClick={() => update({ telemetryPassphrase: passphraseDraft.trim() })}>
+            儲存並重新連線
+          </button>
         </div>
         <div className="setting-row">
           <label>Game.log 路徑<small>{connection.gameLogMessage}</small></label>

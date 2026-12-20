@@ -951,3 +951,39 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);
   white-space: pre-wrap; word-break: break-all;
 }
+
+/* 5.0 gating standby（主選單/載入中/暫停選單）：MFD 內容變暗停用，頂欄導覽不受影響 */
+.content.mfd-standby { position: relative; }
+.content.mfd-standby > *:not(.standby-banner) {
+  opacity: 0.32;
+  filter: saturate(0.35);
+  pointer-events: none;
+}
+.standby-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 24px;
+  background: rgba(5, 9, 15, 0.55);
+}
+.standby-title {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 4vw, 34px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+  border: 1px solid var(--cyan-line);
+  border-radius: 2px;
+  background: var(--surface-panel);
+  padding: 14px 28px;
+}
+.standby-banner small { color: var(--text-secondary); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .content.mfd-standby > *:not(.standby-banner) { transition: none; }
+}

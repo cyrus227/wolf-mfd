@@ -116,6 +116,7 @@ describe('handleBridgeRequest', () => {
     expect(out.body).not.toContain('Game.log secret');
     expect(out.body).not.toContain(TOKEN);
     expect(out.body).not.toContain('protoPath');
+    expect(out.body).not.toContain('telemetryPassphrase');
   });
 
   it('GET /api/sessions 與未知端點 404', () => {

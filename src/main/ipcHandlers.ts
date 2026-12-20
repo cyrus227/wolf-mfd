@@ -9,8 +9,8 @@ import { ShipDataStore } from './shipDataStore';
 import { WindowHandles } from './windows';
 import { cancelSystemTts, speakSystemTts } from './systemTts';
 import { resolveCustomAudioFile } from './customAudio';
-import { buildWizardReport, probeTcp, validateProto } from './telemetry/connectionWizard';
-import { isGameRunning, writeDisplayInfoToUserCfg } from './userCfg';
+import { buildWizardReport, probeTcp } from './telemetry/connectionWizard';
+import { isGameRunning, readUserCfgExternal, writeDisplayInfoToUserCfg } from './userCfg';
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
 import { isValidBlackBoxId } from './blackbox';
 import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
@@ -75,10 +75,10 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     }
     if (
       partial.grpcHost !== undefined || partial.grpcPort !== undefined ||
-      partial.protoPath !== undefined || partial.gameLogPath !== undefined
+      partial.telemetryPassphrase !== undefined || partial.gameLogPath !== undefined
     ) {
-      if (JSON.stringify([before.grpcHost, before.grpcPort, before.protoPath, before.gameLogPath]) !==
-          JSON.stringify([next.grpcHost, next.grpcPort, next.protoPath, next.gameLogPath])) {
+      if (JSON.stringify([before.grpcHost, before.grpcPort, before.telemetryPassphrase, before.gameLogPath]) !==
+          JSON.stringify([next.grpcHost, next.grpcPort, next.telemetryPassphrase, next.gameLogPath])) {
         startConnections();
       }
     }
@@ -257,22 +257,11 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   ipcMain.handle('telemetry:wizardCheck', async () => {
     const s = settingsStore.settings;
     const tcp = await probeTcp(s.grpcHost, s.grpcPort, 2000);
-    let protoContent: string | null = null;
-    if (s.protoPath.trim()) {
-      try {
-        const fd = fs.openSync(s.protoPath.trim(), 'r');
-        try {
-          const buf = Buffer.alloc(256 * 1024);
-          const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
-          protoContent = buf.subarray(0, bytes).toString('utf8');
-        } finally { fs.closeSync(fd); }
-      } catch { protoContent = null; }
-    }
+    const detected = detectGameLogPath(s.gameLogPath);
     return buildWizardReport({
-      envValue: process.env.GRPC_CLIENT_SERVER_ENABLED,
       tcp, host: s.grpcHost, port: s.grpcPort,
-      protoPath: s.protoPath,
-      proto: validateProto(s.protoPath, protoContent),
+      passphraseSet: s.telemetryPassphrase.trim().length > 0,
+      userCfgExternal: readUserCfgExternal(detected || runtime.gameLogPath),
       grpcState: runtime.grpcStatus.state, grpcMessage: runtime.grpcStatus.message,
     });
   });

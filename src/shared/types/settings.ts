@@ -90,8 +90,8 @@ export interface AppSettings {
   autoWakeOnTelemetry: boolean;
   grpcHost: string;
   grpcPort: number;
-  /** 使用者自備外部 .proto 路徑；空字串 = 未設定，降級 Simulator。 */
-  protoPath: string;
+  /** 5.0 Game Telemetry passphrase（僅存本機 userData；勿外洩/勿入 log/橋接）。 */
+  telemetryPassphrase: string;
   gameLogPath: string;
   autoFlushSeconds: number;
   simulatorScenario: Nullable<SimulatorScenario>;
@@ -134,7 +134,7 @@ export function defaultSettings(): AppSettings {
     autoWakeOnTelemetry: true,
     grpcHost: '127.0.0.1',
     grpcPort: 2942,
-    protoPath: '',
+    telemetryPassphrase: '',
     gameLogPath: '',
     autoFlushSeconds: 30,
     simulatorScenario: null, // 啟動不載入模擬資料；使用者手動選情境才啟用
@@ -204,7 +204,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     autoWakeOnTelemetry: partial.autoWakeOnTelemetry ?? base.autoWakeOnTelemetry,
     grpcHost: partial.grpcHost ?? base.grpcHost,
     grpcPort: partial.grpcPort ?? base.grpcPort,
-    protoPath: partial.protoPath ?? base.protoPath,
+    telemetryPassphrase: typeof partial.telemetryPassphrase === 'string' ? partial.telemetryPassphrase.slice(0, 512) : '',
     gameLogPath: partial.gameLogPath ?? base.gameLogPath,
     autoFlushSeconds: partial.autoFlushSeconds ?? base.autoFlushSeconds,
     // 舊設定（無版本）強制關閉 Simulator 一次；遷移後手動啟用保留於本次執行，

@@ -1,11 +1,24 @@
 import * as fs from 'node:fs';
-// 除錯 log 格式化（純函式）：遮蔽 token 與個人路徑後輸出文字。
-export function redactDebugText(text: string): string {
-  return String(text ?? '')
-    .replace(/(token\s*[=:]\s*)\S+/gi, '$1<redacted>')
-    .replace(/Bearer\s+\S+/gi, 'Bearer <redacted>')
+// 除錯 log 格式化（純函式）：遮蔽 token、passphrase 與個人路徑後輸出文字。
+
+let activePassphrase = '';
+
+/** 登記目前使用的 telemetry passphrase，之後所有 debug 輸出一律遮蔽其值。 */
+export function setActivePassphraseForRedaction(passphrase: string): void {
+  activePassphrase = typeof passphrase === 'string' ? passphrase : '';
+}
+
+export function redactDebugText(text: string, extraSecrets: string[] = []): string {
+  let out = String(text ?? '')
+    .replace(/(token\s*[=:]\s*)\S+/gi, '$1[REDACTED]')
+    .replace(/(authorization\s*[=:]\s*Bearer\s+)\S+/gi, '$1[REDACTED]')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
     .replace(/([A-Za-z]:\\Users\\)[^\\\s]+/g, '$1<user>')
     .replace(/(\/(?:home|Users)\/)[^\/\s]+/g, '$1<user>');
+  for (const secret of [activePassphrase, ...extraSecrets]) {
+    if (secret) out = out.split(secret).join('[REDACTED]');
+  }
+  return out;
 }
 
 export interface DebugLogInput {

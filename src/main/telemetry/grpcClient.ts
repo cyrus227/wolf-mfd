@@ -1,18 +1,28 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import {
-  AnnunciatorState, Annunciators, CountermeasuresState, GearDeploymentState, IfcsState,
-  TelemetrySnapshot, WeaponsState, emptySnapshot,
+  AnnunciatorState, Annunciators, CountermeasuresState, GameState, GearDeploymentState,
+  IfcsState, TelemetrySnapshot, WeaponsState, emptySnapshot,
 } from '../../shared/types';
+import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 
-// gRPC Telemetry client（唯讀）：
-// - 不內建、不打包從 StarCitizen.exe 擷取的 CIG .proto；使用者自備外部 .proto 路徑熱載入。
-// - 缺 proto / service 不符 / 連不上 → 明確錯誤狀態並降級 Simulator，不假裝連線。
-// - 不呼叫任何 TriggerAction / TriggerGameAction 雙向控制（嚴格唯讀）。
-// - 欄位映射防禦性 optional chaining + 多種命名變體搜尋；對不到的欄位維持 null（UI 顯示 --）。
+// gRPC Telemetry client（唯讀，Star Citizen 5.0 LIVE 官方 SDK sc-5.0.0）：
+// - 內建官方未修改 .proto（resources/proto/cig-sc-5.0.0/，見 NOTICE.md）；
+//   不打包 sc_make_proto 或從 StarCitizen.exe 擷取的 .proto。
+// - 每個 call 帶 authorization: Bearer <passphrase>；passphrase 只存本機設定，
+//   永不寫 log / 匯出 / 經橋接傳出（debugLog 一律遮蔽）。
+// - 缺 passphrase / 認證失敗 / 連不上 → 明確狀態並降級 Simulator，不假裝連線；
+//   UNAUTHENTICATED 不重連（避免錯誤 passphrase 重試風暴）。
+// - 不呼叫 TriggerGameAction / ListTriggerableActions（嚴格唯讀）。
+// - proto3 optional presence：缺欄位 = null，明確 0 保留 0（defaults: false）。
 
-export type GrpcState = 'no-proto' | 'connecting' | 'connected' | 'error' | 'disabled';
+export type GrpcState = 'auth-required' | 'connecting' | 'connected' | 'error' | 'disabled';
+
+export const TELEMETRY_SCHEMA_VERSION = 'sc-5.0.0' as const;
+export const PASSPHRASE_HINT_ZH =
+  '請在 Star Citizen Options > Comms, FOIP, VR & Head Tracking > Game Telemetry 複製 passphrase，貼到設定頁。';
 
 export interface GrpcStatus {
   state: GrpcState;
@@ -404,6 +414,31 @@ function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
   };
 }
 
+/** game.state enum（字串或 numeric）→ GameState；未知/缺欄位 UNSPECIFIED。 */
+export function gameStateFrom(v: unknown): GameState {
+  const st = asMappedEnum(v, 'game_state_', { 1: 'front_end', 2: 'loading', 3: 'in_game' });
+  if (st === 'front_end') return 'FRONT_END';
+  if (st === 'loading') return 'LOADING';
+  if (st === 'in_game') return 'IN_GAME';
+  return 'UNSPECIFIED';
+}
+
+/**
+ * header.sequence 去重：連續相同 sequence 視為同一幀重送，丟棄。
+ * sequence 缺失（null）不去重；reset() 於重連時呼叫。
+ */
+export class SequenceDeduper {
+  private last: number | null = null;
+  /** 回傳 true = 新幀接受；false = 重複幀丟棄。 */
+  accept(sequence: number | null): boolean {
+    if (sequence === null) return true;
+    if (sequence === this.last) return false;
+    this.last = sequence;
+    return true;
+  }
+  reset(): void { this.last = null; }
+}
+
 /**
  * 欄位映射：優先文件真實路徑（actor.* / vehicle.state.*），
  * 對不到再以舊候選鍵名在對應子樹搜尋；仍對不到維持 null，不編造資料。
@@ -413,6 +448,11 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
   snap.source = 'grpc';
   snap.connected = true;
   snap.hz = hz;
+  snap.schemaVersion = TELEMETRY_SCHEMA_VERSION;
+  snap.headerSequence = asNum(getPath(msg, 'header.sequence'));
+  snap.gameTimeUnixMs = asNum(getPath(msg, 'header.game_time_unix_ms'));
+  snap.gameState = gameStateFrom(getPath(msg, 'game.state'));
+  snap.menuOpen = asBool(getPath(msg, 'game.menu_open')) === true;
 
   const actor = getPath(msg, 'actor');
   const vehicle = getPath(msg, 'vehicle');
@@ -423,8 +463,10 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
   const vitals = getPath(msg, 'actor.vitals');
   const env = getPath(msg, 'actor.environment');
 
-  snap.shardId = pickString(msg, ['shard_id', 'shardId', 'shardid']);
-  snap.shardName = pickString(msg, ['shard_name', 'shardName', 'shardname']);
+  snap.shardId = asStr(getPath(msg, 'game.debug.shard_id'))
+    ?? pickString(msg, ['shard_id', 'shardId', 'shardid']);
+  snap.shardName = asStr(getPath(msg, 'game.debug.shard_name'))
+    ?? pickString(msg, ['shard_name', 'shardName', 'shardname']);
   snap.shardSource = snap.shardId || snap.shardName ? 'telemetry' : null;
   snap.shipName = asStr(getPath(vState, 'class_name')) ?? asStr(getPath(vState, 'name'))
     ?? pickString(vehicle ?? msg, ['ship_name', 'shipName', 'vehicle_name', 'vehicleName', 'current_ship']);
@@ -449,23 +491,29 @@ export function mapGrpcMessage(msg: unknown, now = Date.now(), hz = 0): Telemetr
   snap.ship = {
     headingDeg: asNum(getPath(inst, 'heading')) ?? pickNumber(vehicle ?? msg, ['heading', 'heading_deg', 'headingDeg', 'compass_heading']),
     radarAltitudeM: asNum(getPath(inst, 'radar_altitude')) ?? pickNumber(vehicle ?? msg, ['radar_altitude', 'radarAltitude', 'radar_altitude_m', 'agl', 'altitude_agl']),
-    altitudeM: asNum(getPath(inst, 'altitude')) ?? pickNumber(vehicle ?? msg, ['altitude', 'altitude_m', 'altitudeM', 'asl']),
+    altitudeM: isObj(inst) ? asNum(inst.altitude) : pickNumber(vehicle ?? msg, ['altitude', 'altitude_m', 'altitudeM', 'asl']),
     verticalSpeedMps: asNum(getPath(inst, 'vertical_speed_indicator')) ?? pickNumber(vehicle ?? msg, ['vertical_speed', 'verticalSpeed', 'vertical_velocity', 'vspeed', 'climb_rate']),
     speedMps: asNum(getPath(inst, 'speed')) ?? pickNumber(vehicle ?? msg, ['speed', 'speed_mps', 'speedMps', 'velocity_magnitude', 'ground_speed']),
     gForce: asNum(getPath(inst, 'g_meter')) ?? pickNumber(vehicle ?? msg, ['g_force', 'gForce', 'gforce', 'g_load']),
     shields,
-    hullPercent: ratioPct(getPath(vState, 'health')) ?? pct(pickNumber(vehicle ?? msg, ['hull_percent', 'hullPercent', 'hull_health', 'ship_health'])),
+    hullPercent: isObj(vState) ? ratioPct(vState.health) : pct(pickNumber(vehicle ?? msg, ['hull_percent', 'hullPercent', 'hull_health', 'ship_health'])),
     h2FuelPercent: ratioPct(getPath(inst, 'hydrogen_fuel')) ?? pct(pickNumber(vehicle ?? msg, ['h2_fuel_percent', 'h2FuelPercent', 'hydrogen_fuel', 'fuel_percent', 'fuelPercent'])),
-    // 4.10.3 quantum_fuel 恆回傳 0（公開實測記載），視為未知 null，非真的 0%。
-    qtFuelPercent: (() => { const q = ratioPct(getPath(inst, 'quantum_fuel')) ?? pct(pickNumber(vehicle ?? msg, ['qt_fuel_percent', 'qtFuelPercent', 'quantum_fuel', 'quantum_fuel_percent'])); return q === 0 ? null : q; })(),
+    // 5.0 quantum_fuel 為 optional：缺欄位 null，明確 0 = 空油箱保留 0%。
+    qtFuelPercent: isObj(inst) ? ratioPct(inst.quantum_fuel)
+      : pct(pickNumber(vehicle ?? msg, ['qt_fuel_percent', 'qtFuelPercent', 'quantum_fuel', 'quantum_fuel_percent'])),
     boostPercent: ratioPct(isObj(boost) ? (boost.reserves ?? boost.level ?? boost.percent) : boost)
       ?? pct(pickNumber(vehicle ?? msg, ['boost_percent', 'boostPercent', 'boost_fuel'])),
     gearDown: deploymentBool(getPath(fState, 'gear')) ?? asBool(getPath(fState, 'is_landed'))
       ?? pickBool(vehicle ?? msg, ['gear_down', 'gearDown', 'landing_gear', 'landingGearDeployed']),
     gearState: deploymentState(getPath(fState, 'gear')),
     vtol: deploymentBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
-    masterMode: asStr(getPath(vState, 'master_mode.mode')) ?? asStr(getPath(vState, 'master_mode'))
-      ?? pickString(vehicle ?? msg, ['master_mode', 'masterMode', 'flight_mode', 'mode']),
+    masterMode: (() => {
+      const m = asMappedEnum(getPath(vState, 'master_mode.mode'), 'vehicle_master_mode_',
+        { 1: 'navigation', 2: 'scm', 3: 'stealth' })
+        ?? asStr(getPath(vState, 'master_mode'))
+        ?? pickString(vehicle ?? msg, ['master_mode', 'masterMode', 'flight_mode', 'mode']);
+      return m === null ? null : m.toUpperCase();
+    })(),
     quantumReady: asBool(getPath(vState, 'master_mode.spooled'))
       ?? pickBool(vehicle ?? msg, ['quantum_ready', 'quantumReady', 'qt_ready', 'spool_complete', 'spooled']),
     quantumActive: pickBool(vehicle ?? msg, ['quantum_active', 'quantumActive', 'in_quantum', 'quantum_travel']),
@@ -642,6 +690,59 @@ export class FuelZeroGuard {
   }
 }
 
+/** 內建官方 proto 目錄（resources/proto/cig-sc-5.0.0）解析：dev 與 dist/main 皆可。 */
+export function resolveBundledProtoDir(startDir: string = __dirname): string | null {
+  const rel = path.join('resources', 'proto', 'cig-sc-5.0.0');
+  const candidates: string[] = [];
+  let dir = startDir;
+  for (let i = 0; i < 8; i++) {
+    candidates.push(path.join(dir, rel));
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resourcesPath) {
+    candidates.push(path.join(resourcesPath, rel));
+    candidates.push(path.join(resourcesPath, 'app.asar', rel));
+  }
+  for (const c of candidates) {
+    if (fs.existsSync(path.join(c, 'sc', 'game', 'telemetry', 'v1', 'api.proto'))) return c;
+  }
+  return null;
+}
+
+/** 每個 gRPC call 的認證 metadata（Bearer 前綴大小寫敏感）。 */
+export function buildAuthMetadata(passphrase: string): grpc.Metadata {
+  const metadata = new grpc.Metadata();
+  metadata.add('authorization', `Bearer ${passphrase}`);
+  return metadata;
+}
+
+/** gRPC status code（16=UNAUTHENTICATED, 8=RESOURCE_EXHAUSTED, 14=UNAVAILABLE）。 */
+export function grpcErrorCode(err: unknown): number | null {
+  if (isObj(err) && typeof err.code === 'number') return err.code;
+  return null;
+}
+
+/**
+ * 重連延遲決策：UNAUTHENTICATED 回 null（不重連，避免錯誤 passphrase 風暴）；
+ * RESOURCE_EXHAUSTED 至少 1500ms；其餘用目前 backoff。
+ */
+export function reconnectDelayMs(err: unknown, backoffMs: number): number | null {
+  const code = grpcErrorCode(err);
+  if (code === 16) return null;
+  if (code === 8) return Math.max(backoffMs, 1500);
+  return backoffMs;
+}
+
+export interface GrpcClientDeps {
+  /** 測試注入：取代 proto 載入 + service 建立，回傳串流 call（EventEmitter 形狀）。 */
+  createStream?: (address: string, metadata: grpc.Metadata) => any;
+  /** 測試注入：覆寫內建 proto 目錄解析。 */
+  protoDir?: string | null;
+}
+
 export class GrpcTelemetryClient {
   private client: any = null;
   private call: any = null;
@@ -650,62 +751,76 @@ export class GrpcTelemetryClient {
   private stopped = true;
   private msgTimes: number[] = [];
   private fuelGuard = new FuelZeroGuard();
+  private deduper = new SequenceDeduper();
+  private passphrase = '';
   status: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   lastSnapshotAt = 0;
 
   constructor(
     private onSnapshot: (s: TelemetrySnapshot) => void,
     private onStatus: (s: GrpcStatus) => void,
+    private deps: GrpcClientDeps = {},
   ) {}
 
   private setStatus(state: GrpcState, message: string): void {
-    this.status = { state, message };
+    this.status = { state, message: redactDebugText(message) };
     this.onStatus(this.status);
   }
 
-  start(host: string, port: number, protoPath: string): void {
+  start(host: string, port: number, passphrase: string): void {
     this.stop();
     this.stopped = false;
     this.backoffMs = 1000;
-    if (!protoPath) {
-      this.setStatus('no-proto', '未設定外部 .proto 路徑：已降級為 Simulator 模式（不假裝連線）。請在設定頁指定你自備的 .proto。');
+    this.deduper.reset();
+    this.passphrase = typeof passphrase === 'string' ? passphrase.trim() : '';
+    setActivePassphraseForRedaction(this.passphrase);
+    if (!this.passphrase) {
+      this.setStatus('auth-required',
+        `尚未設定 Game Telemetry passphrase，未嘗試連線（降級 Simulator）。${PASSPHRASE_HINT_ZH}`);
       return;
     }
-    if (!fs.existsSync(protoPath)) {
-      this.setStatus('error', `找不到 .proto 檔案：${protoPath}（已降級 Simulator）`);
-      return;
-    }
-    this.connect(host, port, protoPath);
+    this.connect(host, port);
   }
 
-  private connect(host: string, port: number, protoPath: string): void {
+  private connect(host: string, port: number): void {
     if (this.stopped) return;
-    this.setStatus('connecting', `連線 ${host}:${port}（載入外部 .proto）…`);
-    let found: { ctor: any; method: string; path: string } | null = null;
+    this.deduper.reset(); // 重連後新串流 sequence 從頭接受
+    this.setStatus('connecting', `連線 ${host}:${port}（官方 SDK sc-5.0.0 proto）…`);
     try {
-      const def = protoLoader.loadSync(protoPath, {
-        keepCase: true, longs: Number, enums: String, defaults: true, oneofs: true,
-      });
-      const pkg = grpc.loadPackageDefinition(def);
-      found = findServiceCtor(pkg);
+      if (this.deps.createStream) {
+        this.call = this.deps.createStream(`${host}:${port}`, buildAuthMetadata(this.passphrase));
+      } else {
+        const protoDir = this.deps.protoDir !== undefined
+          ? this.deps.protoDir : resolveBundledProtoDir();
+        if (!protoDir) {
+          this.setStatus('error', '找不到內建官方 .proto（resources/proto/cig-sc-5.0.0），已降級 Simulator。');
+          return;
+        }
+        const def = protoLoader.loadSync(
+          path.join(protoDir, 'sc', 'game', 'telemetry', 'v1', 'api.proto'),
+          {
+            keepCase: true, longs: Number, enums: String,
+            defaults: false, oneofs: true, includeDirs: [protoDir],
+          },
+        );
+        const pkg = grpc.loadPackageDefinition(def);
+        const found = findServiceCtor(pkg);
+        if (!found) {
+          this.setStatus('error', '內建 .proto 中找不到 Telemetry 串流 service（已降級 Simulator）。');
+          return;
+        }
+        this.client = new found.ctor(`${host}:${port}`, grpc.credentials.createInsecure());
+        const fn = this.client[found.method];
+        if (typeof fn !== 'function') throw new Error(`method ${found.method} 不存在`);
+        this.call = fn.call(this.client, {}, buildAuthMetadata(this.passphrase));
+      }
     } catch (err) {
-      this.setStatus('error', `.proto 載入失敗：${err instanceof Error ? err.message : String(err)}（已降級 Simulator）`);
-      return;
-    }
-    if (!found) {
-      this.setStatus('error', '.proto 中找不到可用的 Telemetry 串流 service（能力偵測失敗，已降級 Simulator）。');
-      return;
-    }
-    try {
-      this.client = new found.ctor(`${host}:${port}`, grpc.credentials.createInsecure());
-      const fn = this.client[found.method];
-      if (typeof fn !== 'function') throw new Error(`method ${found.method} 不存在`);
-      this.call = fn.call(this.client, {});
-    } catch (err) {
-      this.scheduleReconnect(host, port, protoPath, err);
+      this.scheduleReconnect(host, port, err);
       return;
     }
     this.call.on('data', (msg: unknown) => {
+      const sequence = asNum(getPath(msg, 'header.sequence'));
+      if (!this.deduper.accept(sequence)) return; // 重複幀丟棄
       const now = Date.now();
       this.lastSnapshotAt = now;
       this.msgTimes.push(now);
@@ -713,22 +828,39 @@ export class GrpcTelemetryClient {
       const hz = this.msgTimes.length / 2;
       if (this.status.state !== 'connected') {
         this.backoffMs = 1000;
-        this.setStatus('connected', `已連線 ${host}:${port}（${found!.path}.${found!.method}）`);
+        this.setStatus('connected', `已連線 ${host}:${port}（Star Citizen 5.0 Telemetry）`);
       }
       this.onSnapshot(this.fuelGuard.apply(mapGrpcMessage(msg, now, hz)));
     });
-    this.call.on('error', (err: Error) => this.scheduleReconnect(host, port, protoPath, err));
-    this.call.on('end', () => this.scheduleReconnect(host, port, protoPath, new Error('串流結束')));
+    this.call.on('error', (err: Error) => this.scheduleReconnect(host, port, err));
+    this.call.on('end', () => this.scheduleReconnect(host, port, new Error('串流結束')));
   }
 
-  private scheduleReconnect(host: string, port: number, protoPath: string, err: unknown): void {
+  private scheduleReconnect(host: string, port: number, err: unknown): void {
     if (this.stopped) return;
-    const msg = err instanceof Error ? err.message : String(err);
-    this.setStatus('error', `gRPC 連線失敗：${msg}。${Math.round(this.backoffMs / 1000)} 秒後重連（期間降級 Simulator）。`);
+    const code = grpcErrorCode(err);
+    const delay = reconnectDelayMs(err, this.backoffMs);
     this.cleanupCall();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => this.connect(host, port, protoPath), this.backoffMs);
-    this.backoffMs = Math.min(this.backoffMs * 2, 30000); // 指數退避，上限 30 秒
+    this.reconnectTimer = null;
+    if (delay === null) {
+      // UNAUTHENTICATED：passphrase 錯誤或已重新產生；不排重連，避免重試風暴。
+      this.setStatus('auth-required',
+        `passphrase 認證失敗（可能錯誤或已在遊戲內重新產生），已停止重連。${PASSPHRASE_HINT_ZH}貼上後按重新連線。`);
+      return;
+    }
+    if (code === 8) {
+      this.setStatus('error',
+        `遊戲 Telemetry 暫時限流（RESOURCE_EXHAUSTED），${Math.round(delay / 100) / 10} 秒後重連。請勿連續以錯誤 passphrase 嘗試。`);
+    } else if (code === 14) {
+      this.setStatus('error',
+        `無法連線（UNAVAILABLE）：請先在遊戲內啟用 Game Telemetry（Options > Comms, FOIP, VR & Head Tracking > Game Telemetry），並確認遊戲已啟動。${Math.round(delay / 1000)} 秒後重連（期間降級 Simulator）。`);
+    } else {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.setStatus('error', `gRPC 連線失敗：${redactDebugText(msg)}。${Math.round(delay / 1000)} 秒後重連（期間降級 Simulator）。`);
+    }
+    this.reconnectTimer = setTimeout(() => this.connect(host, port), delay);
+    this.backoffMs = Math.min(Math.max(this.backoffMs * 2, delay), 30000); // 指數退避，上限 30 秒
   }
 
   private cleanupCall(): void {

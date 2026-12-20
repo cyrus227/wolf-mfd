@@ -100,7 +100,7 @@ function broadcast(force = false): void {
 
 function startConnections(): void {
   const s = settingsStore.settings;
-  grpc.start(s.grpcHost, s.grpcPort, s.protoPath);
+  grpc.start(s.grpcHost, s.grpcPort, s.telemetryPassphrase);
   const gameLogPath = detectGameLogPath(s.gameLogPath);
   // 語言包唯讀載入：翻譯合約名正規化為英文 canonical；找不到降級原文。
   const loaded = loadLocalization(gameLogPath);

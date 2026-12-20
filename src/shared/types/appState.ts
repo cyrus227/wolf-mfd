@@ -9,7 +9,7 @@ import type { UpdateStatus } from '../updater';
 // ---------- 連線狀態 / IPC 狀態 ----------
 
 export interface ConnectionStatus {
-  grpcState: 'no-proto' | 'connecting' | 'connected' | 'error' | 'disabled';
+  grpcState: 'auth-required' | 'connecting' | 'connected' | 'error' | 'disabled';
   grpcMessage: string;
   gameLogState: 'watching' | 'not-found' | 'disabled';
   gameLogPath: string;
@@ -19,7 +19,7 @@ export interface ConnectionStatus {
 }
 
 export interface WizardCheck {
-  id: 'env' | 'tcp' | 'proto' | 'grpc';
+  id: 'usercfg' | 'tcp' | 'passphrase' | 'grpc';
   titleZh: string;
   status: 'ok' | 'warn' | 'error';
   detail: string;
