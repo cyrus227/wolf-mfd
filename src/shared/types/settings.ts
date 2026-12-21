@@ -112,6 +112,24 @@ export interface AppSettings {
    * 遊戲內 Telemetry Actions opt-in 為遊戲端閘門，main ActionGate 另行驗證。
    */
   actionsEnabled: boolean;
+  /** Suit HUD 12 槽 Emote 卡：actionName 或標籤（如 'Salute'）；null = 空槽。 */
+  emoteSlots: (string | null)[];
+}
+
+export const DEFAULT_EMOTE_SLOTS: (string | null)[] = [
+  'Salute', null, null, null, null, null, null, null, null, null, null, null,
+];
+
+/** emoteSlots 正規化：恆長 12；非字串/空字串 -> null，字串 trim 並截斷。 */
+export function normalizeEmoteSlots(value: unknown): (string | null)[] {
+  if (!Array.isArray(value)) return [...DEFAULT_EMOTE_SLOTS];
+  const out: (string | null)[] = value.slice(0, 12).map((v) => {
+    if (typeof v !== 'string') return null;
+    const trimmed = v.trim().slice(0, 128);
+    return trimmed ? trimmed : null;
+  });
+  while (out.length < 12) out.push(null);
+  return out;
 }
 
 export function defaultSettings(): AppSettings {
@@ -150,6 +168,7 @@ export function defaultSettings(): AppSettings {
     bridgePort: 2943,
     bridgeToken: '',
     actionsEnabled: true,
+    emoteSlots: [...DEFAULT_EMOTE_SLOTS],
   };
 }
 
@@ -228,6 +247,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     // 缺欄位/非 boolean 用預設 true（遺留鍵由上方白名單組裝自然丟棄）。
     actionsEnabled: typeof partial.actionsEnabled === 'boolean'
       ? partial.actionsEnabled : base.actionsEnabled,
+    emoteSlots: normalizeEmoteSlots(partial.emoteSlots),
   };
 }
 

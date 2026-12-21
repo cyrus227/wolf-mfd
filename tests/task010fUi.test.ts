@@ -327,7 +327,9 @@ describe('Suit HUD M2', () => {
     expect(html).toContain('O2 OK');
     expect(html).toContain('ON FOOT');
     expect(html).not.toContain('class="note');
-    expect(html).not.toContain('emote-section');
+    // TASK-010H: grpc + actions available shows 12-slot emote cards.
+    expect(html).toContain('emote-section');
+    expect(html.match(/emote-slot-card/g)).toHaveLength(12);
   });
 
   it('TOXIC lamp；emotes 在 Suit HUD、Controls 排除 emote 與 ping', () => {
@@ -341,7 +343,10 @@ describe('Suit HUD M2', () => {
     const suit = render(React.createElement(SuitHudView, { state }));
     expect(suit).toContain('TOXIC');
     expect(suit).toContain('emote-section');
-    expect(suit).toContain('Emote Wave');
+    // TASK-010H: labels strip the Emote prefix; unassigned emotes live
+    // in the right-click popup, not the slot grid.
+    expect(suit).not.toContain('Emote Wave');
+    expect(suit).toContain('Salute');
     expect(suit).not.toContain('v_emote_wave');
     const controls = render(React.createElement(ControlsView, { state }));
     expect(controls).not.toContain('Emote Wave');

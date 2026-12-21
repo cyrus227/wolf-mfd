@@ -1642,3 +1642,108 @@ button.bb-btn:disabled { opacity: 0.72; }
   .subsystem-btn { transition: none; }
 }
 .ship-fit .cockpit-panel .subsystem-list { row-gap: 4px; }
+
+/* ===== TASK-010H 4+4 power/core deck + Suit emote cards ===== */
+/* Deck absorbs cockpit flex space; both rows half height (1fr/1fr),
+   4 columns each, so 768x1318 and 1920x1080 fit without scrolling. */
+.power-core-deck {
+  display: grid; grid-template-rows: 1fr 1fr;
+  gap: clamp(5px, 0.6vh, 8px);
+  flex: 1 1 auto; min-height: 0;
+}
+.power-core-deck .button-box {
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(5px, 0.6vh, 8px);
+  min-height: 0;
+}
+.power-core-deck .bb-btn {
+  min-height: 0; height: 100%;
+  padding: clamp(4px, 0.55vh, 8px) 4px;
+  font-size: clamp(11px, 1.05vh, 13.5px); line-height: 1.2;
+  display: grid; place-content: center;
+}
+.power-core-deck .bb-btn .bb-state {
+  font-size: clamp(13px, 1.45vh, 18px); margin-top: 2px;
+}
+.power-core-deck .bb-btn .action-btn-label {
+  white-space: normal; overflow-wrap: anywhere;
+}
+@media (max-height: 950px) {
+  .power-core-deck .bb-btn { padding: 3px 3px; font-size: 10.5px; }
+  .power-core-deck .bb-btn .bb-state { font-size: 12.5px; margin-top: 1px; }
+}
+
+/* Suit HUD 12-slot emote cards: compact 4x3 grid inside vitals panel. */
+.emote-section { position: relative; }
+.emote-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px; margin-top: 5px;
+}
+.emote-slot-card {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px;
+  min-height: clamp(46px, 5.2vh, 64px); padding: 5px 4px;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-ui); font-size: 11.5px; line-height: 1.15;
+  cursor: pointer; overflow: hidden;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.emote-slot-card:hover:not(:disabled) {
+  color: var(--text-primary); border-color: var(--cyan-line);
+}
+.emote-slot-card:active:not(:disabled) {
+  background: var(--cyan-soft); color: var(--cyan);
+}
+.emote-slot-card:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.emote-slot-card:disabled, .emote-slot-card.emote-slot-disabled { opacity: 0.5; }
+.emote-slot-card.emote-slot-empty,
+.emote-slot-card.emote-slot-unresolved {
+  color: var(--text-dim); border-style: dashed;
+}
+.emote-slot-label {
+  max-width: 100%; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.emote-popup {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+  z-index: 30; max-height: min(46vh, 420px); overflow-y: auto;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;
+  padding: 8px;
+  background: var(--surface-elevated, var(--surface-recessed));
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.emote-popup-item {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  min-height: 34px; padding: 5px 8px;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-ui); font-size: 12px; line-height: 1.15;
+  cursor: pointer; overflow: hidden;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.emote-popup-item span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.emote-popup-item:hover {
+  color: var(--text-primary); border-color: var(--cyan-line);
+}
+.emote-popup-item:active { background: var(--cyan-soft); color: var(--cyan); }
+.emote-popup-item:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.emote-popup-clear { color: var(--crit); }
+.emote-popup-empty {
+  grid-column: 1 / -1; text-align: center;
+  color: var(--text-dim); padding: 8px 0;
+}
+@media (max-height: 950px) {
+  .emote-slot-card { min-height: 40px; font-size: 10.5px; gap: 2px; }
+  .emote-grid { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emote-slot-card, .emote-popup-item { transition: none; }
+}

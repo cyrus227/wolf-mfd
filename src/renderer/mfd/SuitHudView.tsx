@@ -1,13 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Thermometer } from 'lucide-react';
+import {
+  Activity, Angry, Armchair, Beer, Crosshair, Dumbbell, Flag, Frown, Hand,
+  HandHeart, Heart, Laugh, Meh, MessageCircle, MoonStar, Music, PartyPopper,
+  PersonStanding, Plus, Smile, Sparkles, Thermometer, ThumbsDown, ThumbsUp,
+  Trash2, Utensils,
+} from 'lucide-react';
 import {
   AppState, EMPTY_ACTIONS_STATE, fmtNum, Thresholds,
 } from '../../shared/types';
 import {
-  isControlButtonEnabled, isEmoteAction, isGameMenuBlocked,
+  formatEmoteLabel, isControlButtonEnabled, isEmoteAction, isGameMenuBlocked,
 } from '../../shared/actionsCatalog';
+import type { TriggerableActionInfo } from '../../shared/types/actions';
 import { CircleDial, EnvArcGauge, ThermometerGauge } from './components';
-import { ActionButton } from './ActionButton';
 import { beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio } from '../../shared/ecg';
 import {
   SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
@@ -162,6 +167,63 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
   );
 }
 
+/** Emote 標籤 -> 圖示鍵（純函式，單元測試用）。 */
+export function emoteIconKey(label: string): string {
+  const n = (label ?? '').trim().toLowerCase();
+  if (/salute/.test(n)) return 'salute';
+  if (/wave|hello|greet/.test(n)) return 'wave';
+  if (/dance/.test(n)) return 'dance';
+  if (/cheer|celebrat/.test(n)) return 'cheer';
+  if (/clap|applaud/.test(n)) return 'clap';
+  if (/point/.test(n)) return 'point';
+  if (/sit|seat/.test(n)) return 'sit';
+  if (/laugh|lol/.test(n)) return 'laugh';
+  if (/agree|yes|nod|approve|good/.test(n)) return 'agree';
+  if (/disagree|no\b|shake|refuse/.test(n)) return 'disagree';
+  if (/angry|mad|rage/.test(n)) return 'angry';
+  if (/sleep|tired|yawn/.test(n)) return 'sleep';
+  if (/bow/.test(n)) return 'bow';
+  if (/cry|sad|sob/.test(n)) return 'sad';
+  if (/heart|love|kiss/.test(n)) return 'heart';
+  if (/drink|beer|toast/.test(n)) return 'drink';
+  if (/eat|food/.test(n)) return 'eat';
+  if (/flex|muscle|strong/.test(n)) return 'flex';
+  if (/pray|thank|please/.test(n)) return 'pray';
+  if (/shrug|dunno|confus/.test(n)) return 'shrug';
+  if (/think|talk|chat/.test(n)) return 'talk';
+  return 'smile';
+}
+
+const EMOTE_ICONS: Record<string, typeof Smile> = {
+  salute: Flag, wave: Hand, dance: Music, cheer: PartyPopper,
+  clap: Sparkles, point: Crosshair, sit: Armchair, laugh: Laugh,
+  agree: ThumbsUp, disagree: ThumbsDown, angry: Angry, sleep: MoonStar,
+  bow: PersonStanding, sad: Frown, heart: Heart, drink: Beer,
+  eat: Utensils, flex: Dumbbell, pray: HandHeart, shrug: Meh,
+  talk: MessageCircle, smile: Smile,
+};
+
+function EmoteIcon({ label, size = 18 }: { label: string; size?: number }) {
+  const Icon = EMOTE_ICONS[emoteIconKey(label)] ?? Smile;
+  return <Icon size={size} aria-hidden="true" />;
+}
+
+/**
+ * 槽位值解析到已發現 emote：actionName 精確比對，或標籤比對
+ * （預設槽 'Salute' 對應 emote_salute / v_emote_salute 等）。
+ */
+export function resolveEmoteSlot(
+  slotValue: string | null,
+  emotes: TriggerableActionInfo[],
+): TriggerableActionInfo | null {
+  if (!slotValue) return null;
+  return emotes.find((a) => a.actionName === slotValue)
+    ?? emotes.find(
+      (a) => formatEmoteLabel(a.actionName).toLowerCase() === slotValue.toLowerCase(),
+    )
+    ?? null;
+}
+
 export function SuitHudView({ state }: { state: AppState }) {
   const snap = state.snapshot;
   const c = snap.character;
@@ -192,6 +254,31 @@ export function SuitHudView({ state }: { state: AppState }) {
     } finally {
       setEmoteBusy(false);
     }
+  };
+  const emoteSlots: (string | null)[] = Array.isArray(state.settings.emoteSlots)
+    ? state.settings.emoteSlots : [];
+  const [popupSlot, setPopupSlot] = useState<number | null>(null);
+  useEffect(() => {
+    if (popupSlot === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPopupSlot(null);
+    };
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('.emote-popup, .emote-slot-card')) setPopupSlot(null);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [popupSlot]);
+  const assignEmoteSlot = (slotIndex: number, value: string | null) => {
+    const next = Array.from({ length: 12 }, (_, i) => emoteSlots[i] ?? null);
+    next[slotIndex] = value;
+    void window.mfdApi?.updateSettings({ emoteSlots: next });
+    setPopupSlot(null);
   };
   const estimateSub = (minutes: number | null) => (
     minutes === null ? undefined : `${Math.floor(minutes)}m`
@@ -227,26 +314,91 @@ export function SuitHudView({ state }: { state: AppState }) {
           <ThermometerGauge label="BODY" value={c.bodyTempC} min={30} max={42}
             color={bodyTemp.color} className={bodyTemp.className} />
         </div>
-        {emotes.length > 0 && (
+        {(emotes.length > 0
+          || (snap.source === 'grpc' && actionsState.available)) && (
           <div className="emote-section">
             <div className="label">EMOTES</div>
             <div className="emote-grid">
-              {emotes.map((a) => {
-                const enabled = isControlButtonEnabled({
+              {Array.from({ length: 12 }, (_, i) => {
+                const slotValue = emoteSlots[i] ?? null;
+                const action = resolveEmoteSlot(slotValue, emotes);
+                const label = action
+                  ? formatEmoteLabel(action.actionName)
+                  : slotValue ? formatEmoteLabel(slotValue) : null;
+                const enabled = action !== null && isControlButtonEnabled({
                   actionsEnabled: state.settings.actionsEnabled === true,
                   source: snap.source,
                   gameMenuBlocked: isGameMenuBlocked({
                     gameState: snap.gameState, source: snap.source,
                   }),
-                  action: a,
+                  action,
                 }) && !emoteBusy;
                 return (
-                  <ActionButton key={a.actionName} actionName={a.actionName}
-                    className="emote-btn" disabled={!enabled}
-                    onTrigger={(name, confirmedHoldMs) => void triggerEmote(name, confirmedHoldMs)} />
+                  <button key={i} type="button"
+                    className={`emote-slot-card${label ? '' : ' emote-slot-empty'}`
+                      + `${slotValue && !action ? ' emote-slot-unresolved' : ''}`
+                      + `${action !== null && !enabled ? ' emote-slot-disabled' : ''}`}
+                    aria-disabled={action !== null && !enabled}
+                    title={label ?? '指定 Emote（右鍵選單）'}
+                    aria-label={label ?? `空槽位 ${i + 1}`}
+                    onClick={() => {
+                      if (action) {
+                        setPopupSlot(null);
+                        if (enabled) void triggerEmote(action.actionName);
+                      } else {
+                        setPopupSlot(popupSlot === i ? null : i);
+                      }
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setPopupSlot(i);
+                    }}>
+                    {label ? <EmoteIcon label={label} /> : <Plus size={18} aria-hidden="true" />}
+                    <span className="emote-slot-label">{label ?? '--'}</span>
+                  </button>
                 );
               })}
             </div>
+            {popupSlot !== null && (
+              <div className="emote-popup" role="menu"
+                aria-label={`槽位 ${popupSlot + 1} Emote 選單`}>
+                {emotes.map((a) => {
+                  const label = formatEmoteLabel(a.actionName);
+                  const enabled = isControlButtonEnabled({
+                    actionsEnabled: state.settings.actionsEnabled === true,
+                    source: snap.source,
+                    gameMenuBlocked: isGameMenuBlocked({
+                      gameState: snap.gameState, source: snap.source,
+                    }),
+                    action: a,
+                  }) && !emoteBusy;
+                  return (
+                    <button key={a.actionName} type="button" role="menuitem"
+                      className="emote-popup-item"
+                      title={`${label}（左鍵指定槽位，右鍵直接施放）`}
+                      onClick={() => assignEmoteSlot(popupSlot, a.actionName)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (enabled) void triggerEmote(a.actionName);
+                      }}>
+                      <EmoteIcon label={label} size={15} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+                {emotes.length === 0 && (
+                  <div className="emote-popup-empty">--</div>
+                )}
+                {(emoteSlots[popupSlot] ?? null) !== null && (
+                  <button type="button" role="menuitem"
+                    className="emote-popup-item emote-popup-clear"
+                    onClick={() => assignEmoteSlot(popupSlot, null)}>
+                    <Trash2 size={15} aria-hidden="true" />
+                    <span>清空槽位</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>

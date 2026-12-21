@@ -115,6 +115,12 @@ export function formatActionLabel(actionName: string): string {
   }).join(' ');
 }
 
+/** Emote 標籤：去 Emote 前綴（emote_salute -> Salute、v_emote_wave -> Wave）。 */
+export function formatEmoteLabel(actionName: string): string {
+  const label = formatActionLabel(actionName);
+  return label.replace(/^emote\s+/i, '').trim() || label;
+}
+
 export type ControlSlotGroup =
   | 'core' | 'systems' | 'ifcs' | 'turrets' | 'weapons' | 'flightAssist'
   | 'subsystems';
@@ -178,7 +184,8 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
   {
     id: 'power', labelZh: '電力', labelEn: 'POWER', group: 'systems',
     candidateActionNames: ['v_power_toggle', 'v_toggle_power', 'v_power_all_toggle'],
-    matchPatterns: [/^v_power_(toggle|all)/],
+    // 錨定結尾：不可搶 v_power_toggle_weapons/thrusters/shields 子系統動作。
+    matchPatterns: [/^v_power_(toggle|all)$/],
   },
   {
     id: 'operatorMode', labelZh: '模式', labelEn: 'OPERATOR MODE', group: 'systems',
@@ -186,16 +193,19 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
     matchPatterns: [/^v_operator_mode/],
   },
   {
-    id: 'coupled', labelZh: 'Coupled/Decoupled', labelEn: 'COUPLED', group: 'ifcs',
+    id: 'coupled', labelZh: 'Coupled', labelEn: 'COUPLED', group: 'ifcs',
     candidateActionNames: [
+      'v_ifcs_toggle_vector_decoupling',
       'v_ifcs_toggle_coupled_mode', 'v_ifcs_coupled_toggle', 'v_ifcs_toggle_coupled',
     ],
-    matchPatterns: [/coupled/],
+    matchPatterns: [/decoupl|coupled/],
   },
   {
     id: 'gSafe', labelZh: 'G-Safe', labelEn: 'G-SAFE', group: 'ifcs',
-    candidateActionNames: ['v_ifcs_toggle_g_safe', 'v_ifcs_g_safe_toggle'],
-    matchPatterns: [/g_?safe/],
+    candidateActionNames: [
+      'v_ifcs_toggle_gforce_safety', 'v_ifcs_toggle_g_safe', 'v_ifcs_g_safe_toggle',
+    ],
+    matchPatterns: [/g_?force_?safe|g_?safe/],
   },
   {
     id: 'speedLimiter', labelZh: 'Speed Limiter', labelEn: 'LIMITER', group: 'ifcs',
@@ -246,10 +256,12 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
   {
     id: 'subEngines', labelZh: '引擎', labelEn: 'ENGINES', group: 'subsystems',
     candidateActionNames: [
+      'v_power_toggle_thrusters', 'v_power_toggle_engines',
       'v_engines_toggle', 'v_engine_toggle', 'v_toggle_engines',
       'v_thrusters_toggle', 'v_toggle_thrusters',
     ],
     matchPatterns: [
+      /^(v_)?power_toggle_(thrusters?|engines?)(_|$)/,
       /^(v_)?(engines?|thrusters?)_(toggle|power)(_|$)/,
       /^(v_)?toggle_(engines?|thrusters?)(_|$)/,
     ],
@@ -257,10 +269,12 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
   {
     id: 'subWeapons', labelZh: '武器', labelEn: 'WEAPONS', group: 'subsystems',
     candidateActionNames: [
+      'v_power_toggle_weapons', 'v_power_toggle_weapon',
       'v_weapons_toggle', 'v_weapon_toggle', 'v_toggle_weapons',
       'v_weapons_power_toggle',
     ],
     matchPatterns: [
+      /^(v_)?power_toggle_weapons?(_|$)/,
       /^(v_)?weapons?_(toggle|power)(_|$)/,
       /^(v_)?toggle_weapons?(_|$)/,
     ],
@@ -292,10 +306,12 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
     id: 'subShieldGenerators', labelZh: '護盾產生器', labelEn: 'SHIELD GENERATORS',
     group: 'subsystems',
     candidateActionNames: [
+      'v_power_toggle_shields', 'v_power_toggle_shield',
       'v_shield_generators_toggle', 'v_shield_generator_toggle',
       'v_shields_toggle', 'v_shield_toggle', 'v_toggle_shields',
     ],
     matchPatterns: [
+      /^(v_)?power_toggle_shields?(_|$)/,
       /^(v_)?shield_generators?_(toggle|power)(_|$)/,
       /^(v_)?shields?_(toggle|power)(_|$)/,
       /^(v_)?toggle_shields?(_|$)/,
@@ -340,6 +356,8 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
  */
 export const SUBSYSTEM_SLOT_IDS: Readonly<Record<string, string>> = {
   '電力核心': 'power',
+  '電力': 'power',
+  '護盾': 'subShieldGenerators',
   '引擎': 'subEngines',
   '武器': 'subWeapons',
   '冷卻': 'subCoolers',

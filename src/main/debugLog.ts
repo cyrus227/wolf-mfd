@@ -48,6 +48,14 @@ export interface DebugLogInput {
     masterMode: string | null;
     vtol: boolean | null;
     powerOff: boolean | null;
+    combatFocus: boolean | null;
+    qt: {
+      state: string | null;
+      spoolPercent: number | null;
+      calibrationPercent: number | null;
+      etaSeconds: number | null;
+    } | null;
+    subsystems: { name: string; on: boolean | null }[];
   } | null;
   devServerUrl: string | null;
   port5173Note: string;
@@ -59,13 +67,34 @@ export function normalizeLiveState(
 ): NonNullable<DebugLogInput['liveState']> {
   const str = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 64) : null);
   const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const s = (liveState ?? {}) as Record<string, unknown>;
+  const qtRaw = (s.qt && typeof s.qt === 'object')
+    ? s.qt as Record<string, unknown> : null;
+  const subsystems = Array.isArray(s.subsystems)
+    ? s.subsystems.slice(0, 16).map((entry) => {
+      const e = (entry && typeof entry === 'object')
+        ? entry as Record<string, unknown> : {};
+      return {
+        name: typeof e.name === 'string' ? e.name.slice(0, 32) : '',
+        on: bool(e.on),
+      };
+    })
+    : [];
   return {
     gameState: str(s.gameState),
     menuOpen: bool(s.menuOpen),
     masterMode: str(s.masterMode),
     vtol: bool(s.vtol),
     powerOff: bool(s.powerOff),
+    combatFocus: bool(s.combatFocus),
+    qt: qtRaw ? {
+      state: str(qtRaw.state),
+      spoolPercent: num(qtRaw.spoolPercent),
+      calibrationPercent: num(qtRaw.calibrationPercent),
+      etaSeconds: num(qtRaw.etaSeconds),
+    } : null,
+    subsystems,
   };
 }
 

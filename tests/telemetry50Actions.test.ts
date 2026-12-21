@@ -434,7 +434,7 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     const state = makeState();
     state.settings = { ...state.settings, actionsEnabled: false };
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
-    expect(bbButtons(html)).toHaveLength(4);
+    expect(bbButtons(html)).toHaveLength(8); // TASK-010H power 4 + core 4
     expect(bbButtons(html).every((b) => b.includes('disabled'))).toBe(true);
     expect(stripButtons(html).length).toBeGreaterThan(0);
     expect(stripButtons(html).every((b) => b.includes('disabled'))).toBe(true);
@@ -451,11 +451,11 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     state.settings = { ...state.settings, actionsEnabled: true };
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
     const buttons = bbButtons(html);
-    // GEAR / VTOL 已發現 -> 啟用；MASTER MODE / QT 未發現 -> 停用。
-    expect(buttons[0]).not.toContain('disabled');
-    expect(buttons[1]).not.toContain('disabled');
-    expect(buttons[2]).toContain('disabled');
-    expect(buttons[3]).toContain('disabled');
+    // TASK-010H: power 4 first (undiscovered -> disabled), then core 4.
+    expect(buttons[4]).not.toContain('disabled');
+    expect(buttons[5]).not.toContain('disabled');
+    expect(buttons[6]).toContain('disabled');
+    expect(buttons[7]).toContain('disabled');
     expect(html).not.toContain('v_toggle_landing_system'); // friendly label only
   });
 
@@ -469,9 +469,9 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     menu.settings = { ...menu.settings, actionsEnabled: true };
     menu.snapshot = { ...menu.snapshot, menuOpen: true };
     const menuHtml = renderToStaticMarkup(React.createElement(ShipMfdView, { state: menu }));
-    // GEAR / VTOL 已發現，暫停選單開啟仍啟用。
-    expect(bbButtons(menuHtml)[0]).not.toContain('disabled');
-    expect(bbButtons(menuHtml)[1]).not.toContain('disabled');
+    // GEAR / VTOL 已發現（power 4 之後），暫停選單開啟仍啟用。
+    expect(bbButtons(menuHtml)[4]).not.toContain('disabled');
+    expect(bbButtons(menuHtml)[5]).not.toContain('disabled');
     const frontEnd = makeState();
     frontEnd.settings = { ...frontEnd.settings, actionsEnabled: true };
     frontEnd.snapshot = { ...frontEnd.snapshot, gameState: 'FRONT_END' };

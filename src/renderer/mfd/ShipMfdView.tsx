@@ -358,10 +358,27 @@ export function ShipMfdView({ state }: { state: AppState }) {
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
     );
   };
+  // 4+4 電力/Core deck：電力四鍵固定在 Core 4 上方，systems strip 與
+  // SUBSYSTEMS 清單嚴格去重（永不重複顯示）。
+  const powerDeck = [
+    { slotId: 'power', label: '電力核心' },
+    { slotId: 'subWeapons', label: '武器' },
+    { slotId: 'subEngines', label: '引擎' },
+    { slotId: 'subShieldGenerators', label: '護盾' },
+  ];
+  const powerDeckIds = new Set(powerDeck.map((d) => d.slotId));
+  const powerDeckState = (slotId: string): boolean | null => {
+    const sub = s.subsystems.find(
+      (entry) => SUBSYSTEM_SLOT_IDS[entry.name] === slotId,
+    );
+    if (sub) return sub.on;
+    return toggleStateForSlot(slotId, snap);
+  };
   const controlStrip = (group: string, ariaLabel: string) => (
     <div className="control-strip" aria-label={ariaLabel}>
       {resolvedSlots
-        .filter((r) => r.slot.group === group && !subsystemSlotIds.has(r.slot.id))
+        .filter((r) => r.slot.group === group
+          && !subsystemSlotIds.has(r.slot.id) && !powerDeckIds.has(r.slot.id))
         .map((r) => slotButton(
           r, r.slot.labelZh, 'control-strip-btn', toggleStateForSlot(r.slot.id, snap),
         ))}
@@ -523,6 +540,27 @@ export function ShipMfdView({ state }: { state: AppState }) {
 
       <section className={`panel cockpit-panel${spot('cockpit')}`}>
         <h2><SlidersHorizontal size={15} /> 座艙狀態</h2>
+        <div className="power-core-deck">
+        <div className="button-box power-4-row" aria-label="Ship power">
+          {powerDeck.map((deck) => {
+            const resolved = slotById.get(deck.slotId);
+            const input = enableInput(resolved?.action ?? null);
+            const enabled = isControlButtonEnabled(input) && !actionBusy;
+            const on = powerDeckState(deck.slotId);
+            return (
+              <ActionButton key={deck.slotId}
+                actionName={resolved?.action?.actionName ?? deck.slotId}
+                label={deck.label}
+                isActive={on}
+                className={`bb-btn${on === true ? ' on' : ''}`}
+                disabled={!enabled}
+                title={controlDisabledReason(input) || undefined}
+                onTrigger={(_name, confirmedHoldMs) => void triggerSlot(deck.slotId, confirmedHoldMs)}>
+                <span className="bb-state">{on === null ? '--' : on ? 'ON' : 'OFF'}</span>
+              </ActionButton>
+            );
+          })}
+        </div>
         <div className="button-box">
           {([
             {
@@ -582,6 +620,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
             );
           })}
         </div>
+        </div>
         <div className="ship-control-strips">
           {controlStrip('systems', 'Ship systems')}
           {controlStrip('ifcs', 'Flight assist')}
@@ -619,9 +658,13 @@ export function ShipMfdView({ state }: { state: AppState }) {
         )}
         <div className="subsystem-list">
           <div className="label fit-mb">SUBSYSTEMS</div>
-          {s.subsystems.length === 0
+          {s.subsystems.filter(
+            (sub) => !powerDeckIds.has(SUBSYSTEM_SLOT_IDS[sub.name] ?? ''),
+          ).length === 0
             ? <p className="subsystem-na">--</p>
-            : s.subsystems.map((sub) => {
+            : s.subsystems
+              .filter((sub) => !powerDeckIds.has(SUBSYSTEM_SLOT_IDS[sub.name] ?? ''))
+              .map((sub) => {
               const slotId = SUBSYSTEM_SLOT_IDS[sub.name];
               const resolved = slotId ? slotById.get(slotId) : undefined;
               const stateText = sub.on === null ? '--' : sub.on ? 'ON' : 'OFF';
