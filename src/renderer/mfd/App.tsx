@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_TITLE, APP_VERSION } from '../../shared/version';
 import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
-import { Bookmark, Crosshair, Globe, History, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, SlidersHorizontal, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { Bookmark, Crosshair, Globe, History, Lock, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, SlidersHorizontal, Square, Unlock, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState, EMPTY_ACTIONS_STATE,
   defaultSettings, emptySnapshot, isServerDegraded, isTelemetryGated, telemetryStandbyLabel,
@@ -16,6 +16,7 @@ import { SettingsView } from './SettingsView';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
 import { WebsiteView } from './WebsiteView';
 import { ControlsView } from './ControlsView';
+import type { OrientationKey } from '../../shared/gridLayout';
 import wolfIcon from '../assets/wolf-icon.png';
 
 type Tab = 'auto' | 'ship' | 'suit' | 'controls' | 'recorder' | 'website' | 'settings';
@@ -68,11 +69,38 @@ const fallbackState = (): AppState => ({
   actionsState: EMPTY_ACTIONS_STATE,
 });
 
+/** 直式/橫式版面 profile：視窗高>寬為直式；SSR 安全預設直式。 */
+export function useOrientationProfile(): OrientationKey {
+  const [orientation, setOrientation] = useState<OrientationKey>(() => (
+    typeof window === 'undefined' ? 'portrait'
+      : window.innerHeight > window.innerWidth ? 'portrait' : 'landscape'
+  ));
+  useEffect(() => {
+    const updateOrientation = () => {
+      setOrientation(
+        window.innerHeight > window.innerWidth ? 'portrait' : 'landscape',
+      );
+    };
+    updateOrientation();
+    window.addEventListener('resize', updateOrientation);
+    const media = window.matchMedia?.('(orientation: portrait)');
+    media?.addEventListener?.('change', updateOrientation);
+    return () => {
+      window.removeEventListener('resize', updateOrientation);
+      media?.removeEventListener?.('change', updateOrientation);
+    };
+  }, []);
+  return orientation;
+}
+
 export function App() {
   useEffect(() => { document.title = APP_TITLE; }, []);
   const [state, setState] = useState<AppState>(fallbackState);
   const [tab, setTab] = useState<Tab>('auto');
   const [updaterOpen, setUpdaterOpen] = useState(false);
+  // TASK-010J：版面編輯模式預設鎖定，永不持久化為解鎖。
+  const [editMode, setEditMode] = useState(false);
+  const orientation = useOrientationProfile();
   useEffect(() => {
     if (!updaterOpen) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -138,6 +166,10 @@ export function App() {
 
   const snap = state.snapshot;
   const effectiveTab = tab === 'auto' ? (snap.inShip ? 'ship' : 'suit') : tab;
+  const layoutEditable = effectiveTab === 'ship' || effectiveTab === 'suit';
+  useEffect(() => {
+    if (!layoutEditable) setEditMode(false);
+  }, [layoutEditable]);
   const standbyLabel = telemetryStandbyLabel(snap);
   const mfdStandby = standbyLabel !== null && (effectiveTab === 'ship' || effectiveTab === 'suit');
   const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
@@ -255,6 +287,16 @@ export function App() {
           onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
           {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
         </button>
+        {layoutEditable && (
+          <button type="button"
+            className={`btn grid-lock-btn${editMode ? ' active' : ''}`}
+            aria-pressed={editMode}
+            aria-label={editMode ? '鎖定版面' : '編輯版面'}
+            title={editMode ? '鎖定版面' : '編輯版面（拖曳/調整大小）'}
+            onClick={() => setEditMode((v) => !v)}>
+            {editMode ? <Unlock size={14} /> : <Lock size={14} />}
+          </button>
+        )}
         <span className="window-controls">
           <button type="button" className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>
           <button type="button" className="win-btn" title="最大化／還原" onClick={() => void window.mfdApi?.windowMaximizeToggle()}><Square size={12} /></button>
@@ -301,8 +343,14 @@ export function App() {
             <small>進入遊戲後自動恢復；設定／飛行紀錄／網站分頁仍可使用。</small>
           </div>
         )}
-        {effectiveTab === 'ship' && <ShipMfdView state={state} />}
-        {effectiveTab === 'suit' && <SuitHudView state={state} />}
+        {effectiveTab === 'ship' && (
+          <ShipMfdView state={state} editMode={editMode} orientation={orientation}
+            onUpdateSettings={update} onExitEdit={() => setEditMode(false)} />
+        )}
+        {effectiveTab === 'suit' && (
+          <SuitHudView state={state} editMode={editMode} orientation={orientation}
+            onUpdateSettings={update} onExitEdit={() => setEditMode(false)} />
+        )}
         {effectiveTab === 'controls' && <ControlsView state={state} />}
         {effectiveTab === 'recorder' && <RecorderView state={state} />}
         {effectiveTab === 'website' && <WebsiteView state={state} update={update} />}

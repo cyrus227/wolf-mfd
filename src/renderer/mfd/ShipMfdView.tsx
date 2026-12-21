@@ -1,9 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
 import {
-  AppState, EMPTY_ACTIONS_STATE, fmtNum,
+  AppSettings, AppState, EMPTY_ACTIONS_STATE, fmtNum,
   resolveThresholds, shouldShowQtPanel,
 } from '../../shared/types';
+import {
+  GridItemLayout, LayoutPageId, OrientationKey, getGridSpec,
+  resetLayoutPages, resolvePageLayout, restoreGridItem, withLayoutPage,
+} from '../../shared/gridLayout';
+import { GridCanvas, GridEditBar } from './GridCanvas';
 import {
   SHIP_MFD_CONTROL_SLOTS, SUBSYSTEM_SLOT_IDS, controlDisabledReason,
   isControlButtonEnabled, isGameMenuBlocked, resolveControlSlots,
@@ -319,7 +324,17 @@ export function QtHalfArcs({ calibrationPercent, spoolPercent }: {
   );
 }
 
-export function ShipMfdView({ state }: { state: AppState }) {
+export interface ShipMfdViewProps {
+  state: AppState;
+  editMode?: boolean;
+  orientation?: OrientationKey;
+  onUpdateSettings?: (partial: Partial<AppSettings>) => void;
+  onExitEdit?: () => void;
+}
+
+export function ShipMfdView({
+  state, editMode = false, orientation = 'portrait', onUpdateSettings, onExitEdit,
+}: ShipMfdViewProps) {
   const snap = state.snapshot;
   const s = snap.ship;
   const t = resolveThresholds(state.settings, snap.shipName);
@@ -449,8 +464,108 @@ export function ShipMfdView({ state }: { state: AppState }) {
       ))}
     </span>
   );
-  return (
-    <div className="grid-3 fit-page ship-fit">
+
+  // TASK-010J grid-snapping layout (outer panels + inner 4+4 deck).
+  const profiles = state.settings.layoutProfiles;
+  const shipItems = resolvePageLayout(profiles, orientation, 'ship');
+  const deckItems = resolvePageLayout(profiles, orientation, 'shipDeck');
+  const commitLayout = (page: LayoutPageId, items: GridItemLayout[]) => {
+    onUpdateSettings?.({
+      layoutProfiles: withLayoutPage(profiles, orientation, page, items),
+    });
+  };
+  const shipLabels: Record<string, string> = {
+    flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: '座艙狀態',
+  };
+  const deckLabels: Record<string, string> = {
+    'power-core': '電力核心', 'power-weapons': '武器',
+    'power-thrusters': '引擎', 'power-shields': '護盾',
+    gear: '起落架 GEAR', vtol: 'VTOL', 'master-mode': 'MASTER MODE', qt: '量子 QT',
+  };
+  const powerGrid = [
+    { gridId: 'power-core', slotId: 'power', label: '電力核心' },
+    { gridId: 'power-weapons', slotId: 'subWeapons', label: '武器' },
+    { gridId: 'power-thrusters', slotId: 'subEngines', label: '引擎' },
+    { gridId: 'power-shields', slotId: 'subShieldGenerators', label: '護盾' },
+  ];
+  const coreTiles = [
+    {
+      gridId: 'gear', slotId: 'gear', label: '起落架 GEAR',
+      value: gearTransitional
+        ? (s.gearState === 'deploying' ? 'DEPLOYING' : 'RETRACTING')
+        : boolText(s.gearDown, 'DOWN', 'UP'),
+      on: !gearTransitional && s.gearDown === true,
+      isActive: s.gearDown, na: false, transitioning: gearTransitional, inferred: false,
+    },
+    {
+      gridId: 'vtol', slotId: 'vtol', label: 'VTOL',
+      value: boolText(s.vtol, 'ENGAGED', 'OFF'),
+      on: s.vtol === true, isActive: s.vtol,
+      na: liveMissing && s.vtol === null,
+      transitioning: false, inferred: false,
+    },
+    {
+      gridId: 'master-mode', slotId: 'masterMode', label: 'MASTER MODE',
+      value: inferred.masterMode ?? '--',
+      on: !!inferred.masterMode, isActive: null,
+      na: liveMissing && inferred.masterMode === null,
+      transitioning: false, inferred: inferred.masterModeInferred,
+    },
+    {
+      gridId: 'qt', slotId: 'qt', label: '量子 QT',
+      value: s.quantumTravel && s.quantumTravel.state !== 'idle' && s.quantumTravel.state !== 'off'
+        ? s.quantumTravel.state.toUpperCase()
+        : inferred.quantumActive === true ? 'ACTIVE'
+          : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
+      on: s.quantumReady === true || s.quantumActive === true
+        || inferred.quantumActive === true,
+      isActive: s.quantumReady,
+      na: liveMissing && s.quantumReady === null && !s.quantumActive
+        && inferred.quantumActive !== true,
+      transitioning: false, inferred: inferred.quantumInferred,
+    },
+  ];
+  const deckNode = (gridId: string): React.ReactNode => {
+    const power = powerGrid.find((d) => d.gridId === gridId);
+    if (power) {
+      const resolved = slotById.get(power.slotId);
+      const input = enableInput(resolved?.action ?? null);
+      const enabled = isControlButtonEnabled(input) && !actionBusy;
+      const on = powerDeckState(power.slotId);
+      return (
+        <ActionButton
+          actionName={resolved?.action?.actionName ?? power.slotId}
+          label={power.label}
+          isActive={on}
+          className={`bb-btn${on === true ? ' on' : ''}`}
+          disabled={!enabled}
+          title={controlDisabledReason(input) || undefined}
+          onTrigger={(_name, confirmedHoldMs) => void triggerSlot(power.slotId, confirmedHoldMs)}>
+          <span className="bb-state">{on === null ? '--' : on ? 'ON' : 'OFF'}</span>
+        </ActionButton>
+      );
+    }
+    const tile = coreTiles.find((d) => d.gridId === gridId);
+    if (!tile) return null;
+    const resolved = slotById.get(tile.slotId);
+    const input = enableInput(resolved?.action ?? null);
+    const enabled = isControlButtonEnabled(input) && !actionBusy;
+    return (
+      <ActionButton
+        actionName={resolved?.action?.actionName ?? tile.slotId}
+        label={tile.label}
+        isActive={tile.isActive}
+        className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+        disabled={!enabled}
+        title={controlDisabledReason(input) || undefined}
+        onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)}>
+        <span className="bb-state">{tile.value}</span>
+        {tile.inferred ? inferredBadge : tile.na && liveNote}
+      </ActionButton>
+    );
+  };
+  const panels: Record<string, React.ReactNode> = {
+    flight: (
       <section className={`panel flight-panel${spot('flight')}`}>
         <h2><Gauge size={15} /> FLIGHT</h2>
         <div className="flight-grid">
@@ -499,7 +614,8 @@ export function ShipMfdView({ state }: { state: AppState }) {
           ))}
         </div>
       </section>
-
+    ),
+    shield: (
       <section className={`panel shield-panel${spot('shield')}`}>
         <h2><Shield size={15} /> SHIP</h2>
         <div className={`shield-hull-row${shouldShowQtPanel(s) ? ' is-qt' : ''}`}>
@@ -591,90 +707,15 @@ export function ShipMfdView({ state }: { state: AppState }) {
             </b></div>
         )}
       </section>
-
+    ),
+    cockpit: (
       <section className={`panel cockpit-panel${spot('cockpit')}`}>
         <h2><SlidersHorizontal size={15} /> 座艙狀態</h2>
-        <div className="power-core-deck">
-        <div className="button-box power-4-row" aria-label="Ship power">
-          {powerDeck.map((deck) => {
-            const resolved = slotById.get(deck.slotId);
-            const input = enableInput(resolved?.action ?? null);
-            const enabled = isControlButtonEnabled(input) && !actionBusy;
-            const on = powerDeckState(deck.slotId);
-            return (
-              <ActionButton key={deck.slotId}
-                actionName={resolved?.action?.actionName ?? deck.slotId}
-                label={deck.label}
-                isActive={on}
-                className={`bb-btn${on === true ? ' on' : ''}`}
-                disabled={!enabled}
-                title={controlDisabledReason(input) || undefined}
-                onTrigger={(_name, confirmedHoldMs) => void triggerSlot(deck.slotId, confirmedHoldMs)}>
-                <span className="bb-state">{on === null ? '--' : on ? 'ON' : 'OFF'}</span>
-              </ActionButton>
-            );
-          })}
-        </div>
-        <div className="button-box">
-          {([
-            {
-              slotId: 'gear',
-              label: '起落架 GEAR',
-              value: gearTransitional
-                ? (s.gearState === 'deploying' ? 'DEPLOYING' : 'RETRACTING')
-                : boolText(s.gearDown, 'DOWN', 'UP'),
-              on: !gearTransitional && s.gearDown === true,
-              isActive: s.gearDown,
-              na: false, transitioning: gearTransitional, inferred: false,
-            },
-            {
-              slotId: 'vtol',
-              label: 'VTOL', value: boolText(s.vtol, 'ENGAGED', 'OFF'),
-              on: s.vtol === true, isActive: s.vtol,
-              na: liveMissing && s.vtol === null,
-              transitioning: false, inferred: false,
-            },
-            {
-              slotId: 'masterMode',
-              label: 'MASTER MODE', value: inferred.masterMode ?? '--',
-              on: !!inferred.masterMode, isActive: null,
-              na: liveMissing && inferred.masterMode === null,
-              transitioning: false, inferred: inferred.masterModeInferred,
-            },
-            {
-              slotId: 'qt',
-              label: '量子 QT',
-              value: s.quantumTravel && s.quantumTravel.state !== 'idle' && s.quantumTravel.state !== 'off'
-                ? s.quantumTravel.state.toUpperCase()
-                : inferred.quantumActive === true ? 'ACTIVE'
-                  : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
-              on: s.quantumReady === true || s.quantumActive === true
-                || inferred.quantumActive === true,
-              isActive: s.quantumReady,
-              na: liveMissing && s.quantumReady === null && !s.quantumActive
-                && inferred.quantumActive !== true,
-              transitioning: false, inferred: inferred.quantumInferred,
-            },
-          ]).map((tile) => {
-            const resolved = slotById.get(tile.slotId);
-            const input = enableInput(resolved?.action ?? null);
-            const enabled = isControlButtonEnabled(input) && !actionBusy;
-            return (
-              <ActionButton key={tile.label}
-                actionName={resolved?.action?.actionName ?? tile.slotId}
-                label={tile.label}
-                isActive={tile.isActive}
-                className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
-                disabled={!enabled}
-                title={controlDisabledReason(input) || undefined}
-                onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)}>
-                <span className="bb-state">{tile.value}</span>
-                {tile.inferred ? inferredBadge : tile.na && liveNote}
-              </ActionButton>
-            );
-          })}
-        </div>
-        </div>
+        <GridCanvas compact className="power-core-deck power-4-row" ariaLabel="Ship power and core deck"
+          spec={getGridSpec(orientation, 'shipDeck')} items={deckItems}
+          editMode={editMode} labels={deckLabels}
+          onChange={(items) => commitLayout('shipDeck', items)}
+          renderItem={(item) => deckNode(item.id)} />
         <div className="ship-control-strips">
           {controlStrip('systems', 'Ship systems')}
           {controlStrip('ifcs', 'Flight assist')}
@@ -751,6 +792,36 @@ export function ShipMfdView({ state }: { state: AppState }) {
         <div className="value-row auec-row"><span className="label">aUEC</span>
           <b>{snap.walletAuec === null ? '--' : Math.round(snap.walletAuec).toLocaleString('en-US')}</b></div>
       </section>
+    ),
+  };
+  return (
+    <div className="grid-page">
+      {editMode && (
+        <GridEditBar orientation={orientation}
+          hidden={shipItems.filter((i) => i.hidden).map((i) => ({
+            id: i.id, label: shipLabels[i.id] ?? i.id,
+            canRestore: restoreGridItem(
+              shipItems, i.id, getGridSpec(orientation, 'ship'),
+            ).ok,
+          }))}
+          onRestore={(id) => {
+            const result = restoreGridItem(
+              shipItems, id, getGridSpec(orientation, 'ship'),
+            );
+            if (result.ok) commitLayout('ship', result.items);
+          }}
+          onReset={() => onUpdateSettings?.({
+            layoutProfiles: resetLayoutPages(
+              profiles, orientation, ['ship', 'shipDeck'],
+            ),
+          })}
+          onExit={() => onExitEdit?.()} />
+      )}
+      <GridCanvas className="grid-3 fit-page ship-fit"
+        spec={getGridSpec(orientation, 'ship')} items={shipItems}
+        editMode={editMode} labels={shipLabels}
+        onChange={(items) => commitLayout('ship', items)}
+        renderItem={(item) => panels[item.id]} />
     </div>
   );
 }
