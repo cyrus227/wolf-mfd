@@ -17,6 +17,7 @@ import { isGameRunning, readUserCfgExternal, writeDisplayInfoToUserCfg } from '.
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
 import { isValidBlackBoxId } from './blackbox';
 import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
+import { isShipPowerOff } from './engine/alertEngine';
 import { APP_VERSION } from '../shared/version';
 import { UpdaterService } from './updater';
 import { WolfRuntime } from './runtime';
@@ -225,6 +226,18 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       actionsEnabled: settingsStore.settings.actionsEnabled === true,
       discoveredActionsCount: runtime.actionsState.actions.length,
     },
+    // 即時狀態（安全非 PII）：僅 gameState/menuOpen/masterMode/vtol/powerOff。
+    liveState: (() => {
+      const snap = runtime.lastSnapshot;
+      if (!snap) return null;
+      return {
+        gameState: snap.gameState,
+        menuOpen: snap.menuOpen,
+        masterMode: snap.ship.masterMode,
+        vtol: snap.ship.vtol,
+        powerOff: isShipPowerOff(snap.ship),
+      };
+    })(),
     devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
     port5173Note: process.env.VITE_DEV_SERVER_URL
       ? `dev server at ${process.env.VITE_DEV_SERVER_URL} (auto-selected free port; 5173 held by an old process would be skipped, never connected)`

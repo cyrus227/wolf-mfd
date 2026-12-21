@@ -29,7 +29,8 @@ export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
 export const DEFAULT_OFF_CUES: ReadonlySet<VoiceCueKey> = new Set([
   ...GAME_DUPLICATED_CUES, 'high_g', 'player_death',
   // 5.0 QT 狀態轉換 cue 預設關（遊戲已有 QT 音效）；qt_t_minus 倒數預設開。
-  'qt_aligning', 'qt_traveling', 'qt_cooldown',
+  // qt_traveling 預設開：跳躍開始播報預估航行時間（ETA）。
+  'qt_aligning', 'qt_cooldown',
   // 離開停火區預設關（進出頻繁易吵）；合約逾時與 CrimeStat 上升預設開。
   'armistice_left',
 ]);
@@ -91,7 +92,7 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'armistice_left', labelZh: '離開停火區', categoryZh: '座艙狀態回報', speechEn: 'Leaving armistice zone.' },
   { key: 'contract_timeout_low', labelZh: '合約即將逾時', categoryZh: '合約', speechEn: 'Contract timeout warning.' },
   { key: 'crimestat_gained', labelZh: 'CrimeStat 上升', categoryZh: '合約', speechEn: 'Crime stat increased.' },
-  { key: 'qt_spool_ready', labelZh: 'QT spool 就緒', categoryZh: '座艙狀態回報', speechEn: 'Quantum spool ready.' },
+  { key: 'qt_spool_ready', labelZh: 'QT 系統就緒', categoryZh: '座艙狀態回報', speechEn: 'Quantum systems ready.' },
 ];
 
 export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';
@@ -109,4 +110,6 @@ export interface AlertEvent {
   voiceClips?: string[];
   /** TTS fallback 專用英文台詞（覆寫 cue 預設 speechEn）。 */
   speechEnOverride?: string;
+  /** true 時語音引擎不播 chime/beep 前導音（如 qt_t_minus 5..1 倒數）。 */
+  suppressChime?: boolean;
 }

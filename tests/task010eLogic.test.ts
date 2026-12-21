@@ -89,11 +89,12 @@ describe('TASK-010E dangerous actions', () => {
     for (const name of [
       'v_eject', 'v_eject_seat', 'v_self_destruct', 'v_self_destruct_arm',
       'v_jettison_volatile_cargo', 'v_jettison_cargo', 'v_emergency_exit',
-      'v_flightready', 'v_doors_eject',
+      'v_doors_eject',
     ]) {
       expect(isDangerousAction(name), name).toBe(true);
     }
-    for (const name of ['v_invoke_ping', 'v_attack1', 'v_lights_toggle', '']) {
+    // v_flightready 非危險（TASK-010G）：單擊即可，不需長按確認。
+    for (const name of ['v_invoke_ping', 'v_attack1', 'v_lights_toggle', 'v_flightready', '']) {
       expect(isDangerousAction(name), name).toBe(false);
     }
   });
@@ -205,10 +206,10 @@ describe('TASK-010E AlertEngine shield suppression', () => {
     at('NAVIGATION', 100, 0);
     expect(shieldKeys(at('SCM', 0, 2000))).toEqual([]);
     expect(shieldKeys(at('SCM', 0, 4000))).toEqual([]);
-    expect(shieldKeys(at('SCM', 0, 6900))).toEqual([]);
-    // 寬限（至 7000）結束後 debounce 500ms 才觸發 critical。
-    at('SCM', 0, 7100);
-    expect(shieldKeys(at('SCM', 0, 7800))).toContain('shields_critical');
+    expect(shieldKeys(at('SCM', 0, 11900))).toEqual([]);
+    // 寬限 10s（至 12000）結束後 debounce 500ms 才觸發 critical。
+    at('SCM', 0, 12100);
+    expect(shieldKeys(at('SCM', 0, 12800))).toContain('shields_critical');
   });
 
   it('masterModeSpooled false（模式切換 spool 中）-> 零護盾警報', () => {
@@ -305,7 +306,7 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
       .toBe('Quantum arrival 30 seconds.');
   });
 
-  it('qt_spool_ready 雙就緒邊緣播一次，離開就緒重置；cue 預設開', () => {
+  it('qt_spool_ready spool+calibration 雙 >=99.5 邊緣播一次，離開就緒重置；cue 預設開', () => {
     expect(VOICE_CUES.some((c) => c.key === 'qt_spool_ready')).toBe(true);
     expect(DEFAULT_OFF_CUES.has('qt_spool_ready')).toBe(false);
     expect(GAME_DUPLICATED_CUES.has('qt_spool_ready')).toBe(false);
@@ -315,30 +316,38 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
       .cueEnabled.qt_spool_ready).toBe(true);
 
     const engine = new AlertEngine();
-    const at = (ready: boolean, spooled: boolean, now: number) => engine.evaluate(
-      shipSnap((s) => {
-        s.ship.quantumReady = ready;
-        s.ship.masterModeSpooled = spooled;
-        s.ship.quantumTravel = simQuantumTravel('idle', { spoolPercent: 50 });
-      }, now), defaultSettings(), now,
-    ).filter((a) => a.key === 'qt_spool_ready');
-    expect(at(false, false, 0)).toEqual([]);
-    expect(at(true, false, 1000)).toEqual([]);
-    const fired = at(true, true, 2000);
+    const at = (spoolPercent: number, calibrationPercent: number, now: number) =>
+      engine.evaluate(
+        shipSnap((s) => {
+          s.ship.quantumTravel = simQuantumTravel('idle', {
+            spoolPercent, calibrationPercent,
+          });
+        }, now), defaultSettings(), now,
+      ).filter((a) => a.key === 'qt_spool_ready');
+    expect(at(50, 50, 0)).toEqual([]);
+    // spool 滿但校準未滿 -> 未就緒（TASK-010G）。
+    expect(at(100, 50, 1000)).toEqual([]);
+    const fired = at(100, 100, 2000);
     expect(fired).toHaveLength(1);
     expect(fired[0].voiceClips).toEqual(['qt_spool_ready']);
-    expect(at(true, true, 3000)).toEqual([]);
-    expect(at(true, false, 4000)).toEqual([]);
-    expect(at(true, true, 5000)).toHaveLength(1);
+    expect(fired[0].speechEnOverride).toBe('Quantum systems ready.');
+    expect(at(100, 100, 3000)).toEqual([]);
+    expect(at(100, 50, 4000)).toEqual([]);
+    expect(at(100, 100, 5000)).toHaveLength(1);
   });
 
-  it('qt_spool_ready spoolPercent >= 99.5 且 idle 亦算雙就緒（首次觀測不播）', () => {
+  it('qt_spool_ready 首次觀測已雙就緒不播；quantumReady/spooled 不代替校準', () => {
     const engine = new AlertEngine();
-    const at = (spoolPercent: number, now: number) => engine.evaluate(shipSnap((s) => {
-      s.ship.quantumTravel = simQuantumTravel('idle', { spoolPercent });
-    }, now), defaultSettings(), now).filter((a) => a.key === 'qt_spool_ready');
-    expect(at(100, 0)).toEqual([]);
-    expect(at(50, 1000)).toEqual([]);
-    expect(at(100, 2000)).toHaveLength(1);
+    const at = (spoolPercent: number, calibrationPercent: number, now: number) =>
+      engine.evaluate(shipSnap((s) => {
+        s.ship.quantumReady = true;
+        s.ship.masterModeSpooled = true;
+        s.ship.quantumTravel = simQuantumTravel('idle', {
+          spoolPercent, calibrationPercent,
+        });
+      }, now), defaultSettings(), now).filter((a) => a.key === 'qt_spool_ready');
+    expect(at(100, 100, 0)).toEqual([]);
+    expect(at(50, 100, 1000)).toEqual([]);
+    expect(at(100, 100, 2000)).toHaveLength(1);
   });
 });

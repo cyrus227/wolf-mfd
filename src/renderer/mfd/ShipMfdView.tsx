@@ -1,14 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
 import {
-  AppState, EMPTY_ACTIONS_STATE, TriggerActionResult, fmtNum,
+  AppState, EMPTY_ACTIONS_STATE, fmtNum,
   resolveThresholds, shouldShowQtPanel,
 } from '../../shared/types';
 import {
-  SHIP_MFD_CONTROL_SLOTS, controlDisabledReason, isControlButtonEnabled,
-  isGameMenuBlocked, resolveControlSlots,
+  SHIP_MFD_CONTROL_SLOTS, SUBSYSTEM_SLOT_IDS, controlDisabledReason,
+  isControlButtonEnabled, isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
-import { formatActionFeedback } from './ControlsView';
 import { Bar, CircleDial } from './components';
 import { ActionButton, toggleStateForSlot } from './ActionButton';
 import {
@@ -309,12 +308,6 @@ export function ShipMfdView({ state }: { state: AppState }) {
   const resolvedSlots = resolveControlSlots(SHIP_MFD_CONTROL_SLOTS, actionsState.actions);
   const slotById = new Map(resolvedSlots.map((r) => [r.slot.id, r]));
   const [actionBusy, setActionBusy] = useState(false);
-  const [localResult, setLocalResult] = useState<TriggerActionResult | null>(null);
-  // 斷線（discovery 不可用）即清本機 feedback，不殘留舊結果。
-  useEffect(() => {
-    if (!actionsState.available) setLocalResult(null);
-  }, [actionsState.available]);
-  const actionResult = localResult ?? actionsState.lastResult;
   const enableInput = (action: (typeof resolvedSlots)[number]['action']) => ({
     actionsEnabled: state.settings.actionsEnabled === true,
     source: snap.source,
@@ -327,35 +320,59 @@ export function ShipMfdView({ state }: { state: AppState }) {
     if (!isControlButtonEnabled(enableInput(resolved.action))) return;
     setActionBusy(true);
     try {
-      const r = await window.mfdApi?.triggerAction({
+      await window.mfdApi?.triggerAction({
         actionName: resolved.action.actionName,
         ...(resolved.slot.holdMs && resolved.action.holdable
           ? { holdMs: resolved.slot.holdMs } : {}),
         ...(confirmedHoldMs !== undefined ? { confirmedHoldMs } : {}),
       });
-      if (r) setLocalResult(r);
     } finally {
       setActionBusy(false);
     }
   };
-  const controlStrip = (group: string, label: string) => (
-    <div className="control-strip" aria-label={label}>
-      <span className="control-strip-label">{label}</span>
-      {resolvedSlots.filter((r) => r.slot.group === group).map(({ slot, action }) => {
-        const input = enableInput(action);
-        const enabled = isControlButtonEnabled(input) && !actionBusy;
-        return (
-          <ActionButton key={slot.id}
-            actionName={action?.actionName ?? slot.id}
-            label={slot.labelZh}
-            isActive={toggleStateForSlot(slot.id, snap)}
-            className={`control-strip-btn${group === 'turrets' ? ' turret-btn' : ''}`}
-            disabled={!enabled}
-            title={controlDisabledReason(input) || undefined}
-            onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
-        );
-      })}
+  // 子系統去重：telemetry subsystems 已對應到的 slot 改在 SUBSYSTEMS
+  // 區渲染為按鈕，systems/ifcs strip 不再重複顯示同一控制（如電力）。
+  const subsystemSlotIds = new Set(
+    s.subsystems
+      .map((sub) => SUBSYSTEM_SLOT_IDS[sub.name])
+      .filter((id): id is string => !!id),
+  );
+  const slotButton = (
+    { slot, action }: (typeof resolvedSlots)[number],
+    label: string,
+    className: string,
+    isActive: boolean | null,
+  ) => {
+    const input = enableInput(action);
+    const enabled = isControlButtonEnabled(input) && !actionBusy;
+    return (
+      <ActionButton key={slot.id}
+        actionName={action?.actionName ?? slot.id}
+        label={label}
+        isActive={isActive}
+        className={className}
+        disabled={!enabled}
+        title={controlDisabledReason(input) || undefined}
+        onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
+    );
+  };
+  const controlStrip = (group: string, ariaLabel: string) => (
+    <div className="control-strip" aria-label={ariaLabel}>
+      {resolvedSlots
+        .filter((r) => r.slot.group === group && !subsystemSlotIds.has(r.slot.id))
+        .map((r) => slotButton(
+          r, r.slot.labelZh, 'control-strip-btn', toggleStateForSlot(r.slot.id, snap),
+        ))}
     </div>
+  );
+  // 砲塔緊湊卡：TUR | 1 | 2 | 3，置於 DECOY 左邊同一列。
+  const turretCard = (
+    <span className="turret-card" aria-label="Remote turrets">
+      <span className="label">TUR</span>
+      {resolvedSlots.filter((r) => r.slot.group === 'turrets').map((r, i) => (
+        slotButton(r, String(i + 1), 'control-strip-btn turret-btn', null)
+      ))}
+    </span>
   );
   return (
     <div className="grid-3 fit-page ship-fit">
@@ -409,7 +426,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
       </section>
 
       <section className={`panel shield-panel${spot('shield')}`}>
-        <h2><Shield size={15} /> SHLD / HULL / H2 / QT / BST</h2>
+        <h2><Shield size={15} /> SHIP</h2>
         <div className={`shield-hull-row${shouldShowQtPanel(s) ? ' is-qt' : ''}`}>
           <div className={`hull-vbar${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}
             aria-label={`船體 HULL ${s.hullPercent === null ? '--' : `${fmtNum(s.hullPercent)}%`}`}>
@@ -451,6 +468,11 @@ export function ShipMfdView({ state }: { state: AppState }) {
             <div className="shield-qt-slot shield-slot" aria-label="SHIELD HEALTH">
               {s.shields.length === 0 && s.shieldLevelPercent === null ? (
                 <p className="shield-na unsupported-cell">SHLD -- {liveMissing && liveNote}</p>
+              ) : s.shields.length === 1 ? (
+                <div className="shield-bubble-dial">
+                  <CircleDial label="SHLD" value={s.shields[0]}
+                    warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                </div>
               ) : (s.shields.length <= 2 || s.shields.length === 4) ? (
                 <ShieldArcGauge
                   shields={s.shields}
@@ -559,18 +581,11 @@ export function ShipMfdView({ state }: { state: AppState }) {
           })}
         </div>
         <div className="ship-control-strips">
-          {controlStrip('systems', '系統')}
-          {controlStrip('ifcs', 'IFCS')}
-          {controlStrip('turrets', '砲塔')}
-          <div className={`action-feedback${actionResult ? (actionResult.ok ? ' ok' : ' warn') : ''}`}
-            role="status" aria-live="polite" title={formatActionFeedback(actionResult)}>
-            {actionResult ? formatActionFeedback(actionResult)
-              : state.settings.actionsEnabled
-                ? `已發現 ${actionsState.actions.length} 個動作`
-                : '控制未啟用（設定頁已關閉）'}
-          </div>
+          {controlStrip('systems', 'Ship systems')}
+          {controlStrip('ifcs', 'Flight assist')}
         </div>
         <div className="cm-weapons-strip">
+          {turretCard}
           <span className="cm-cell">
             <span className="label">DECOY</span>
             <b className={s.countermeasures.decoy !== null && s.countermeasures.decoy <= 3 ? 'cm-low' : undefined}>
@@ -604,14 +619,37 @@ export function ShipMfdView({ state }: { state: AppState }) {
           <div className="label fit-mb">SUBSYSTEMS</div>
           {s.subsystems.length === 0
             ? <p className="subsystem-na">--</p>
-            : s.subsystems.map((sub) => (
-              <div className="value-row subsystem-row" key={sub.name}>
-                <span>{sub.name}</span>
-                <b style={{ color: sub.on ? 'var(--cyan)' : 'var(--muted)' }}>{sub.on === null ? '--' : sub.on ? 'ON' : 'OFF'}</b>
-              </div>
-            ))}
+            : s.subsystems.map((sub) => {
+              const slotId = SUBSYSTEM_SLOT_IDS[sub.name];
+              const resolved = slotId ? slotById.get(slotId) : undefined;
+              const stateText = sub.on === null ? '--' : sub.on ? 'ON' : 'OFF';
+              // 有對應已發現 trigger action -> 狀態按鈕（LED = telemetry on）；
+              // 無 -> 無框資訊列。不編造未發現的動作。
+              if (resolved?.action) {
+                const input = enableInput(resolved.action);
+                const enabled = isControlButtonEnabled(input) && !actionBusy;
+                return (
+                  <ActionButton key={sub.name}
+                    actionName={resolved.action.actionName}
+                    label={sub.name}
+                    isActive={sub.on}
+                    className="subsystem-btn"
+                    disabled={!enabled}
+                    title={controlDisabledReason(input) || undefined}
+                    onTrigger={(_name, confirmedHoldMs) => void triggerSlot(resolved.slot.id, confirmedHoldMs)}>
+                    <span className="subsystem-state">{stateText}</span>
+                  </ActionButton>
+                );
+              }
+              return (
+                <div className="value-row subsystem-row" key={sub.name}>
+                  <span>{sub.name}</span>
+                  <b style={{ color: sub.on ? 'var(--cyan)' : 'var(--muted)' }}>{stateText}</b>
+                </div>
+              );
+            })}
         </div>
-        <div className="value-row"><span className="label">aUEC</span>
+        <div className="value-row auec-row"><span className="label">aUEC</span>
           <b>{snap.walletAuec === null ? '--' : Math.round(snap.walletAuec).toLocaleString('en-US')}</b></div>
       </section>
     </div>

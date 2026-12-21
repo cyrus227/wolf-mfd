@@ -170,7 +170,7 @@ input[type="checkbox"] { accent-color: var(--cyan); width: 16px; height: 16px; }
 .big-num { font-size: 44px; font-weight: 700; line-height: 1; color: var(--white); }
 .big-num small { font-size: 15px; color: var(--muted); }
 .label { color: var(--muted); font-size: 11px; letter-spacing: 0.18em; }
-.value-row { display: flex; justify-content: space-between; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed rgba(56, 232, 255, 0.12); }
+.value-row { display: flex; justify-content: space-between; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--hairline); }
 .value-row:last-child { border-bottom: none; }
 
 .bar { height: 10px; background: rgba(56, 232, 255, 0.12); overflow: hidden; margin: 4px 0 10px; }
@@ -265,10 +265,7 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 .ship-fit .big-num { font-size: clamp(52px, 6vh, 76px); } /* v0.1.27 移除航向後放大雷達高度 */
 .ship-fit .big-num small { font-size: clamp(15px, 2vh, 22px); }
 .ship-fit .gpws { padding: clamp(8px, 1vh, 12px); font-size: clamp(15px, 1.65vh, 21px); }
-.ship-fit .flight-panel > div:last-child { flex: 1 1 auto; min-height: min-content; display: grid; align-content: center; width: 100%; }
-.ship-fit .flight-panel > div:last-child > div { width: 100%; }
 .ship-fit .flight-panel .note { font-size: 13px; line-height: 1.35; }
-.ship-fit .flight-panel > div:last-child svg { height: clamp(72px, 7vh, 90px); width: auto; max-width: 92%; }
 .ship-fit .shield-grid { gap: clamp(6px, 0.7vh, 10px); }
 .ship-fit .shield-face { padding: clamp(4px, 0.4vh, 6px); }
 .ship-fit .shield-face .face-label { font-size: clamp(10px, 0.95vh, 12.5px); }
@@ -297,7 +294,6 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 
 @media (max-width: 1100px) {
   .grid-3.ship-fit { grid-template-columns: 1fr 1fr; }
-  .grid-3.ship-fit > .panel:first-child { grid-column: 1 / -1; }
   .fit-page .label { letter-spacing: 0.1em; }
 }
 @media (min-width: 1101px) {
@@ -315,7 +311,6 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
   .ship-fit .heading-tape { height: 46px; }
   .ship-fit .big-num { font-size: 38px; }
   .ship-fit .gpws { padding: 8px; font-size: 16px; }
-  .ship-fit .flight-panel > div:last-child svg { height: 84px; }
   .ship-fit .shield-face { padding: 6px; }
   .ship-fit .shield-face .face-val { font-size: 22px; }
   .ship-fit .bb-btn { padding: 9px 6px; }
@@ -347,7 +342,6 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
   .ship-fit .heading-tape .tick b { font-size: 12px; }
   .ship-fit .big-num { font-size: 27px; }
   .ship-fit .gpws { padding: 5px; font-size: 14px; }
-  .ship-fit .flight-panel > div:last-child svg { height: 42px; }
   .ship-fit .shield-grid { gap: 5px; }
   .ship-fit .shield-face { padding: 3px; }
   .ship-fit .shield-face .face-val { font-size: 17px; }
@@ -575,10 +569,11 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .fit-page { height: auto; overflow: visible; }
 .fit-page .panel { overflow: visible; }
 
-/* Medium / portrait 640-1159: Ship flight full-width + 2-col bottom */
+/* Medium / portrait 640-1159: Ship flight|shield top + cockpit full-width
+   bottom (TASK-010F 50/50, TASK-010G specificity fix) */
 @media (min-width: 640px) and (max-width: 1159px) {
   .grid-3.ship-fit { grid-template-columns: 1fr 1fr; }
-  .grid-3.ship-fit > .flight-panel { grid-column: 1 / -1; }
+  .grid-3.ship-fit > .flight-panel { grid-column: auto; }
   .grid-2.suit-fit { grid-template-columns: 1fr; }
 }
 @media (min-width: 640px) and (max-width: 1159px) and (orientation: landscape) {
@@ -1251,12 +1246,6 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
   display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; min-width: 0;
 }
 .control-strip { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
-.control-strip-label {
-  flex: 0 0 34px; display: grid; place-items: center;
-  font-family: var(--font-display); font-size: 10px; letter-spacing: 0.08em;
-  color: var(--text-dim); border: 1px solid var(--hairline);
-  background: var(--surface-recessed);
-}
 .control-strip-btn {
   flex: 1 1 0; min-width: 0; height: 32px; padding: 2px 3px;
   background: var(--surface-recessed); color: var(--text-secondary);
@@ -1272,15 +1261,6 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
 .control-strip-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--cyan-line); }
 .control-strip-btn:active:not(:disabled) { background: var(--cyan-soft); color: var(--cyan); }
 .control-strip-btn:disabled { cursor: not-allowed; opacity: 0.5; }
-.action-feedback {
-  height: 20px; line-height: 20px; padding: 0 6px; flex: 0 0 auto;
-  border: 1px solid var(--hairline); background: var(--surface-recessed);
-  color: var(--text-dim); font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums; font-size: 11px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.action-feedback.ok { color: var(--ok); border-color: var(--ok); }
-.action-feedback.warn { color: var(--warn); border-color: var(--warn); }
 
 /* fit-mode 壓縮：strips 加入後收斂 cockpit 固定列，button-box 吸收剩餘。 */
 .ship-fit .cockpit-panel { gap: clamp(3px, 0.4vh, 6px); }
@@ -1291,11 +1271,10 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
 @media (max-height: 950px) {
   .control-strip-btn { height: 26px; font-size: 10px; }
   .control-strip-btn.turret-btn { height: 22px; font-size: 11px; }
-  .action-feedback { height: 17px; line-height: 17px; font-size: 10px; }
   .ship-control-strips { gap: 3px; }
 }
 
-/* 控制分頁（可捲動）：banner / toolbar / feedback / slot grids。 */
+/* 控制分頁（可捲動）：banner / toolbar / slot grids。 */
 .controls-page { display: flex; flex-direction: column; gap: 12px; }
 .controls-banner {
   padding: 10px 12px; border: 1px solid var(--warn); border-radius: 2px;
@@ -1310,14 +1289,6 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
   flex: 1 1 auto; color: var(--text-secondary); font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.controls-feedback {
-  min-height: 34px; display: flex; align-items: center; padding: 6px 10px;
-  border: 1px solid var(--hairline); background: var(--surface-recessed);
-  color: var(--text-dim); font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums; font-size: 12px; overflow-wrap: anywhere;
-}
-.controls-feedback.ok { color: var(--ok); border-color: var(--ok); }
-.controls-feedback.warn { color: var(--warn); border-color: var(--warn); }
 .controls-panel { margin-bottom: 0; }
 .control-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -1512,11 +1483,6 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
   background: var(--ok); border-color: var(--ok);
   box-shadow: 0 0 7px var(--ok);
 }
-.action-btn-sub {
-  position: relative; z-index: 1; display: block;
-  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
-  font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere;
-}
 .control-btn .action-btn-main { justify-content: flex-start; }
 .control-btn .action-btn-label { font-size: 14px; font-weight: 700; white-space: normal; }
 .action-dangerous { border-color: rgba(255, 66, 66, 0.55); }
@@ -1559,3 +1525,117 @@ button.bb-btn:disabled { opacity: 0.72; }
 }
 .ship-fit .flight-grid { flex: 1 1 auto; min-height: 0; grid-auto-rows: 1fr; }
 .thermo-gauge { justify-content: center; }
+
+/* ===== TASK-010G Ship MFD layout repair (768x1318 portrait) ===== */
+/* 50/50 side-by-side: (0,4,0) specificity so no legacy first-child /
+   flight-span rule can stack FLIGHT over SHIP or push cockpit to row 3. */
+@media (min-width: 640px) and (max-width: 1159px) {
+  .grid-3.ship-fit {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .grid-3.ship-fit > .panel.flight-panel { grid-column: auto; }
+  .grid-3.ship-fit > .panel.shield-panel { grid-column: auto; }
+  .grid-3.ship-fit > .panel.cockpit-panel { grid-column: 1 / -1; }
+}
+
+/* Single-row tab bar at <=900px: all 7 tabs on one row, 設定 beside 網站. */
+@media (max-width: 900px) {
+  .topbar { gap: 4px; }
+  .tabs { flex-wrap: nowrap; gap: 3px; min-width: 0; max-width: 100%; }
+  .topbar .tab-btn {
+    padding: 4px 6px; font-size: 11px; letter-spacing: 0; gap: 4px;
+    white-space: nowrap; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar .tab-btn svg { width: 12px; height: 12px; flex: none; }
+  .topbar .btn { padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+}
+
+/* FLIGHT overlap: flight-grid is the only flex absorber; annunciator and
+   estimate rows keep natural height, cells clip instead of overlapping. */
+.ship-fit .panel { justify-content: flex-start; }
+.ship-fit .flight-panel .annunciator-strip { flex: 0 0 auto; }
+.flight-cell, .estimate-cell { min-height: 0; overflow: hidden; }
+
+/* HULL tight beside SHLD: shield slot no longer flex-grows across the
+   panel; HULL + shield render as a centered pair. QT keeps full width. */
+.shield-hull-row { gap: clamp(10px, 2vw, 22px); }
+.shield-hull-row:not(.is-qt) .shield-qt-slot {
+  flex: 0 1 auto;
+  width: min(100%, 100cqh);
+}
+.shield-bubble-dial {
+  height: 100%; display: flex; align-items: center; justify-content: center;
+}
+.shield-bubble-dial .circle-dial { width: min(78%, 240px); }
+
+/* QT INFO clipping: dial size bounded by slot height/width via container
+   units so SPL/CAL never clip at 768x1318 or short viewports. */
+.qt-slot { padding: 6px 8px; }
+@media (min-width: 1024px) and (min-height: 700px),
+       (min-width: 640px) and (min-height: 900px) {
+  .qt-slot { container-type: size; }
+}
+.ship-fit .shield-panel .qt-slot { gap: 4px; }
+.qt-dials { flex: 1 1 auto; min-height: 0; }
+.qt-dials .circle-dial {
+  flex: none;
+  width: min(104px, 42cqw, 58cqh);
+}
+.qt-meta-grid { margin-top: 0; }
+
+/* Buttons (bordered) vs info cards (borderless, subtle underline). */
+.bb-btn { border: 1px solid var(--hairline-strong); }
+.flight-cell, .estimate-cell, .cm-cell, .shield-face {
+  border: none;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  border-radius: 0;
+}
+.shield-face.face-weakest {
+  box-shadow: none;
+  border-bottom-color: var(--warn);
+}
+.auec-row { border-bottom: none; }
+
+/* Turret compact card: TUR | 1 | 2 | 3 inline left of DECOY. */
+.turret-card {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 2px 2px 0;
+}
+.turret-card .label { margin-right: 2px; }
+.turret-card .turret-btn {
+  flex: none; width: 34px; height: 28px; padding: 2px 0;
+}
+
+/* Subsystem state buttons (dedup): bordered like other buttons,
+   state text right-aligned; info rows stay borderless value-rows. */
+.subsystem-btn {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; min-width: 0; height: 28px; padding: 2px 8px;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-ui); font-size: 12px; line-height: 1.15;
+  cursor: pointer; overflow: hidden;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.subsystem-btn:hover:not(:disabled) {
+  color: var(--text-primary); border-color: var(--cyan-line);
+}
+.subsystem-btn:active:not(:disabled) {
+  background: var(--cyan-soft); color: var(--cyan);
+}
+.subsystem-btn:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.subsystem-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.subsystem-btn .action-btn-main { justify-content: flex-start; min-width: 0; }
+.subsystem-state {
+  position: relative; z-index: 1; flex: none;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 11px; font-weight: 700; color: var(--text-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .subsystem-btn { transition: none; }
+}

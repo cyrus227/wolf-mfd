@@ -460,12 +460,19 @@ export class WolfVoiceEngine {
     input.connect(dry); input.connect(filter);
 
     const gen = this.generation;
-    if (settings.chimeEnabled) await this.chime(ctx, input, alert.level === 'CRITICAL');
+    if (settings.chimeEnabled && !alert.suppressChime) {
+      await this.chime(ctx, input, alert.level === 'CRITICAL');
+    }
     if (gen !== this.generation) return;
+
+    // QT ETA 播報台詞含動態時長，自訂片段（quantum+traveling / legacy 單檔）
+    // 唸不出 ETA；TTS fallback 開啟時直走 speechEnOverride，關閉時保留片段。
+    const etaSpeech = alert.key === 'qt_traveling' && !!alert.speechEnOverride
+      && settings.speechSynthesisFallback;
 
     // 1) 組合式片段（登船回報/死亡語音）：segment label 齊全才播；
     //    計畫為空 → 繼續往下（模組化/legacy/TTS speechEnOverride）。
-    if (alert.voiceClips?.length) {
+    if (!etaSpeech && alert.voiceClips?.length) {
       const available = new Set<string>();
       for (const clip of new Set(alert.voiceClips)) {
         const custom = await window.mfdApi?.getCustomAudio(clip).catch(() => null);
@@ -483,7 +490,7 @@ export class WolfVoiceEngine {
     if (gen !== this.generation) return;
 
     // 2) 模組化詞片段（subject + state）：全部存在才依序播放 + 數值片段。
-    const modular = resolveModularClips(alert);
+    const modular = etaSpeech ? null : resolveModularClips(alert);
     if (modular) {
       let allAvailable = true;
       for (const clip of modular) {
@@ -501,7 +508,7 @@ export class WolfVoiceEngine {
     if (gen !== this.generation) return;
 
     // 3) Legacy 單檔 fallback（<key>.mp3）：播完後拼接數值片段。
-    if (await this.playCustomKey(ctx, input, alert.key)) {
+    if (!etaSpeech && await this.playCustomKey(ctx, input, alert.key)) {
       for (const fragmentKey of valueFragmentKeys(alert.key, alert.value)) {
         if (gen !== this.generation) return; // 已被 CRITICAL 中斷
         await this.playCustomKey(ctx, input, fragmentKey); // 缺失則略過，不用 TTS 補

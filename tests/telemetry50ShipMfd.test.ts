@@ -195,7 +195,10 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(two).not.toContain('LEFT');
 
     const bubble = renderShip(snap((s) => { s.ship.shields = [55]; s.ship.shieldLevelPercent = 55; }));
-    expect(bubble).toContain('全向護盾 BUBBLE');
+    // 單泡護盾 = 標準 CircleDial（SHLD），非 arc ring（TASK-010G）。
+    expect(bubble).toContain('shield-bubble-dial');
+    expect(bubble).toContain('>SHLD<');
+    expect(bubble).not.toContain('BUBBLE');
     expect(bubble).toContain('55%');
 
     const levelOnly = renderShip(snap((s) => { s.ship.shields = []; s.ship.shieldLevelPercent = 60; }));
@@ -308,11 +311,12 @@ describe('shield_face_down / QT voice cues', () => {
   const settings = () => defaultSettings();
   const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
 
-  it('cue 預設：shield_face_down/qt_t_minus ON，qt_* 轉換 OFF，cueDefaultsVersion 維持 3', () => {
+  it('cue 預設：shield_face_down/qt_t_minus/qt_traveling ON，qt_aligning/cooldown OFF，cueDefaultsVersion 維持 3', () => {
     expect(DEFAULT_OFF_CUES.has('shield_face_down')).toBe(false);
     expect(DEFAULT_OFF_CUES.has('qt_t_minus')).toBe(false);
     expect(DEFAULT_OFF_CUES.has('qt_aligning')).toBe(true);
-    expect(DEFAULT_OFF_CUES.has('qt_traveling')).toBe(true);
+    // qt_traveling 預設開：跳躍開始播報 ETA（TASK-010G）。
+    expect(DEFAULT_OFF_CUES.has('qt_traveling')).toBe(false);
     expect(DEFAULT_OFF_CUES.has('qt_cooldown')).toBe(true);
     for (const k of ['shield_face_down', 'qt_t_minus', 'qt_aligning', 'qt_traveling', 'qt_cooldown']) {
       expect(VOICE_CUES.some((c) => c.key === k)).toBe(true);
@@ -349,7 +353,7 @@ describe('shield_face_down / QT voice cues', () => {
     const bubble = (v: number, now: number, gated = false) => engine.evaluate(
       snap((s) => {
         s.ship.shields = [v];
-        if (gated) s.menuOpen = true;
+        if (gated) s.gameState = 'FRONT_END';
       }, now), settings(), now,
     );
     bubble(50, 0);

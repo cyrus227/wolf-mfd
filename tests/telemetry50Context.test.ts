@@ -182,7 +182,7 @@ describe('armistice_left', () => {
     const at = (now: number, armistice: boolean | null, gated = false) =>
       keysOf(engine, snapAt(now, (s) => {
         s.zoneStatus.armistice = armistice;
-        if (gated) s.menuOpen = true;
+        if (gated) s.gameState = 'FRONT_END';
       }), now);
     expect(at(0, false)).not.toContain('armistice_left'); // 開機已在區外
     expect(at(1000, true)).not.toContain('armistice_left');

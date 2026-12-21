@@ -38,8 +38,35 @@ export interface DebugLogInput {
   grpc: unknown;
   /** 控制狀態摘要（僅開關與已發現數量；永不含 passphrase/authorization）。 */
   actions?: { actionsEnabled: boolean; discoveredActionsCount: number };
+  /**
+   * 即時遙測狀態（安全非 PII 欄位；永不含 player name/passphrase/token/路徑）。
+   * 輸出前經 normalizeLiveState 白名單挑選，多餘欄位一律丟棄。
+   */
+  liveState?: {
+    gameState: string | null;
+    menuOpen: boolean | null;
+    masterMode: string | null;
+    vtol: boolean | null;
+    powerOff: boolean | null;
+  } | null;
   devServerUrl: string | null;
   port5173Note: string;
+}
+
+/** liveState 白名單正規化：只保留安全欄位並強制型別，防 PII 誤入輸出。 */
+export function normalizeLiveState(
+  liveState: DebugLogInput['liveState'],
+): NonNullable<DebugLogInput['liveState']> {
+  const str = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 64) : null);
+  const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+  const s = (liveState ?? {}) as Record<string, unknown>;
+  return {
+    gameState: str(s.gameState),
+    menuOpen: bool(s.menuOpen),
+    masterMode: str(s.masterMode),
+    vtol: bool(s.vtol),
+    powerOff: bool(s.powerOff),
+  };
 }
 
 export function formatDebugLog(input: DebugLogInput): string {
@@ -59,6 +86,7 @@ export function formatDebugLog(input: DebugLogInput): string {
       actionsEnabled: input.actions?.actionsEnabled === true,
       discoveredActionsCount: input.actions?.discoveredActionsCount ?? 0,
     }),
+    section('live state', normalizeLiveState(input.liveState)),
     section('dev server', {
       viteDevServerUrl: input.devServerUrl,
       port5173: input.port5173Note,
@@ -68,7 +96,7 @@ export function formatDebugLog(input: DebugLogInput): string {
 
 export function debugSummary(input: DebugLogInput): string {
   return redactDebugText(
-    `Wolf MFD v${input.version} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)} | actionsEnabled=${input.actions?.actionsEnabled === true} discoveredActionsCount=${input.actions?.discoveredActionsCount ?? 0}`,
+    `Wolf MFD v${input.version} | liveState=${JSON.stringify(normalizeLiveState(input.liveState))} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)} | actionsEnabled=${input.actions?.actionsEnabled === true} discoveredActionsCount=${input.actions?.discoveredActionsCount ?? 0}`,
   ).slice(0, 1000);
 }
 

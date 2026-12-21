@@ -126,10 +126,8 @@ export function toggleStateForAction(
 
 export interface ActionButtonProps {
   actionName: string;
-  /** Short label override (GEAR / 燈光 / T1); default formatActionLabel. */
+  /** Short label override (GEAR / 燈光 / 1); default formatActionLabel. */
   label?: string;
-  /** Secondary line (state text / category / friendly name). */
-  sublabel?: string;
   /** true/false = toggle LED; null/undefined = momentary flash. */
   isActive?: boolean | null;
   disabled?: boolean;
@@ -140,7 +138,7 @@ export interface ActionButtonProps {
 }
 
 export function ActionButton({
-  actionName, label, sublabel, isActive, disabled = false,
+  actionName, label, isActive, disabled = false,
   className = '', title, onTrigger, children,
 }: ActionButtonProps) {
   const dangerous = isDangerousAction(actionName);
@@ -231,7 +229,6 @@ export function ActionButton({
         <span className="action-btn-label">{label ?? formatActionLabel(actionName)}</span>
         {dangerous && <span className="action-hold-hint">HOLD 2s</span>}
       </span>
-      {sublabel && <span className="action-btn-sub">{sublabel}</span>}
       {children}
     </button>
   );

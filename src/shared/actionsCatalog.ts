@@ -11,14 +11,13 @@ const DANGEROUS_PREFIXES = [
   'v_self_destruct',
   'v_jettison',
   'v_emergency_exit',
-  'v_flightready',
 ];
 
 /** 危險子字串（任何位置出現即屬危險，如 v_doors_eject）。 */
 const DANGEROUS_SUBSTRINGS = ['eject', 'self_destruct', 'jettison'];
 
 /**
- * 危險動作分類：彈射/自毀/拋貨/緊急離開/flight-ready。
+ * 危險動作分類：彈射/自毀/拋貨/緊急離開（v_flightready 非危險，單擊即可）。
  * 命中者仍可出現在已發現清單，但 ActionGate 要求按住確認 >= 2000ms。
  */
 export function isDangerousAction(actionName: string): boolean {
@@ -117,7 +116,8 @@ export function formatActionLabel(actionName: string): string {
 }
 
 export type ControlSlotGroup =
-  | 'core' | 'systems' | 'ifcs' | 'turrets' | 'weapons' | 'flightAssist';
+  | 'core' | 'systems' | 'ifcs' | 'turrets' | 'weapons' | 'flightAssist'
+  | 'subsystems';
 
 export interface ControlSlot {
   id: string;
@@ -240,7 +240,127 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
     ],
     matchPatterns: [/turret[^0-9]*(remote|toggle|select|enter|control)[^0-9]*3($|_)/, /remote_turret[^0-9]*3($|_)/],
   },
+  // 子系統開關（TASK-010G dedup）：telemetry subsystems 有對應已發現
+  // toggle/power 動作時，該列改渲染為按鈕；未發現維持資訊列。
+  // pattern 保守要求 toggle/power 語意緊鄰子系統名，避免誤配開火類動作。
+  {
+    id: 'subEngines', labelZh: '引擎', labelEn: 'ENGINES', group: 'subsystems',
+    candidateActionNames: [
+      'v_engines_toggle', 'v_engine_toggle', 'v_toggle_engines',
+      'v_thrusters_toggle', 'v_toggle_thrusters',
+    ],
+    matchPatterns: [
+      /^(v_)?(engines?|thrusters?)_(toggle|power)(_|$)/,
+      /^(v_)?toggle_(engines?|thrusters?)(_|$)/,
+    ],
+  },
+  {
+    id: 'subWeapons', labelZh: '武器', labelEn: 'WEAPONS', group: 'subsystems',
+    candidateActionNames: [
+      'v_weapons_toggle', 'v_weapon_toggle', 'v_toggle_weapons',
+      'v_weapons_power_toggle',
+    ],
+    matchPatterns: [
+      /^(v_)?weapons?_(toggle|power)(_|$)/,
+      /^(v_)?toggle_weapons?(_|$)/,
+    ],
+  },
+  {
+    id: 'subCoolers', labelZh: '冷卻', labelEn: 'COOLERS', group: 'subsystems',
+    candidateActionNames: [
+      'v_coolers_toggle', 'v_cooler_toggle', 'v_toggle_coolers',
+      'v_cooling_toggle',
+    ],
+    matchPatterns: [
+      /^(v_)?(coolers?|cooling)_(toggle|power)(_|$)/,
+      /^(v_)?toggle_(coolers?|cooling)(_|$)/,
+    ],
+  },
+  {
+    id: 'subShieldEmitters', labelZh: '護盾發射器', labelEn: 'SHIELD EMITTERS',
+    group: 'subsystems',
+    candidateActionNames: [
+      'v_shield_emitters_toggle', 'v_shield_emitter_toggle',
+      'v_toggle_shield_emitters',
+    ],
+    matchPatterns: [
+      /^(v_)?shield_emitters?_(toggle|power)(_|$)/,
+      /^(v_)?toggle_shield_emitters?(_|$)/,
+    ],
+  },
+  {
+    id: 'subShieldGenerators', labelZh: '護盾產生器', labelEn: 'SHIELD GENERATORS',
+    group: 'subsystems',
+    candidateActionNames: [
+      'v_shield_generators_toggle', 'v_shield_generator_toggle',
+      'v_shields_toggle', 'v_shield_toggle', 'v_toggle_shields',
+    ],
+    matchPatterns: [
+      /^(v_)?shield_generators?_(toggle|power)(_|$)/,
+      /^(v_)?shields?_(toggle|power)(_|$)/,
+      /^(v_)?toggle_shields?(_|$)/,
+    ],
+  },
+  {
+    id: 'subLifeSupport', labelZh: '維生', labelEn: 'LIFE SUPPORT', group: 'subsystems',
+    candidateActionNames: [
+      'v_life_support_toggle', 'v_toggle_life_support',
+    ],
+    matchPatterns: [
+      /^(v_)?life_support_(toggle|power)(_|$)/,
+      /^(v_)?toggle_life_support(_|$)/,
+    ],
+  },
+  {
+    id: 'subSensors', labelZh: '感測器', labelEn: 'SENSORS', group: 'subsystems',
+    candidateActionNames: [
+      'v_sensors_toggle', 'v_sensor_toggle', 'v_toggle_sensors',
+    ],
+    matchPatterns: [
+      /^(v_)?sensors?_(toggle|power)(_|$)/,
+      /^(v_)?toggle_sensors?(_|$)/,
+    ],
+  },
+  {
+    id: 'subGravity', labelZh: '重力產生器', labelEn: 'GRAVITY', group: 'subsystems',
+    candidateActionNames: [
+      'v_gravity_generators_toggle', 'v_gravity_generator_toggle',
+      'v_gravity_toggle', 'v_toggle_gravity',
+    ],
+    matchPatterns: [
+      /^(v_)?gravity(_generators?)?_(toggle|power)(_|$)/,
+      /^(v_)?toggle_gravity(_|$)/,
+    ],
+  },
 ];
+
+/**
+ * Telemetry subsystem 顯示名 -> control slot id（TASK-010G dedup）。
+ * 電力核心/燈光對應既有 systems slot，渲染為子系統按鈕後 strip 不重複顯示。
+ */
+export const SUBSYSTEM_SLOT_IDS: Readonly<Record<string, string>> = {
+  '電力核心': 'power',
+  '引擎': 'subEngines',
+  '武器': 'subWeapons',
+  '冷卻': 'subCoolers',
+  '維生': 'subLifeSupport',
+  '感測器': 'subSensors',
+  '護盾產生器': 'subShieldGenerators',
+  '護盾發射器': 'subShieldEmitters',
+  '重力產生器': 'subGravity',
+  Power: 'power',
+  Engines: 'subEngines',
+  Thrusters: 'subEngines',
+  Weapons: 'subWeapons',
+  Coolers: 'subCoolers',
+  'Life Support': 'subLifeSupport',
+  Sensors: 'subSensors',
+  Shields: 'subShieldGenerators',
+  'Shield Generators': 'subShieldGenerators',
+  'Shield Emitters': 'subShieldEmitters',
+  Gravity: 'subGravity',
+  Lights: 'lights',
+};
 
 /** 控制分頁 slots：Weapon Settings + Flight Assist（ESP / Proximity Assist）。 */
 export const CONTROLS_TAB_SLOTS: ControlSlot[] = [
