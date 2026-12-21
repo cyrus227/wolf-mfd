@@ -79,7 +79,8 @@ export function isShipPowerOff(
   const present = s.subsystems.filter((sub) => sub.on !== null);
   if (present.length > 0 && present.every((sub) => sub.on === false)) return true;
   return s.subsystems.some((sub) => sub.on === false
-    && ['power', 'main', 'pwr', 'main power'].includes((sub.name ?? '').trim().toLowerCase()));
+    && ['power', 'main', 'pwr', 'main power', '電力核心', '電力']
+      .includes((sub.name ?? '').trim().toLowerCase()));
 }
 
 /**
@@ -96,7 +97,7 @@ export function isQtSpoolReady(
     && (qt.calibrationPercent ?? -1) >= 99.5;
 }
 
-/** QT 跳躍開始 ETA 播報台詞：125 -> 'Quantum jump engaged. ETA 2 minutes 5 seconds.'。 */
+/** QT 跳躍開始 ETA 播報台詞：125 -> 'ETA 2 minutes 5 seconds.'。 */
 export function formatEtaSpeech(etaSeconds: number): string {
   const total = Math.max(1, Math.round(etaSeconds));
   const minutes = Math.floor(total / 60);
@@ -106,7 +107,7 @@ export function formatEtaSpeech(etaSeconds: number): string {
   if (seconds > 0 || minutes === 0) {
     parts.push(`${seconds} second${seconds === 1 ? '' : 's'}`);
   }
-  return `Quantum jump engaged. ETA ${parts.join(' ')}.`;
+  return `ETA ${parts.join(' ')}.`;
 }
 
 let seq = 0;
@@ -136,7 +137,7 @@ export class AlertEngine {
   private prevInShip: boolean | null = null;
   private boardingWaiting = false;
   private boardingLastFired = Number.NEGATIVE_INFINITY;
-  // deploy_landing_gear：gear true -> false 後 2 分鐘抑制（起飛收輪不提醒）。
+  // deploy_landing_gear：gear true -> false 後 2 分鐘抑制、cooldown 5 分鐘。
   private prevGearDown: boolean | null = null;
   private gearRetractedAt = Number.NEGATIVE_INFINITY;
   // countermeasures_low：曾高於門檻才算「耗低」；離船/換船重置。
@@ -164,6 +165,12 @@ export class AlertEngine {
   // qt_spool_ready 邊緣追蹤（首次觀測只同步不播；離開雙就緒即重置）。
   private qtSpoolReadyPrev: boolean | null = null;
   private contractTimeout: { key: string; fired5m: boolean; fired2m: boolean } | null = null;
+  // QT ETA 播報時刻：10 秒內 qt_t_minus 30 秒門檻跳過（避免緊接重複）。
+  private qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+  // engines_still_on：船上快取落地/引擎狀態，下船邊緣判定（下船幀船體資料已失效）。
+  private lastLandedInShip: boolean | null = null;
+  private lastEnginesOnInShip: boolean | null = null;
+  private enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
 
   reset(): void {
     this.rules.clear();
@@ -192,6 +199,10 @@ export class AlertEngine {
     this.prevPowerOff = false;
     this.qtSpoolReadyPrev = null;
     this.contractTimeout = null;
+    this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+    this.lastLandedInShip = null;
+    this.lastEnginesOnInShip = null;
+    this.enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
     this.zeroMute = newZeroMuteGates();
   }
 
@@ -350,6 +361,8 @@ export class AlertEngine {
       // gated 同步：電力邊緣與受擊追蹤對齊當前狀態，解除 gating 不誤判。
       this.prevPowerOff = isShipPowerOff(snapshot.ship);
       this.prevMinShieldInNonNav = null;
+      this.lastLandedInShip = null;
+      this.lastEnginesOnInShip = null;
       return [];
     }
     const out: AlertEvent[] = [];
@@ -372,6 +385,7 @@ export class AlertEngine {
       this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
       this.prevMinShieldInNonNav = null;
       this.prevPowerOff = false;
+      this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
     }
     if (snapshot.shipName !== null && this.prevShipName !== null
       && snapshot.shipName !== this.prevShipName) {
@@ -387,6 +401,13 @@ export class AlertEngine {
       this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
       this.prevMinShieldInNonNav = null;
       this.prevPowerOff = false;
+      this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+      this.lastLandedInShip = null;
+      this.lastEnginesOnInShip = null;
+      // 換船：起落架提醒 cooldown 與收輪抑制一併重置，新船可立即提醒。
+      this.rules.delete('deploy_landing_gear');
+      this.gearRetractedAt = Number.NEGATIVE_INFINITY;
+      this.prevGearDown = null;
     }
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
@@ -512,6 +533,7 @@ export class AlertEngine {
           // 跳躍開始播報預估航行時間；ETA 缺失/<=0 不編造，走 cue 預設台詞。
           if (qt?.etaSeconds !== null && qt?.etaSeconds !== undefined && qt.etaSeconds > 0) {
             alert.speechEnOverride = formatEtaSpeech(qt.etaSeconds);
+            this.qtEtaAnnouncedAt = now;
           }
           out.push(alert);
         } else if (qtState === 'cooldown') out.push(makeAlert('qt_cooldown', 'INFO', '', null, now));
@@ -519,12 +541,23 @@ export class AlertEngine {
       if (qtState !== 'traveling') {
         this.qtTMinusFired.clear();
         this.qtDestination = qt?.destinationName ?? null;
+        this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
       } else if (qt) {
         if (qt.destinationName !== this.qtDestination) {
           this.qtTMinusFired.clear();
           this.qtDestination = qt.destinationName;
+          // 僅航行中途換目的地才重置 ETA 播報時刻；aligning(null) ->
+          // traveling(目的地) 首幀不可抹掉剛播報的 ETA（30 秒跳過失效）。
+          if (this.prevQtState === 'traveling') {
+            this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+          }
         }
         if (qt.etaSeconds !== null) {
+          // ETA 剛播報（10 秒內）跳過 30 秒門檻，標記已過不補播；
+          // 10 / 5..1 門檻不受影響。
+          if (qt.etaSeconds <= 30 && now - this.qtEtaAnnouncedAt < 10_000) {
+            this.qtTMinusFired.add(30);
+          }
           // 門檻 30/10/5/4/3/2/1 各一次；同 tick 跨多門檻（短跳躍/掉幀）
           // 只播最小已跨門檻，其餘標記已過，避免倒數語音排隊遲播。
           const due = [30, 10, 5, 4, 3, 2, 1].filter(
@@ -615,13 +648,13 @@ export class AlertEngine {
       // ---- 4.10.3 新增警報 ----
       const notCrew = c.crewRole !== 'gunner' && c.crewRole !== 'crew';
 
-      // deploy_landing_gear：低空 + 低速或下降 + 未放輪（收輪後 2 分鐘抑制、cooldown 2 分鐘）。
+      // deploy_landing_gear：低空 + 低速或下降 + 未放輪（收輪後 2 分鐘抑制、cooldown 5 分鐘）。
       this.check(out, 'deploy_landing_gear', 'CAUTION',
         notCrew && s.gearDown === false
           && ra !== null && ra < t.gearReminderAltitudeM
           && ((spd !== null && spd < 60) || (vs !== null && vs < -0.5))
           && now - this.gearRetractedAt >= 120000,
-        `雷達高度 ${ra?.toFixed(0)} m · 起落架未放下`, ra, now, 1500, 120000);
+        `雷達高度 ${ra?.toFixed(0)} m · 起落架未放下`, ra, now, 1500, 300_000);
 
       // countermeasures_low：曾高於門檻後耗低才警告（開機已低不誤報）。
       const decoy = s.countermeasures.decoy;
@@ -731,10 +764,10 @@ export class AlertEngine {
       this.boardingWaiting = false;
       if (now - this.boardingLastFired >= 15000) {
         const parts: { clips: string[]; speech: string; detail: string; value: number }[] = [];
-        if (s.h2FuelPercent !== null) {
+        if (s.h2FuelPercent !== null && s.h2FuelPercent < 90) {
           parts.push({ clips: ['hydrogen'], speech: 'Welcome aboard. Hydrogen fuel at', detail: `H2 ${Math.round(s.h2FuelPercent)}%`, value: s.h2FuelPercent });
         }
-        if (s.qtFuelPercent !== null) {
+        if (s.qtFuelPercent !== null && s.qtFuelPercent < 90) {
           parts.push({ clips: ['quantum'], speech: 'Quantum fuel at', detail: `QT ${Math.round(s.qtFuelPercent)}%`, value: s.qtFuelPercent });
         }
         if (s.hullPercent !== null && s.hullPercent < 99) {
@@ -754,6 +787,32 @@ export class AlertEngine {
           out.push(alert);
         }
       }
+    }
+    // engines_still_on：船上快取落地/引擎狀態；落地且引擎未關時下船提醒。
+    if (snapshot.inShip === true) {
+      this.lastLandedInShip = s.isLanded;
+      const engineSubs = s.subsystems.filter((sub) =>
+        /引擎|engines?|thrusters?/i.test(sub.name ?? ''));
+      const thr = s.annunciators.thr;
+      if ((thr !== null && thr !== 'off') || engineSubs.some((sub) => sub.on === true)) {
+        this.lastEnginesOnInShip = true;
+      } else if (thr === 'off' || engineSubs.some((sub) => sub.on === false)) {
+        this.lastEnginesOnInShip = false;
+      } else {
+        this.lastEnginesOnInShip = null;
+      }
+    }
+    if (this.prevInShip === true && snapshot.inShip === false) {
+      if (this.lastLandedInShip === true && this.lastEnginesOnInShip === true
+        && now - this.enginesStillOnLastFired >= 15_000) {
+        this.enginesStillOnLastFired = now;
+        const alert = makeAlert('engines_still_on', 'INFO', '引擎未關', null, now);
+        alert.speechEnOverride = 'Engines.';
+        alert.voiceClips = ['engines'];
+        out.push(alert);
+      }
+      this.lastLandedInShip = null;
+      this.lastEnginesOnInShip = null;
     }
     if (snapshot.inShip !== null) this.prevInShip = snapshot.inShip;
 

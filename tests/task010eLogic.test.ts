@@ -302,8 +302,10 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
     // 同門檻不重播；離開 traveling 後下一航段重置。
     expect(at('traveling', 1, now)).toEqual([]);
     at('cooldown', null, now + 1000);
-    expect(at('traveling', 29, now + 2000)[0]?.speechEnOverride)
-      .toBe('Quantum arrival 30 seconds.');
+    // TASK-010H: ETA 29s announced on jump start skips the 30s threshold.
+    expect(at('traveling', 29, now + 2000)).toEqual([]);
+    expect(at('traveling', 9, now + 3000)[0]?.speechEnOverride)
+      .toBe('10 seconds.');
   });
 
   it('qt_spool_ready spool+calibration 雙 >=99.5 邊緣播一次，離開就緒重置；cue 預設開', () => {

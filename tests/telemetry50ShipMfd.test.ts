@@ -387,18 +387,19 @@ describe('shield_face_down / QT voice cues', () => {
     expect(keys(at('aligning', null, 2000))).not.toContain('qt_aligning');
     expect(keys(at('traveling', 45, 3000))).toContain('qt_traveling');
     expect(keys(at('traveling', 31, 4000))).not.toContain('qt_t_minus');
-    const t30 = at('traveling', 29, 5000).filter((a) => a.key === 'qt_t_minus');
+    // TASK-010H: 30s threshold >10s after ETA announcement still plays.
+    const t30 = at('traveling', 29, 14_000).filter((a) => a.key === 'qt_t_minus');
     expect(t30).toHaveLength(1);
     expect(t30[0].speechEnOverride).toBe('Quantum arrival 30 seconds.');
     expect(t30[0].voiceClips).toEqual(['qt_t_minus_30']);
-    expect(keys(at('traveling', 25, 6000))).not.toContain('qt_t_minus');
-    const t10 = at('traveling', 9, 7000).filter((a) => a.key === 'qt_t_minus');
+    expect(keys(at('traveling', 25, 15_000))).not.toContain('qt_t_minus');
+    const t10 = at('traveling', 9, 16_000).filter((a) => a.key === 'qt_t_minus');
     expect(t10[0].speechEnOverride).toBe('10 seconds.');
-    expect(keys(at('cooldown', null, 8000))).toContain('qt_cooldown');
+    expect(keys(at('cooldown', null, 17_000))).toContain('qt_cooldown');
     // 下一航段重置
-    at('idle', null, 9000);
-    at('traveling', 40, 10000);
-    expect(keys(at('traveling', 28, 11000))).toContain('qt_t_minus');
+    at('idle', null, 18_000);
+    at('traveling', 40, 19_000);
+    expect(keys(at('traveling', 28, 30_000))).toContain('qt_t_minus');
   });
 
   it('qt_t_minus：目的地變更重置倒數', () => {

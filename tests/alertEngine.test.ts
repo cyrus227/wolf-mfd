@@ -603,7 +603,7 @@ describe('4.10.3 新增警報（TASK-006）', () => {
 describe('TASK-007B 警報修訂', () => {
   const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
 
-  it('deploy_landing_gear：cooldown 2 分鐘', () => {
+  it('deploy_landing_gear：cooldown 5 分鐘（TASK-010H）', () => {
     const engine = new AlertEngine();
     const mk = (now: number) => shipSnap((x) => {
       x.ship.gearDown = false; x.ship.radarAltitudeM = 30;
@@ -615,8 +615,11 @@ describe('TASK-007B 警報修訂', () => {
     // 60 秒後仍在 cooldown
     expect(keys(engine.evaluate(mk(62000), defaultSettings(), 62000)))
       .not.toContain('deploy_landing_gear');
-    // 2 分鐘後可再警告
-    expect(keys(engine.evaluate(mk(123000), defaultSettings(), 123000)))
+    // 4 分鐘仍在 cooldown（TASK-010H 延長至 5 分鐘）
+    expect(keys(engine.evaluate(mk(242000), defaultSettings(), 242000)))
+      .not.toContain('deploy_landing_gear');
+    // 5 分鐘後可再警告
+    expect(keys(engine.evaluate(mk(303000), defaultSettings(), 303000)))
       .toContain('deploy_landing_gear');
   });
 

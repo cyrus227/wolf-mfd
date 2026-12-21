@@ -226,16 +226,29 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       actionsEnabled: settingsStore.settings.actionsEnabled === true,
       discoveredActionsCount: runtime.actionsState.actions.length,
     },
-    // 即時狀態（安全非 PII）：僅 gameState/menuOpen/masterMode/vtol/powerOff。
+    // 即時狀態（安全非 PII）：gameState/menuOpen/masterMode/vtol/powerOff
+    // + combatFocus/QT 狀態/子系統摘要（normalizeLiveState 白名單再過濾）。
     liveState: (() => {
       const snap = runtime.lastSnapshot;
       if (!snap) return null;
+      const qt = snap.ship.quantumTravel;
       return {
         gameState: snap.gameState,
         menuOpen: snap.menuOpen,
         masterMode: snap.ship.masterMode,
         vtol: snap.ship.vtol,
         powerOff: isShipPowerOff(snap.ship),
+        combatFocus: settingsStore.settings.combatFocus === true,
+        qt: qt ? {
+          state: qt.state,
+          spoolPercent: qt.spoolPercent,
+          calibrationPercent: qt.calibrationPercent,
+          etaSeconds: qt.etaSeconds,
+        } : null,
+        subsystems: snap.ship.subsystems.slice(0, 16).map((sub) => ({
+          name: (sub.name ?? '').slice(0, 32),
+          on: sub.on,
+        })),
       };
     })(),
     devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,

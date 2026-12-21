@@ -171,11 +171,11 @@ describe('TASK-010G QT voice', () => {
   });
 
   it('formatEtaSpeech durations', () => {
-    expect(formatEtaSpeech(125)).toBe('Quantum jump engaged. ETA 2 minutes 5 seconds.');
-    expect(formatEtaSpeech(42)).toBe('Quantum jump engaged. ETA 42 seconds.');
-    expect(formatEtaSpeech(60)).toBe('Quantum jump engaged. ETA 1 minute.');
-    expect(formatEtaSpeech(61)).toBe('Quantum jump engaged. ETA 1 minute 1 second.');
-    expect(formatEtaSpeech(1)).toBe('Quantum jump engaged. ETA 1 second.');
+    expect(formatEtaSpeech(125)).toBe('ETA 2 minutes 5 seconds.');
+    expect(formatEtaSpeech(42)).toBe('ETA 42 seconds.');
+    expect(formatEtaSpeech(60)).toBe('ETA 1 minute.');
+    expect(formatEtaSpeech(61)).toBe('ETA 1 minute 1 second.');
+    expect(formatEtaSpeech(1)).toBe('ETA 1 second.');
   });
 
   it('qt_traveling announces ETA; qt_t_minus 5..1 suppressChime, 30/10 do not', () => {
@@ -193,15 +193,16 @@ describe('TASK-010G QT voice', () => {
       .filter((a) => a.key === 'qt_traveling');
     expect(traveling).toHaveLength(1);
     expect(traveling[0].speechEnOverride)
-      .toBe('Quantum jump engaged. ETA 2 minutes 5 seconds.');
+      .toBe('ETA 2 minutes 5 seconds.');
 
-    const t30 = at('traveling', 29, 2000).filter((a) => a.key === 'qt_t_minus');
+    // 30s threshold >10s after ETA announcement (TASK-010H skip window).
+    const t30 = at('traveling', 29, 12_000).filter((a) => a.key === 'qt_t_minus');
     expect(t30[0].suppressChime).toBeFalsy();
-    const t10 = at('traveling', 9, 3000).filter((a) => a.key === 'qt_t_minus');
+    const t10 = at('traveling', 9, 13_000).filter((a) => a.key === 'qt_t_minus');
     expect(t10[0].suppressChime).toBeFalsy();
-    const t5 = at('traveling', 5, 4000).filter((a) => a.key === 'qt_t_minus');
+    const t5 = at('traveling', 5, 14_000).filter((a) => a.key === 'qt_t_minus');
     expect(t5[0].suppressChime).toBe(true);
-    const t1 = at('traveling', 1, 5000).filter((a) => a.key === 'qt_t_minus');
+    const t1 = at('traveling', 1, 15_000).filter((a) => a.key === 'qt_t_minus');
     expect(t1[0].suppressChime).toBe(true);
   });
 });
@@ -246,6 +247,7 @@ describe('TASK-010G debug log live state', () => {
     expect(normalizeLiveState(null)).toEqual({
       gameState: null, menuOpen: null, masterMode: null,
       vtol: null, powerOff: null,
+      combatFocus: null, qt: null, subsystems: [],
     });
     expect(normalizeLiveState({
       gameState: 42, menuOpen: 'yes', masterMode: 'NAVIGATION',
@@ -253,6 +255,7 @@ describe('TASK-010G debug log live state', () => {
     } as never)).toEqual({
       gameState: null, menuOpen: null, masterMode: 'NAVIGATION',
       vtol: true, powerOff: true,
+      combatFocus: null, qt: null, subsystems: [],
     });
   });
 });
@@ -291,36 +294,35 @@ describe('TASK-010G Ship MFD render', () => {
     expect(html).not.toContain('action-btn-sub');
   });
 
-  it('subsystems with trigger actions become buttons; others stay info rows; power deduped', () => {
+  it('power deck dedups subsystems; others stay info rows (TASK-010H)', () => {
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, {
       state: makeState((s) => {
         s.ship.subsystems = [
           { name: '電力核心', on: true },
           { name: '引擎', on: false },
           { name: '武器', on: true },
+          { name: '冷卻', on: true },
         ];
       }, [act('v_power_toggle'), act('v_engines_toggle')]),
     }));
-    // 電力核心 + 引擎 have discovered actions -> buttons; 武器 has none -> info row.
-    expect(html.match(/subsystem-btn/g)).toHaveLength(2);
+    expect(html).toContain('power-4-row');
+    expect(html.match(/subsystem-btn/g) ?? []).toHaveLength(0);
     expect(html).toContain('電力核心');
-    expect(html).toContain('引擎');
+    expect(html).toContain('冷卻');
     expect(html).toContain('subsystem-row');
-    // Systems strip no longer duplicates the power button.
     expect(html).not.toContain('>電力<');
   });
 
-  it('subsystem without discovered action keeps strip button (no dedup)', () => {
+  it('power deck shows 電力核心 even without discovered action (TASK-010H)', () => {
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, {
       state: makeState((s) => {
         s.ship.subsystems = [{ name: '電力核心', on: true }];
       }, []),
     }));
-    // No v_power_toggle discovered: info row in SUBSYSTEMS, 電力 button
-    // still present in the systems strip.
     expect(html).not.toContain('subsystem-btn');
+    expect(html).toContain('power-4-row');
     expect(html).toContain('電力核心');
-    expect(html).toContain('>電力<');
+    expect(html).not.toContain('>電力<');
   });
 
   it('subsystem slots resolve only discovered toggle actions', () => {
