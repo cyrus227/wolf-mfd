@@ -1,7 +1,7 @@
 import {
   ActionsState, TriggerActionRequest, TriggerActionResult,
 } from '../shared/types';
-import { isDeniedAction } from '../shared/actionsCatalog';
+import { isDangerousAction, isDeniedAction } from '../shared/actionsCatalog';
 import { redactDebugText } from './debugLog';
 
 // TriggerGameAction main-process 安全閘門（risk: high，純函式/可注入）。
@@ -10,16 +10,21 @@ import { redactDebugText } from './debugLog';
 
 export const ACTION_COOLDOWN_MS = 300;
 export const MAX_HOLD_MS = 10000;
+/** 危險動作按住確認門檻（confirmedHoldMs 必須 >= 此值才送 RPC）。 */
+export const DANGEROUS_CONFIRMED_HOLD_MS = 2000;
 
 export interface ActionGateDeps {
-  /** in-app opt-in（settings.actionsEnabled；預設 false）。 */
+  /** in-app 控制開關（settings.actionsEnabled；預設 true，可於設定頁關閉）。 */
   getActionsEnabled: () => boolean;
   /** 目前資料來源；僅 'grpc' 可送出。 */
   getSource: () => 'grpc' | 'simulator' | 'none';
-  /** 已發現安全動作狀態（denylist 已過濾，gate 仍再驗一次）。 */
+  /** 已發現動作狀態（全數開放，gate 仍驗證名稱確在清單中）。 */
   getActionsState: () => ActionsState;
-  /** 遊戲選單開啟時阻擋（UI 同步停用；gate 為最後防線）。 */
-  isMenuOpen?: () => boolean;
+  /**
+   * 主選單/載入中（FRONT_END/LOADING，grpc）才阻擋；遊戲內暫停選單
+   * （menuOpen）不阻擋。UI 同步停用，gate 為最後防線。
+   */
+  isGameMenuBlocked?: () => boolean;
   /** 實際 RPC（GrpcTelemetryClient.triggerGameAction）。 */
   triggerRpc: (actionName: string, holdMs: number) => Promise<TriggerActionResult>;
   now?: () => number;
@@ -42,7 +47,8 @@ export class ActionGate {
     const actionName = typeof request?.actionName === 'string'
       ? request.actionName.trim() : '';
     if (!actionName) return result('BLOCKED', actionName, '動作名稱缺失，已阻擋');
-    // 雙重 opt-in：in-app 開關未開（含遷移預設）一律拒絕，不呼叫 RPC。
+    // in-app 開關被使用者關閉時一律拒絕，不呼叫 RPC
+    //（遊戲內 Telemetry Actions opt-in 為遊戲端閘門）。
     if (this.deps.getActionsEnabled() !== true) {
       return result('DISABLED', actionName,
         '控制未啟用：請先在設定開啟，並在遊戲內啟用 Telemetry Actions');
@@ -54,13 +60,21 @@ export class ActionGate {
     if (source !== 'grpc') {
       return result('DISCONNECTED', actionName, 'Telemetry 未連線，不送出控制動作');
     }
-    if (this.deps.isMenuOpen?.() === true) {
-      return result('BLOCKED', actionName, '遊戲選單開啟中，已阻擋');
+    if (this.deps.isGameMenuBlocked?.() === true) {
+      return result('BLOCKED', actionName, '主選單/載入中，已阻擋');
     }
-    // denylist + runtime discovery 雙重驗證：未發現或 denied 永不送出。
     if (isDeniedAction(actionName)) {
-      return result('BLOCKED', actionName, '此動作在安全 denylist 中，已永久阻擋');
+      return result('BLOCKED', actionName, '動作名稱無效，已阻擋');
     }
+    // 危險動作：必須有 >= 2000ms 按住確認，否則零 RPC 阻擋。
+    const confirmedHoldMs = typeof request.confirmedHoldMs === 'number'
+      && Number.isFinite(request.confirmedHoldMs) ? request.confirmedHoldMs : 0;
+    if (isDangerousAction(actionName)
+      && confirmedHoldMs < DANGEROUS_CONFIRMED_HOLD_MS) {
+      return result('BLOCKED', actionName,
+        '危險動作需按住確認 2 秒，已阻擋');
+    }
+    // runtime discovery 驗證：未發現永不送出。
     const discovered = this.deps.getActionsState().actions
       .find((a) => a.actionName === actionName);
     if (!discovered) {

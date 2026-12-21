@@ -6,7 +6,7 @@ import {
 } from '../../shared/types';
 import {
   SHIP_MFD_CONTROL_SLOTS, controlDisabledReason, isControlButtonEnabled,
-  resolveControlSlots,
+  isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
 import { formatActionFeedback } from './ControlsView';
 import { Bar } from './components';
@@ -297,8 +297,8 @@ export function ShipMfdView({ state }: { state: AppState }) {
   );
   const gearTransitional = s.gearState === 'deploying' || s.gearState === 'retracting';
   const inferredBadge = <span className="inferred-badge">推斷</span>;
-  // 控制（TASK-010D）：opt-in 預設關；僅已發現非 denied 動作、live gRPC、
-  // 非選單時啟用。1 press = 1 action，main ActionGate 為最後防線。
+  // 控制（TASK-010E）：預設開；僅已發現動作、live gRPC、非主選單/載入中
+  // 時啟用（遊戲內暫停選單不阻擋）。1 press = 1 action，ActionGate 把關。
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const resolvedSlots = resolveControlSlots(SHIP_MFD_CONTROL_SLOTS, actionsState.actions);
   const slotById = new Map(resolvedSlots.map((r) => [r.slot.id, r]));
@@ -312,7 +312,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
   const enableInput = (action: (typeof resolvedSlots)[number]['action']) => ({
     actionsEnabled: state.settings.actionsEnabled === true,
     source: snap.source,
-    menuOpen: snap.menuOpen === true,
+    gameMenuBlocked: isGameMenuBlocked({ gameState: snap.gameState, source: snap.source }),
     action,
   });
   const triggerSlot = async (slotId: string) => {
@@ -566,8 +566,8 @@ export function ShipMfdView({ state }: { state: AppState }) {
             role="status" aria-live="polite" title={formatActionFeedback(actionResult)}>
             {actionResult ? formatActionFeedback(actionResult)
               : state.settings.actionsEnabled
-                ? `已發現 ${actionsState.actions.length} 個安全動作`
-                : '控制未啟用（opt-in 預設關）'}
+                ? `已發現 ${actionsState.actions.length} 個動作`
+                : '控制未啟用（設定頁已關閉）'}
           </div>
         </div>
         <div className="cm-weapons-strip">

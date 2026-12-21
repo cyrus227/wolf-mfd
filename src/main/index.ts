@@ -5,6 +5,7 @@ import {
   BridgeStatus, EMPTY_ACTIONS_STATE, TriggerActionRequest, emptySnapshot,
 } from '../shared/types';
 import { ActionGate } from './actionGate';
+import { isGameMenuBlocked } from '../shared/actionsCatalog';
 import { SessionFileStore } from './recorder/sessionStore';
 import { GameLogWatcher, detectGameLogPath } from './telemetry/gameLogWatcher';
 import { GrpcTelemetryClient } from './telemetry/grpcClient';
@@ -22,9 +23,10 @@ import { readRedactedGameLogTail } from './debugLog';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
-// 控制（TASK-010D）：TriggerGameAction opt-in 預設關，僅經 ActionGate
-// （雙重 opt-in + denylist + 已發現清單 + 1 press = 1 action）；
-// 禁序列/巨集/自動觸發，Simulator 與選單開啟時一律阻擋。
+// 控制（TASK-010E）：TriggerGameAction 預設開（遊戲內 Telemetry Actions
+// opt-in 為遊戲端閘門），僅經 ActionGate（已發現清單 + 危險動作按住
+// 確認 + 1 press = 1 action）；禁序列/巨集/自動觸發，Simulator 與
+// 主選單/載入中阻擋，遊戲內暫停選單不阻擋。
 
 let windows: WindowHandles | null = null;
 let settingsStore: SettingsStore;
@@ -195,7 +197,10 @@ app.whenReady().then(() => {
       ? 'simulator'
       : runtime.lastSnapshot?.source ?? 'none'),
     getActionsState: () => runtime.actionsState,
-    isMenuOpen: () => runtime.lastSnapshot?.menuOpen === true,
+    isGameMenuBlocked: () => isGameMenuBlocked({
+      gameState: runtime.lastSnapshot?.gameState,
+      source: runtime.lastSnapshot?.source,
+    }),
     triggerRpc: (actionName, holdMs) => grpc.triggerGameAction(actionName, holdMs),
   });
   gameLog = new GameLogWatcher(
@@ -244,6 +249,8 @@ app.whenReady().then(() => {
       return actionGate.trigger({
         actionName: typeof req.actionName === 'string' ? req.actionName.slice(0, 128) : '',
         holdMs: typeof req.holdMs === 'number' ? req.holdMs : undefined,
+        confirmedHoldMs: typeof req.confirmedHoldMs === 'number'
+          ? req.confirmedHoldMs : undefined,
       });
     },
     refreshActions: async () => {
@@ -289,7 +296,7 @@ app.whenReady().then(() => {
   runtime.pushAlert({
     id: `boot-${Date.now()}`, key: 'systems_online', level: 'INFO',
     titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動',
-    detail: settingsStore.settings.actionsEnabled ? '控制已啟用（opt-in）' : '唯讀模式',
+    detail: settingsStore.settings.actionsEnabled ? '控制已啟用' : '唯讀模式',
     value: null, timestamp: Date.now(),
   });
   setTimeout(() => broadcast(true), 800);

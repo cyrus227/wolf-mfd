@@ -20,9 +20,9 @@ import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 //   永不寫 log / 匯出 / 經橋接傳出（debugLog 一律遮蔽）。
 // - 缺 passphrase / 認證失敗 / 連不上 → 明確狀態並降級 Simulator，不假裝連線；
 //   UNAUTHENTICATED 不重連（避免錯誤 passphrase 重試風暴）。
-// - 控制（TASK-010D）：ListTriggerableActions 於連線後自動發現一次（唯讀），
-//   TriggerGameAction 僅經 main ActionGate（opt-in 預設關 + denylist +
-//   已發現清單驗證）呼叫；本 client 亦對 denied 動作直接拒絕、不送 RPC。
+// - 控制（TASK-010E）：ListTriggerableActions 於連線後自動發現一次（唯讀），
+//   TriggerGameAction 僅經 main ActionGate（已發現清單 + 危險動作按住
+//   確認）呼叫；本 client 僅對空/無效名稱直接拒絕、不送 RPC。
 // - proto3 optional presence：缺欄位 = null，明確 0 保留 0。載入用 defaults: true
 //   補回非 optional scalar 在 wire 上省略的 0/false（speed、power.* 等），
 //   optional 欄位缺席仍為 undefined，不受 defaults 影響。
@@ -1115,8 +1115,8 @@ export class GrpcTelemetryClient {
   }
 
   /**
-   * ListTriggerableActions（5s deadline + Bearer metadata）：回傳已過
-   * denylist 過濾的安全動作清單；錯誤訊息一律遮蔽 passphrase。
+   * ListTriggerableActions（5s deadline + Bearer metadata）：回傳全部
+   * 已發現動作清單（僅去重/去空名）；錯誤訊息一律遮蔽 passphrase。
    */
   async listTriggerableActions(): Promise<{
     ok: boolean; actions: TriggerableActionInfo[]; error?: string;
@@ -1177,7 +1177,7 @@ export class GrpcTelemetryClient {
 
   /**
    * TriggerGameAction（5s deadline + Bearer metadata）。
-   * 防禦縱深：denied 動作在此直接拒絕、不送 RPC（ActionGate 為第一道閘門）。
+   * 防禦縱深：僅空/無效名稱在此直接拒絕、不送 RPC（危險動作按住確認由 ActionGate 把關）。
    * holdMs clamp 0..10000，0/省略為 tap。錯誤/回覆訊息一律遮蔽。
    */
   async triggerGameAction(
@@ -1188,7 +1188,7 @@ export class GrpcTelemetryClient {
     if (isDeniedAction(actionName)) {
       return {
         ok: false, status: 'BLOCKED', actionName, holdMs: 0,
-        message: '此動作在安全 denylist 中，已永久阻擋',
+        message: '動作名稱無效，已阻擋',
       };
     }
     const request: { action_name: string; hold_ms?: number } = {

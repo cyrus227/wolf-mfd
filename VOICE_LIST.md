@@ -1,6 +1,6 @@
 # VOICE_LIST — Wolf MFD modular custom voice pack spec
 
-Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 83 files (26 modular word clips + 27 unique phrase clips + 29 number fragments + 1 percent). Most alerts are composed at playback from modular word clips (subject + state, e.g. `shields.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`), so far fewer recordings cover every cue. Cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 89 files (26 modular word clips + 33 unique phrase clips + 29 number fragments + 1 percent). Most alerts are composed at playback from modular word clips (subject + state, e.g. `shields.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`), so far fewer recordings cover every cue. Cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) are excluded and default to off in the app, so the game and this app do not speak over each other. Numbers are composed at playback, so no file is needed for values like 32 or 76.
 
 ## Output rules
 
@@ -10,7 +10,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 83 
 - Format: mono, 44100 Hz or 48000 Hz, consistent loudness across all files (about -16 LUFS), no clipping.
 - Trim leading/trailing silence to 0.05-0.10 s. Word/number fragments especially need short silence so stitching sounds natural.
 - No reverb, no background music, no chime. The app adds its own chime and cockpit bandpass filter at playback.
-- Same voice, same speed, same tone for all 83 files. Calm ship-announcement delivery.
+- Same voice, same speed, same tone for all 89 files. Calm ship-announcement delivery.
 - Record modular word clips with continuing, non-final intonation, as another word (or a number) follows immediately.
 
 ## Playback / stitching logic (for reference)
@@ -54,7 +54,8 @@ Boarding status is compound: `hydrogen` / `quantum` / `hull` + `damaged` label c
 | `qt_traveling` | `quantum` + `traveling` |
 | `qt_cooldown` | `quantum` + `cooldown` |
 | `shield_face_down` | directional phrase clip (see below), attached to the alert |
-| `qt_t_minus` | `qt_t_minus_30` / `qt_t_minus_10` phrase clip, attached to the alert |
+| `qt_t_minus` | `qt_t_minus_30` / `qt_t_minus_10` / `countdown_5`..`countdown_1` phrase clip, attached to the alert |
+| `qt_spool_ready` | `qt_spool_ready` phrase clip, attached to the alert |
 | `armistice_left` | `armistice_left` phrase clip (default-off) |
 | `contract_timeout_low` | `contract_timeout_5m` / `contract_timeout_2m` phrase clip, attached to the alert |
 | `crimestat_gained` | `crimestat_gained` phrase clip |
@@ -99,7 +100,7 @@ Subject words (16):
 
 Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spelled out letter by letter.
 
-## Unique phrase clips (27)
+## Unique phrase clips (33)
 
 | file | text |
 |---|---|
@@ -118,8 +119,14 @@ Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spel
 | `shield_left_down.mp3` | Left shield down. |
 | `shield_right_down.mp3` | Right shield down. |
 | `shields_down.mp3` | Shields down. |
-| `qt_t_minus_30.mp3` | Quantum arrival in thirty seconds. |
-| `qt_t_minus_10.mp3` | Quantum arrival in ten seconds. |
+| `qt_t_minus_30.mp3` | Quantum arrival thirty seconds. |
+| `qt_t_minus_10.mp3` | Ten seconds. |
+| `countdown_5.mp3` | Five |
+| `countdown_4.mp3` | Four |
+| `countdown_3.mp3` | Three |
+| `countdown_2.mp3` | Two |
+| `countdown_1.mp3` | One |
+| `qt_spool_ready.mp3` | Quantum spool ready. |
 | `death_onfoot_1.mp3` | Vital signs lost. Enjoy the hospital gown. |
 | `death_onfoot_2.mp3` | Operator down. Back to the medbay. |
 | `death_onfoot_3.mp3` | Snake? Snake? Snaaaaake! |
@@ -131,7 +138,7 @@ Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spel
 | `contract_timeout_2m.mp3` | Contract timeout in two minutes. |
 | `crimestat_gained.mp3` | Crime stat increased. |
 
-The `shield_*_down` clips fire on a shield face dropping to 0% (5.0 directional faces: front/rear/left/right; `shields_down` for single-face bubble shields). The `qt_t_minus_*` clips fire once each at 30 s and 10 s before quantum arrival. Both cues are default-on; the `qt_aligning` / `qt_traveling` / `qt_cooldown` modular cues are default-off. The `contract_timeout_5m` / `contract_timeout_2m` clips fire once each at 5 minutes and 2 minutes before a tracked contract times out (default-on), `crimestat_gained` fires when CrimeStat increases (default-on), and `armistice_left` fires on leaving an armistice zone (default-off). There is no server-degraded voice cue.
+The `shield_*_down` clips fire on a shield face dropping to 0% (5.0 directional faces: front/rear/left/right; `shields_down` for single-face bubble shields). The `qt_t_minus_*` / `countdown_*` clips fire once each at 30 s, 10 s, and 5/4/3/2/1 s before quantum arrival (missing clips fall back to system TTS). The `qt_spool_ready` clip fires once when quantum and spool both become ready (default-on). Both cues are default-on; the `qt_aligning` / `qt_traveling` / `qt_cooldown` modular cues are default-off. The `contract_timeout_5m` / `contract_timeout_2m` clips fire once each at 5 minutes and 2 minutes before a tracked contract times out (default-on), `crimestat_gained` fires when CrimeStat increases (default-on), and `armistice_left` fires on leaving an armistice zone (default-off). There is no server-degraded voice cue.
 
 The six `death_*` clips are optional: the `player_death` cue is default-off in the app; when enabled, one of the three on-foot or three on-ship lines is picked at random (never repeating the previous line). Missing death clips fall back to system TTS.
 
