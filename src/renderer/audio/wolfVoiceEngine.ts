@@ -122,7 +122,7 @@ export function resolveModularClips(
     case 'hypothermia_warning':
       return alert.level === 'CRITICAL' ? ['hypothermia', 'critical'] : ['hypothermia', 'warning'];
     // armistice_left / crimestat_gained 走 legacy 單檔（<key>.mp3）或 TTS；
-    // contract_timeout_low 由 alert.voiceClips 帶 contract_timeout_5m/2m 片段。
+    // contract_timeout_low 由 alert.voiceClips 帶模組化片段（contract_timeout + num_5/num_2 + minutes）。
     default: return null;
   }
 }
@@ -148,6 +148,19 @@ export function planCompoundClips(clips: string[], available: ReadonlySet<string
     }
   }
   return out;
+}
+
+/**
+ * alert.voiceClips 播放計畫：ship_boarding_status 為多 segment 報告，
+ * 沿用 planCompoundClips 的逐 segment 規則；其餘為單句模組化組合
+ * （含獨立數字、數字開頭、句中數字），全部片段存在才播，否則回傳
+ * 空陣列走 TTS fallback（不唸殘句）。
+ */
+export function planAlertVoiceClips(
+  key: string, clips: string[], available: ReadonlySet<string>,
+): string[] {
+  if (key === 'ship_boarding_status') return planCompoundClips(clips, available);
+  return clips.length > 0 && clips.every((c) => available.has(c)) ? [...clips] : [];
 }
 
 export interface VoiceLike { name: string; lang: string; default?: boolean }
@@ -512,7 +525,7 @@ export class WolfVoiceEngine {
       return;
     }
 
-    // 1) 組合式片段（登船回報/死亡語音）：segment label 齊全才播；
+    // 1) alert.voiceClips（登船回報逐 segment；其餘單句模組化全有才播）；
     //    計畫為空 → 繼續往下（模組化/legacy/TTS speechEnOverride）。
     if (alert.voiceClips?.length) {
       const available = new Set<string>();
@@ -520,7 +533,7 @@ export class WolfVoiceEngine {
         const custom = await window.mfdApi?.getCustomAudio(clip).catch(() => null);
         if (custom) available.add(clip);
       }
-      const plan = planCompoundClips(alert.voiceClips, available);
+      const plan = planAlertVoiceClips(alert.key, alert.voiceClips, available);
       if (plan.length) {
         for (const clip of plan) {
           if (gen !== this.generation) return;

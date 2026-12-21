@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SerialQueue, SpeechTextDeduper, WolfVoiceEngine, englishSpeechText, numberToEnglishWords,
-  percentFragmentKeys, pickEnglishVoice, pickFallbackVoice, planCompoundClips,
+  percentFragmentKeys, pickEnglishVoice, pickFallbackVoice, planAlertVoiceClips, planCompoundClips,
   resolveModularClips, shouldFallbackToSapi, valueFragmentKeys, valueSpeechText,
 } from '../src/renderer/audio/wolfVoiceEngine';
 import { AlertEvent, defaultSettings } from '../src/shared/types';
@@ -204,6 +204,35 @@ describe('planCompoundClips（登船組合片段）', () => {
   it('無任何 label → 空計畫（呼叫端走 TTS fallback）', () => {
     expect(planCompoundClips(clips, new Set(['num_70', 'percent']))).toEqual([]);
     expect(planCompoundClips([], new Set())).toEqual([]);
+  });
+});
+
+describe('planAlertVoiceClips（TASK-010I2 模組化單句）', () => {
+  it('standalone number plays when present', () => {
+    expect(planAlertVoiceClips('qt_t_minus', ['num_5'], new Set(['num_5'])))
+      .toEqual(['num_5']);
+    expect(planAlertVoiceClips('qt_t_minus', ['num_5'], new Set())).toEqual([]);
+  });
+  it('number-first phrase is all-or-nothing', () => {
+    expect(planAlertVoiceClips('qt_t_minus', ['num_10', 'seconds'], new Set(['num_10'])))
+      .toEqual([]);
+    expect(planAlertVoiceClips(
+      'qt_t_minus', ['num_10', 'seconds'], new Set(['num_10', 'seconds']),
+    )).toEqual(['num_10', 'seconds']);
+  });
+  it('mid-phrase number returns [] if any clip is missing', () => {
+    const clips = ['contract_timeout', 'num_5', 'minutes'];
+    expect(planAlertVoiceClips('contract_timeout_low', clips, new Set(clips))).toEqual(clips);
+    expect(planAlertVoiceClips(
+      'contract_timeout_low', clips, new Set(['contract_timeout', 'minutes']),
+    )).toEqual([]);
+    expect(planAlertVoiceClips('contract_timeout_low', [], new Set())).toEqual([]);
+  });
+  it('ship_boarding_status still delegates to segment-based planCompoundClips', () => {
+    const clips = ['hydrogen', 'num_70', 'percent', 'hull', 'damaged', 'num_80', 'percent'];
+    expect(planAlertVoiceClips(
+      'ship_boarding_status', clips, new Set(['hydrogen', 'num_70', 'percent']),
+    )).toEqual(['hydrogen', 'num_70', 'percent']);
   });
 });
 
