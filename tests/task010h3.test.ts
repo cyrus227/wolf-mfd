@@ -190,9 +190,9 @@ describe('TASK-010H3 wolf.css', () => {
     expect(h3).toContain('min-width: 0');
   });
 
-  it('thinner .num-input (56px, 3px 5px padding)', () => {
-    expect(h3).toContain('.num-input { width: 56px; }');
-    expect(h3).toContain('input.num-input { width: 56px; padding: 3px 5px;');
+  it('thinner threshold .num-input (60px, 3px 5px padding) + topbar z-index', () => {
+    expect(h3).toContain('.settings-page .threshold-row input.num-input { width: 60px; padding: 3px 5px;');
+    expect(h3).toContain('.mfd-root .topbar { z-index: 30; }');
   });
 
   it('help-tip popover hover/focus/open reveal + updater popup styles', () => {
