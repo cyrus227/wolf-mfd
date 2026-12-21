@@ -363,7 +363,10 @@ describe('item 4/7: CSS hygiene', () => {
     }
     expect(css).toMatch(/clamp\([^)]*cqw[^)]*cqh[^)]*\)/);
     // Fit-mode container size only inside the fit media query.
-    const fitBlock = css.slice(css.indexOf('TASK-010J2A fluid'));
+    // Normalize CRLF (Windows core.autocrlf checkout) before the
+    // multiline assertion; the blob itself is LF.
+    const normalized = css.replace(/\r\n/g, '\n');
+    const fitBlock = normalized.slice(normalized.indexOf('TASK-010J2A fluid'));
     expect(fitBlock).toContain(
       '@media (min-width: 1024px) and (min-height: 700px),\n'
       + '       (min-width: 640px) and (min-height: 900px)',
@@ -378,7 +381,8 @@ describe('item 4/7: CSS hygiene', () => {
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     const compact = css.slice(css.lastIndexOf('@media (max-width: 639px)'));
     expect(compact).toContain('grid-template-columns: 1fr !important');
-    // LF only, no CRLF churn.
-    expect(css).not.toContain('\r');
+    // No mixed line endings (blob is LF; Windows autocrlf checkout
+    // may present uniform CRLF, which is fine).
+    expect(css.includes('\r\n') && /(^|[^\r])\n/.test(css)).toBe(false);
   });
 });

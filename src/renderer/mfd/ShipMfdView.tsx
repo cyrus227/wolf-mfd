@@ -529,7 +529,7 @@ export function ShipMfdView({
         actionName={resolved?.action?.actionName ?? tile.slotId}
         label={tile.label}
         isActive={tile.isActive}
-        className={`bb-btn${tile.on || tile.isActive === true ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+        className={`bb-btn${tile.on || (tile.isActive === true && !tile.transitioning) ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
         disabled={!enabled}
         title={deckTitle(tile.original, controlDisabledReason(input))}
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)} />
