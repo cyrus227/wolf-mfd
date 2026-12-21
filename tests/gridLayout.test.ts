@@ -363,9 +363,10 @@ describe('wolf.css grid hygiene', () => {
 
 
   it('Review Round 1: grid-page height only inside fit-mode media query', () => {
-    const base = css.slice(css.indexOf('.grid-page {'));
+    const normalized = css.replace(/\r\n/g, '\n');
+    const base = normalized.slice(normalized.indexOf('.grid-page {'));
     expect(base.slice(0, base.indexOf('}'))).not.toContain('height: 100%');
-    expect(css).toContain(
+    expect(normalized).toContain(
       '@media (min-width: 1024px) and (min-height: 700px),\n'
       + '       (min-width: 640px) and (min-height: 900px) {\n'
       + '  .grid-page { height: 100%; }',
