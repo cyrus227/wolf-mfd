@@ -203,7 +203,7 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(levelOnly).toContain('60%');
 
     const none = renderShip(snap((s) => { s.ship.shields = []; s.ship.shieldLevelPercent = null; }));
-    expect(none).toContain('護盾資料 N/A');
+    expect(none).toContain('SHLD --');
     expect(none).not.toContain('4.10.3 不支援');
 
     const three = renderShip(snap((s) => { s.ship.shields = [90, 80, 70]; }));
@@ -227,8 +227,8 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(html).toContain('QT INFO');
     expect(html).toContain('TRAVELING');
     expect(html).toContain('Daymar');
-    expect(html).toContain('Spool');
-    expect(html).toContain('Calibration');
+    expect(html).toContain('>SPL<');
+    expect(html).toContain('>CAL<');
     expect(html).toContain('88%');
     expect(html).toContain('02:05');
     expect(html).toContain('12.60 Mkm');
@@ -237,7 +237,7 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(html).toContain('HULL');
     expect(html).toContain('>H2<');
     expect(html).toContain('>QT<');
-    expect(html).toContain('Boost');
+    expect(html).toContain('>BST<');
     expect(html).not.toContain('H2 燃料');
     expect(html).not.toContain('QT 燃料');
     expect(html.match(/>QT</g)).toHaveLength(1);

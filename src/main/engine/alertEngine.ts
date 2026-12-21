@@ -144,6 +144,7 @@ export class AlertEngine {
   // 護盾抑制：NAV/未 spool 完成/NAV->SCM 寬限/電力關閉時不播護盾警報。
   private prevMasterModeSeen: string | null = null;
   private shieldSuppressUntil = Number.NEGATIVE_INFINITY;
+  private prevShieldSuppressed = false;
   // qt_spool_ready 邊緣追蹤（首次觀測只同步不播；離開雙就緒即重置）。
   private qtSpoolReadyPrev: boolean | null = null;
   private contractTimeout: { key: string; fired5m: boolean; fired2m: boolean } | null = null;
@@ -170,6 +171,7 @@ export class AlertEngine {
     this.prevArmistice = null;
     this.prevCrimeStat = null;
     this.prevMasterModeSeen = null;
+    this.prevShieldSuppressed = false;
     this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
     this.qtSpoolReadyPrev = null;
     this.contractTimeout = null;
@@ -294,7 +296,7 @@ export class AlertEngine {
   private updateShieldSuppression(s: ShipState, now: number): boolean {
     const mode = s.masterMode?.trim().toUpperCase() || null;
     if (mode !== null) {
-      if (isNavMasterMode(this.prevMasterModeSeen) && mode === 'SCM') {
+      if (isNavMasterMode(this.prevMasterModeSeen) && !isNavMasterMode(mode)) {
         this.shieldSuppressUntil = now + SHIELD_MODE_TRANSITION_GRACE_MS;
       }
       this.prevMasterModeSeen = mode;
@@ -355,9 +357,25 @@ export class AlertEngine {
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
     if (s.gearDown !== null) this.prevGearDown = s.gearDown;
 
+    // 護盾抑制先判定：抑制期間 zeroMute.shields 不更新，避免 NAV 0%
+    // 把 gate 觸發成 mute、切回 SCM 後真警報被吞。
+    const shieldSuppressed = snapshot.inShip
+      ? this.updateShieldSuppression(s, now) : false;
+    if (this.prevShieldSuppressed && !shieldSuppressed && snapshot.inShip) {
+      // 抑制解除：抑制期間觀測到的 0% 是真實遙測（非開機假 0），
+      // 標記 seenPositive 使寬限後仍 0% 能正常警報，不被 zeroMute 吞掉。
+      this.zeroMute.shields.seenPositive = true;
+    }
+    this.prevShieldSuppressed = shieldSuppressed;
     // Zero-Mute Gate：8 個耗竭型 % 錶每幀更新（null 不改變狀態）。
     const minShieldAll = s.shields.length ? Math.min(...s.shields) : null;
-    updateZeroMuteGate(this.zeroMute.shields, minShieldAll, now);
+    if (!shieldSuppressed) {
+      updateZeroMuteGate(this.zeroMute.shields, minShieldAll, now);
+    } else if (minShieldAll !== null && minShieldAll > 0) {
+      // 抑制期間正值只標記 seenPositive（不解除 mute、不觸發 mute）：
+      // NAV 滿盾後切 SCM 掉到 0 才是真警報，不能因 gate 從未見正值而 mute。
+      this.zeroMute.shields.seenPositive = true;
+    }
     updateZeroMuteGate(this.zeroMute.hull, s.hullPercent, now);
     updateZeroMuteGate(this.zeroMute.h2Fuel, s.h2FuelPercent, now);
     updateZeroMuteGate(this.zeroMute.qtFuel, s.qtFuelPercent, now);
@@ -368,7 +386,6 @@ export class AlertEngine {
 
     if (snapshot.inShip) {
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
-      const shieldSuppressed = this.updateShieldSuppression(s, now);
       this.check(out, 'shields_critical', 'CRITICAL',
         !shieldSuppressed && minShield !== null && minShield < t.shieldCriticalPercent,
         `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, { gate: this.zeroMute.shields });
@@ -384,7 +401,9 @@ export class AlertEngine {
         `H2 燃料 ${s.h2FuelPercent?.toFixed(0)}%`, s.h2FuelPercent, now, 2000, 120000, { gate: this.zeroMute.h2Fuel });
       // 護盾回復：曾低於警戒（shieldLowPercent）後，最弱面回復至 >=95% 持續 2 秒播一次；
       // 從未低過不播（開機滿盾不誤報），播後需再次跌破警戒才會再播。
-      if (minShield !== null) {
+      // 抑制期間不更新 shieldWasLow/shieldRestoredSince，避免 NAV 0% 後
+      // 切回 SCM 回滿時誤播 shields_restored。
+      if (!shieldSuppressed && minShield !== null) {
         if (minShield < t.shieldLowPercent) {
           this.shieldWasLow = true;
           this.shieldRestoredSince = null;
