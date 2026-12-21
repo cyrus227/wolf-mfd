@@ -4,7 +4,11 @@
     "files": [
       "dist/**",
       "resources/**",
-      "package.json"
+      "package.json",
+      "VOICE_LIST.md",
+      "VOICE_LIST.csv",
+      "VOICE_LIST_OPTIONAL.md",
+      "VOICE_LIST_OPTIONAL.csv"
     ],
     "productName": "Wolf MFD",
     "win": {

@@ -1,5 +1,4 @@
 import { app } from 'electron';
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   BridgeStatus, EMPTY_ACTIONS_STATE, TriggerActionRequest, emptySnapshot,
@@ -19,6 +18,7 @@ import { BlackBoxRecorder } from './blackbox';
 import { UpdaterService } from './updater';
 import { WolfRuntime } from './runtime';
 import { registerIpcHandlers } from './ipcHandlers';
+import { syncCustomAudioDocs } from './customAudio';
 import { readRedactedGameLogTail } from './debugLog';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
@@ -171,7 +171,7 @@ app.whenReady().then(() => {
   if (cleaned.removedSessions || cleaned.removedEvents) {
     console.warn(`[recorder] removed simulated history: ${cleaned.removedSessions} sessions, ${cleaned.removedEvents} events (backup: ${cleaned.backupPath ?? 'none'})`);
   }
-  fs.mkdirSync(customAudioDir(), { recursive: true });
+  syncCustomAudioDocs(customAudioDir());
   runtime.loadWebsiteImport();
   blackbox.loadExisting();
 

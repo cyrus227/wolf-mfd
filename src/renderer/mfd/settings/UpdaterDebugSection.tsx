@@ -60,9 +60,11 @@ export function UpdaterPopupContent({ updater }: { updater: AppState['updater'] 
 // Alias matching the Locked Decisions naming.
 export const UpdaterPanelContent = UpdaterPopupContent;
 
-export function UpdaterDebugSection({ snapshot, debugPanel }: {
+export function UpdaterDebugSection({ snapshot, debugPanel, children }: {
   snapshot: AppState['snapshot'];
   debugPanel: PanelControl;
+  /** Simulator subsection (TASK-010J2B merged panel), rendered last. */
+  children?: React.ReactNode;
 }) {
   const debug = snapshot.debugInfo;
   const [debugMsg, setDebugMsg] = useState('');
@@ -71,7 +73,7 @@ export function UpdaterDebugSection({ snapshot, debugPanel }: {
     setDebugMsg(r ? `已匯出：${r.file}` : '匯出失敗（非 Electron 環境）');
   };
   return (
-      <CollapsiblePanel title="除錯 DEBUG LOG" {...debugPanel}>
+      <CollapsiblePanel title="除錯與模擬器 DEBUG / SIMULATOR" {...debugPanel}>
         <div className="setting-row">
           <label>匯出除錯資訊 <HelpTip text="匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。" /></label>
         </div>
@@ -116,6 +118,7 @@ export function UpdaterDebugSection({ snapshot, debugPanel }: {
             ))}
           </div>
         </details>
+        {children}
       </CollapsiblePanel>
   );
 }

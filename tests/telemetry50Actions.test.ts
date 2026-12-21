@@ -511,7 +511,7 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(html).not.toContain('v_eject');
   });
 
-  it('SettingsView 為 7 .panel + 7 aria-expanded=false（TASK-010H3）', () => {
+  it('SettingsView 為 6 .panel + 6 aria-expanded=false（TASK-010J2B）', () => {
     const state = makeState({
       updater: {
         state: 'up-to-date', currentVersion: '0.0.0', latestVersion: null,
@@ -530,8 +530,8 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     } as Partial<AppState>);
     const html = renderToStaticMarkup(
       React.createElement(SettingsView, { state, update: () => undefined }));
-    expect(html.match(/class="panel"/g)).toHaveLength(7);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    expect(html.match(/class="panel"/g)).toHaveLength(6);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
   });
 });
 

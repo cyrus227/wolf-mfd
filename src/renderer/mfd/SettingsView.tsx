@@ -9,9 +9,10 @@ import { ConnectionSection } from './settings/ConnectionSection';
 import { CollapsiblePanel } from './settings/CollapsiblePanel';
 import { HelpTip } from './settings/HelpTip';
 
-// TASK-010H3: 7 panels; updater moved to the title-bar version badge popup.
+// TASK-010J2B: 6 panels (Debug + Simulator merged); updater lives in
+// the title-bar version badge popup.
 type SettingsPanelId =
-  | 'debug' | 'simulator' | 'voice'
+  | 'debug' | 'voice'
   | 'thresholds' | 'shipData' | 'window' | 'connection';
 
 export function SettingsView({ state, update }: {
@@ -19,12 +20,11 @@ export function SettingsView({ state, update }: {
   update: (partial: Partial<AppSettings>) => void;
 }) {
   const s = state.settings;
-  // 7 面板預設摺疊；Simulator 啟用時自動展開。
+  // 6 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
   // 自動展開只在條件變化時觸發，使用者手動摺疊後不會被輪詢強制重開。
   const simulatorActive = s.simulatorScenario !== null;
   const [openPanels, setOpenPanels] = useState<Record<SettingsPanelId, boolean>>(() => ({
-    debug: false,
-    simulator: simulatorActive,
+    debug: simulatorActive,
     voice: false,
     thresholds: false,
     shipData: false,
@@ -33,7 +33,7 @@ export function SettingsView({ state, update }: {
   }));
   useEffect(() => {
     if (simulatorActive) {
-      setOpenPanels((prev) => (prev.simulator ? prev : { ...prev, simulator: true }));
+      setOpenPanels((prev) => (prev.debug ? prev : { ...prev, debug: true }));
     }
   }, [simulatorActive]);
   const panel = (id: SettingsPanelId) => ({
@@ -41,7 +41,7 @@ export function SettingsView({ state, update }: {
     onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
   });
   const setAllPanels = (open: boolean) => setOpenPanels({
-    debug: open, simulator: open, voice: open,
+    debug: open, voice: open,
     thresholds: open, shipData: open, window: open, connection: open,
   });
   return (
@@ -51,9 +51,8 @@ export function SettingsView({ state, update }: {
         <button type="button" className="btn" onClick={() => setAllPanels(false)}>全部摺疊</button>
       </div>
 
-      <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug')} />
-
-      <CollapsiblePanel title="模擬器 SIMULATOR" {...panel('simulator')}>
+      <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug')}>
+        <h3 className="settings-subheading">模擬器 SIMULATOR</h3>
         <div className="setting-row">
           <label>模擬情境 <HelpTip text="啟動預設關閉、不自動恢復；手動啟用僅本次執行有效，模擬資料不寫入紀錄、不經橋接外送" /></label>
           <select
@@ -73,7 +72,7 @@ export function SettingsView({ state, update }: {
         {s.simulatorScenario && (
           <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
         )}
-      </CollapsiblePanel>
+      </UpdaterDebugSection>
 
       <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir} update={update}
         voicePanel={panel('voice')} />
