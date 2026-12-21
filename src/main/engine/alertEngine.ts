@@ -292,7 +292,7 @@ export class AlertEngine {
       const alert = makeAlert('contract_timeout_low', 'CAUTION',
         `${title} 剩餘約 5 分鐘`, Math.round(ct.remainingSec), now);
       alert.speechEnOverride = 'Contract timeout in five minutes.';
-      alert.voiceClips = ['contract_timeout_5m'];
+      alert.voiceClips = ['contract_timeout', 'num_5', 'minutes'];
       out.push(alert);
     }
     if (ct.remainingSec <= 120 && !state.fired2m) {
@@ -300,7 +300,7 @@ export class AlertEngine {
       const alert = makeAlert('contract_timeout_low', 'CAUTION',
         `${title} 剩餘約 2 分鐘`, Math.round(ct.remainingSec), now);
       alert.speechEnOverride = 'Contract timeout in two minutes.';
-      alert.voiceClips = ['contract_timeout_2m'];
+      alert.voiceClips = ['contract_timeout', 'num_2', 'minutes'];
       out.push(alert);
     }
   }
@@ -500,14 +500,16 @@ export class AlertEngine {
             const speech = faces.length === 1 ? 'Shields down.'
               : dirEn ? `${dirEn[i]} shield down.`
                 : `Shield ${String.fromCharCode(65 + i)} down.`;
-            const clip = faces.length === 1 ? 'shields_down'
-              : dirEn ? `shield_${dirEn[i].toLowerCase()}_down`
-                : `shield_${String.fromCharCode(97 + i)}_down`;
+            // Modular clips only: unknown-letter faces omit voiceClips so
+            // TTS speaks the exact "Shield A down." override.
+            const clips = faces.length === 1 ? ['shields', 'down']
+              : dirEn ? [dirEn[i].toLowerCase(), 'shields', 'down']
+                : null;
             const alert = makeAlert('shield_face_down', 'CRITICAL',
               faces.length === 1 ? '護盾失效' : `${dirZh ? dirZh[i] : String.fromCharCode(65 + i)}護盾面失效`,
               0, now);
             alert.speechEnOverride = speech;
-            alert.voiceClips = [clip];
+            if (clips) alert.voiceClips = clips;
             out.push(alert);
           }
         }
@@ -565,7 +567,9 @@ export class AlertEngine {
             alert.speechEnOverride = thr === 30
               ? 'Quantum arrival 30 seconds.'
               : thr === 10 ? '10 seconds.' : String(thr);
-            alert.voiceClips = [thr >= 10 ? `qt_t_minus_${thr}` : `countdown_${thr}`];
+            alert.voiceClips = thr === 30
+              ? ['quantum', 'arrival', 'num_30', 'seconds']
+              : thr === 10 ? ['num_10', 'seconds'] : [`num_${thr}`];
             // 5..1 倒數不加 chime/beep 前導音，避免每秒嗶聲蓋過數字。
             if (thr <= 5) alert.suppressChime = true;
             out.push(alert);

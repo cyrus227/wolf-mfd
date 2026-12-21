@@ -6,6 +6,7 @@ restored.mp3,modular_state,restored
 damaged.mp3,modular_state,damaged
 engaged.mp3,modular_state,engaged
 disengaged.mp3,modular_state,disengaged
+down.mp3,modular_state,down
 shields.mp3,modular_subject,Shields
 hull.mp3,modular_subject,Hull
 hydrogen.mp3,modular_subject,Hydrogen
@@ -21,6 +22,14 @@ overheat.mp3,modular_subject,Overheat
 hypothermia.mp3,modular_subject,Hypothermia
 blood_drug_level.mp3,modular_subject,Blood drug level
 vtol.mp3,modular_subject,Vee-tol
+front.mp3,modular_subject,Front
+rear.mp3,modular_subject,Rear
+left.mp3,modular_subject,Left
+right.mp3,modular_subject,Right
+arrival.mp3,modular_subject,arrival
+seconds.mp3,modular_subject,seconds
+contract_timeout.mp3,modular_subject,Contract timeout in
+minutes.mp3,modular_subject,minutes
 telemetry_connected.mp3,phrase,Welcome back. Telemetry connected.
 telemetry_lost.mp3,phrase,Telemetry lost.
 pull_up.mp3,phrase,Pull up. Pull up.
@@ -30,23 +39,9 @@ brake_now.mp3,phrase,Brake now.
 blueprint_drop_reminder.mp3,phrase,Blueprint drop reminder. This contract can drop a blueprint you do not have.
 deploy_landing_gear.mp3,phrase,Deploy landing gear.
 proximity_warning.mp3,phrase,Collision alert.
-shield_front_down.mp3,phrase,Front shield down.
-shield_rear_down.mp3,phrase,Rear shield down.
-shield_left_down.mp3,phrase,Left shield down.
-shield_right_down.mp3,phrase,Right shield down.
-shields_down.mp3,phrase,Shields down.
-qt_t_minus_30.mp3,phrase,Quantum arrival thirty seconds.
-qt_t_minus_10.mp3,phrase,Ten seconds.
-countdown_5.mp3,phrase,Five
-countdown_4.mp3,phrase,Four
-countdown_3.mp3,phrase,Three
-countdown_2.mp3,phrase,Two
-countdown_1.mp3,phrase,One
 qt_spool_ready.mp3,phrase,Quantum systems ready.
 eta.mp3,phrase,ETA
 engines.mp3,phrase,Engines.
-contract_timeout_5m.mp3,phrase,Contract timeout in five minutes.
-contract_timeout_2m.mp3,phrase,Contract timeout in two minutes.
 crimestat_gained.mp3,phrase,Crime stat increased.
 num_0.mp3,number,zero
 num_1.mp3,number,one

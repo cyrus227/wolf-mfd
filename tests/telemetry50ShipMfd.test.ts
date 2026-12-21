@@ -339,7 +339,7 @@ describe('shield_face_down / QT voice cues', () => {
     const down = at([0, 0, 80, 80], 1000).filter((a) => a.key === 'shield_face_down');
     expect(down).toHaveLength(1);
     expect(down[0].speechEnOverride).toBe('Rear shield down.');
-    expect(down[0].voiceClips).toEqual(['shield_rear_down']);
+    expect(down[0].voiceClips).toEqual(['rear', 'shields', 'down']);
     // 回復後 20 秒內再掉：cooldown 抑制
     at([0, 50, 80, 80], 2000);
     expect(keys(at([0, 0, 80, 80], 3000))).not.toContain('shield_face_down');
@@ -362,7 +362,7 @@ describe('shield_face_down / QT voice cues', () => {
     bubble(50, 3000);
     const down = bubble(0, 4000).filter((a) => a.key === 'shield_face_down');
     expect(down[0].speechEnOverride).toBe('Shields down.');
-    expect(down[0].voiceClips).toEqual(['shields_down']);
+    expect(down[0].voiceClips).toEqual(['shields', 'down']);
 
     const combat = new AlertEngine();
     const cs = { ...settings(), combatFocus: true };
@@ -370,6 +370,19 @@ describe('shield_face_down / QT voice cues', () => {
     const out = combat.evaluate(snap((s) => { s.ship.shields = [0, 50]; }, 1000), cs, 1000);
     expect(keys(out)).toContain('shield_face_down');
     expect(out.find((a) => a.key === 'shield_face_down')?.speechEnOverride).toBe('Front shield down.');
+    expect(out.find((a) => a.key === 'shield_face_down')?.voiceClips)
+      .toEqual(['front', 'shields', 'down']);
+
+    // 未知面數（字母面）：不帶 voiceClips，TTS 精確唸 "Shield A down."。
+    const unknown = new AlertEngine();
+    const at3 = (faces: number[], now: number) => unknown.evaluate(
+      snap((s) => { s.ship.shields = faces; }, now), settings(), now,
+    );
+    at3([50, 50, 50], 0);
+    const letter = at3([0, 50, 50], 1000).filter((a) => a.key === 'shield_face_down');
+    expect(letter).toHaveLength(1);
+    expect(letter[0].speechEnOverride).toBe('Shield A down.');
+    expect(letter[0].voiceClips).toBeUndefined();
   });
 
   it('qt_t_minus：30/10 秒各一次，離開 traveling 重置；qt 轉換 cue 邊緣觸發', () => {
@@ -391,7 +404,7 @@ describe('shield_face_down / QT voice cues', () => {
     const t30 = at('traveling', 29, 14_000).filter((a) => a.key === 'qt_t_minus');
     expect(t30).toHaveLength(1);
     expect(t30[0].speechEnOverride).toBe('Quantum arrival 30 seconds.');
-    expect(t30[0].voiceClips).toEqual(['qt_t_minus_30']);
+    expect(t30[0].voiceClips).toEqual(['quantum', 'arrival', 'num_30', 'seconds']);
     expect(keys(at('traveling', 25, 15_000))).not.toContain('qt_t_minus');
     const t10 = at('traveling', 9, 16_000).filter((a) => a.key === 'qt_t_minus');
     expect(t10[0].speechEnOverride).toBe('10 seconds.');
@@ -493,7 +506,7 @@ describe('TASK-010B Round 2 regression', () => {
     }, 0), defaultSettings(), 0).filter((a) => a.key === 'qt_t_minus');
     expect(out).toHaveLength(1);
     expect(out[0].speechEnOverride).toBe('10 seconds.');
-    expect(out[0].voiceClips).toEqual(['qt_t_minus_10']);
+    expect(out[0].voiceClips).toEqual(['num_10', 'seconds']);
   });
 
   it('wolf.css 槽內 compact 規則 specificity 與槽高（防 QT meta/REAR 裁切）', () => {

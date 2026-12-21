@@ -291,13 +291,13 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
       now += 1000;
     }
     expect(seen).toEqual([
-      ['Quantum arrival 30 seconds.', ['qt_t_minus_30']],
-      ['10 seconds.', ['qt_t_minus_10']],
-      ['5', ['countdown_5']],
-      ['4', ['countdown_4']],
-      ['3', ['countdown_3']],
-      ['2', ['countdown_2']],
-      ['1', ['countdown_1']],
+      ['Quantum arrival 30 seconds.', ['quantum', 'arrival', 'num_30', 'seconds']],
+      ['10 seconds.', ['num_10', 'seconds']],
+      ['5', ['num_5']],
+      ['4', ['num_4']],
+      ['3', ['num_3']],
+      ['2', ['num_2']],
+      ['1', ['num_1']],
     ]);
     // 同門檻不重播；離開 traveling 後下一航段重置。
     expect(at('traveling', 1, now)).toEqual([]);

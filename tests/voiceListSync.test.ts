@@ -86,11 +86,11 @@ function categoryCounts(entries: CsvEntry[]): Record<string, number> {
 }
 
 describe('voice list counts and MD/CSV parity', () => {
-  it('VOICE_LIST.md and VOICE_LIST.csv both parse to the same 79 entries in order', () => {
-    expect(mainMd).toHaveLength(79);
-    expect(mainCsv).toHaveLength(79);
+  it('VOICE_LIST.md and VOICE_LIST.csv both parse to the same 74 entries in order', () => {
+    expect(mainMd).toHaveLength(74);
+    expect(mainCsv).toHaveLength(74);
     expect(mainCsv.map(({ file, text }) => ({ file, text }))).toEqual(mainMd);
-    expect(mainFiles.size).toBe(79);
+    expect(mainFiles.size).toBe(74);
   });
 
   it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 19 entries in order', () => {
@@ -102,7 +102,7 @@ describe('voice list counts and MD/CSV parity', () => {
 
   it('category partition matches the locked spec', () => {
     expect(categoryCounts(mainCsv)).toEqual({
-      modular_state: 7, modular_subject: 15, phrase: 27, number: 29, percent: 1,
+      modular_state: 8, modular_subject: 23, phrase: 13, number: 29, percent: 1,
     });
     expect(categoryCounts(optionalCsv)).toEqual({
       modular_state: 2, modular_subject: 1, phrase: 16,
@@ -121,6 +121,26 @@ describe('voice list counts and MD/CSV parity', () => {
 
   it('main and optional lists are disjoint (zero overlap)', () => {
     for (const file of mainFiles) expect(optionalFiles.has(file), file).toBe(false);
+  });
+
+  it('no redundant monolithic phrase clips remain in either list', () => {
+    const banned = [
+      /^countdown_\d+\.mp3$/,
+      /^shield_(front|rear|left|right|[a-z])_down\.mp3$/,
+      /^shields_down\.mp3$/,
+      /^qt_t_minus_\d+\.mp3$/,
+      /^contract_timeout_\d+m\.mp3$/,
+    ];
+    for (const file of [...mainFiles, ...optionalFiles]) {
+      for (const pattern of banned) expect(pattern.test(file), file).toBe(false);
+    }
+    // Modular replacements are present in the main list.
+    for (const file of [
+      'down.mp3', 'front.mp3', 'rear.mp3', 'left.mp3', 'right.mp3',
+      'arrival.mp3', 'seconds.mp3', 'contract_timeout.mp3', 'minutes.mp3',
+    ]) {
+      expect(mainFiles.has(file), file).toBe(true);
+    }
   });
 
   it('every file is a valid custom-audio key with .mp3 extension', () => {
