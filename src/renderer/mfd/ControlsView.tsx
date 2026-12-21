@@ -5,12 +5,13 @@ import {
 } from '../../shared/types';
 import {
   CONTROLS_TAB_SLOTS, ResolvedControlSlot, controlDisabledReason,
-  getExtraDiscoveredActions, isControlButtonEnabled, resolveControlSlots,
+  getExtraDiscoveredActions, isControlButtonEnabled, isGameMenuBlocked,
+  resolveControlSlots,
 } from '../../shared/actionsCatalog';
 
-// 控制分頁（TASK-010D）：Weapon Settings + Flight Assist + 其他已發現安全動作。
-// 僅 runtime discovery 的非 denied 動作可啟用；opt-in 預設關、Simulator/
-// 選單開啟時全停用。denied 動作永不渲染（catalog 已過濾）。
+// 控制分頁（TASK-010E）：Weapon Settings + Flight Assist + 其他已發現動作。
+// 僅 runtime discovery 的動作可啟用；控制預設開、Simulator/主選單/載入中
+// 全停用，遊戲內暫停選單不阻擋。危險動作點擊由 ActionGate 按住確認把關。
 
 export function formatActionFeedback(result: TriggerActionResult | null): string {
   if (!result) return '尚無動作結果';
@@ -40,7 +41,7 @@ export function ControlsView({ state }: { state: AppState }) {
   const enableInput = (action: ResolvedControlSlot['action']) => ({
     actionsEnabled: state.settings.actionsEnabled === true,
     source: snap.source,
-    menuOpen: snap.menuOpen === true,
+    gameMenuBlocked: isGameMenuBlocked({ gameState: snap.gameState, source: snap.source }),
     action,
   });
 
@@ -84,8 +85,8 @@ export function ControlsView({ state }: { state: AppState }) {
     <div className="controls-page">
       <div className={`controls-banner${state.settings.actionsEnabled ? ' on' : ''}`} role="status">
         {state.settings.actionsEnabled
-          ? '控制已啟用（opt-in）：仍須遊戲內啟用 Telemetry Actions；僅已發現安全動作可按，1 press = 1 action。'
-          : '控制未啟用（預設關閉）：請至設定頁「連線與日誌」開啟，並在遊戲內啟用 Telemetry Actions（雙重 opt-in）。'}
+          ? '控制已啟用：仍須遊戲內啟用 Telemetry Actions；僅已發現動作可按，危險動作需按住確認 2 秒，1 press = 1 action。'
+          : '控制未啟用（設定頁已關閉）：請至設定頁「連線與日誌」開啟，並在遊戲內啟用 Telemetry Actions。'}
       </div>
       <div className="controls-toolbar">
         <span className="controls-discovery">
@@ -114,9 +115,9 @@ export function ControlsView({ state }: { state: AppState }) {
       </section>
 
       <section className="panel controls-panel">
-        <h2>其他已發現安全動作 OTHER DISCOVERED</h2>
+        <h2>其他已發現動作 OTHER DISCOVERED</h2>
         {extra.length === 0
-          ? <p className="note">無其他已發現安全動作（連線後自動發現，或按重新掃描）。</p>
+          ? <p className="note">無其他已發現動作（連線後自動發現，或按重新掃描）。</p>
           : [...extraByCategory.entries()].map(([category, actions]) => (
             <details key={category} className="controls-category">
               <summary>{category}（{actions.length}）</summary>

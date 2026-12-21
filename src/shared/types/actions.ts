@@ -1,6 +1,7 @@
 // SC 5.0 TriggerGameAction / ListTriggerableActions 共用型別。
-// 安全原則：opt-in 預設關、runtime discovery 才可啟用、1 press = 1 action；
-// 危險/射擊/移動類動作由 actionsCatalog denylist + main ActionGate 雙重阻擋。
+// 原則：控制預設開（遊戲內 Telemetry Actions opt-in 為遊戲端閘門）、
+// runtime discovery 才可啟用、1 press = 1 action；危險動作另需
+// confirmedHoldMs >= 2000 的按住確認（main ActionGate 驗證）。
 
 /** 遊戲回傳的 TriggerGameActionStatus（proto enum 正規化後）。 */
 export type TriggerGameActionStatus =
@@ -23,7 +24,7 @@ export type TriggerActionStatus =
   | 'IN_FLIGHT'
   | 'COOLDOWN';
 
-/** ListTriggerableActions 發現的單一動作（已過 denylist 過濾才進 state）。 */
+/** ListTriggerableActions 發現的單一動作（非空名稱全數進 state）。 */
 export interface TriggerableActionInfo {
   actionName: string;
   category: string;
@@ -34,6 +35,11 @@ export interface TriggerActionRequest {
   actionName: string;
   /** 按住毫秒數；省略/0 = tap。僅 holdable 動作可用，上限 10000。 */
   holdMs?: number;
+  /**
+   * 危險動作按住確認毫秒數（UI 實際按住時長）；isDangerousAction 動作
+   * 必須 >= 2000 才送 RPC，與送往遊戲的 holdMs 分開計算。
+   */
+  confirmedHoldMs?: number;
 }
 
 export interface TriggerActionResult {

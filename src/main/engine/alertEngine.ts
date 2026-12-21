@@ -1,6 +1,6 @@
 import {
-  AlertEvent, AlertLevel, AppSettings, TelemetrySnapshot, VoiceCueKey,
-  VOICE_CUES, isTelemetryGated, resolveThresholds,
+  AlertEvent, AlertLevel, AppSettings, ShipState, TelemetrySnapshot, VoiceCueKey,
+  VOICE_CUES, isNavMasterMode, isTelemetryGated, resolveThresholds,
 } from '../../shared/types';
 
 // 警報規則引擎：門檻（per-ship profile fallback）、debounce、cooldown、
@@ -65,6 +65,37 @@ function percentClipKeys(value: number): string[] {
   return [`num_${Math.floor(n / 10) * 10}`, `num_${n % 10}`, 'percent'];
 }
 
+/** NAV -> SCM 切換後護盾警報抑制寬限（ms）。 */
+export const SHIELD_MODE_TRANSITION_GRACE_MS = 5000;
+
+/**
+ * 船體電力關閉判定：pwr annunciator off、全數已回報子系統皆 off，
+ * 或名為 power/main/pwr 的子系統 off。無資料不判定關閉。
+ */
+export function isShipPowerOff(
+  s: Pick<ShipState, 'annunciators' | 'subsystems'>,
+): boolean {
+  if (s.annunciators.pwr === 'off') return true;
+  const present = s.subsystems.filter((sub) => sub.on !== null);
+  if (present.length > 0 && present.every((sub) => sub.on === false)) return true;
+  return s.subsystems.some((sub) => sub.on === false
+    && ['power', 'main', 'pwr', 'main power'].includes((sub.name ?? '').trim().toLowerCase()));
+}
+
+/**
+ * QT + spool 雙就緒判定：quantumReady 或 spool >= 99.5%，且
+ * masterModeSpooled 或（spool >= 99.5% 且 QT idle）。
+ */
+export function isQtSpoolReady(
+  s: Pick<ShipState, 'quantumReady' | 'masterModeSpooled' | 'quantumTravel'>,
+): boolean {
+  const spool = s.quantumTravel?.spoolPercent ?? 0;
+  const qtReady = s.quantumReady === true || spool >= 99.5;
+  const spooled = s.masterModeSpooled === true
+    || (spool >= 99.5 && s.quantumTravel?.state === 'idle');
+  return qtReady && spooled;
+}
+
 let seq = 0;
 function makeAlert(key: VoiceCueKey, level: AlertLevel, detail: string, value: number | null, now: number): AlertEvent {
   const meta = VOICE_CUES.find((c) => c.key === key);
@@ -110,6 +141,11 @@ export class AlertEngine {
   // 5.0 context cues：邊緣追蹤（首次觀測/gated 只同步，不觸發）。
   private prevArmistice: boolean | null = null;
   private prevCrimeStat: number | null = null;
+  // 護盾抑制：NAV/未 spool 完成/NAV->SCM 寬限/電力關閉時不播護盾警報。
+  private prevMasterModeSeen: string | null = null;
+  private shieldSuppressUntil = Number.NEGATIVE_INFINITY;
+  // qt_spool_ready 邊緣追蹤（首次觀測只同步不播；離開雙就緒即重置）。
+  private qtSpoolReadyPrev: boolean | null = null;
   private contractTimeout: { key: string; fired5m: boolean; fired2m: boolean } | null = null;
 
   reset(): void {
@@ -133,6 +169,9 @@ export class AlertEngine {
     this.qtDestination = null;
     this.prevArmistice = null;
     this.prevCrimeStat = null;
+    this.prevMasterModeSeen = null;
+    this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
+    this.qtSpoolReadyPrev = null;
     this.contractTimeout = null;
     this.zeroMute = newZeroMuteGates();
   }
@@ -247,6 +286,25 @@ export class AlertEngine {
     }
   }
 
+  /**
+   * 護盾警報抑制判定（邏輯層，非僅靜音）：NAV 模式、master mode 尚未
+   * spool 完成、NAV -> SCM 切換後寬限內、或船體電力關閉時回 true。
+   * 同步更新模式轉換追蹤（null 缺口保留最後非空模式）。
+   */
+  private updateShieldSuppression(s: ShipState, now: number): boolean {
+    const mode = s.masterMode?.trim().toUpperCase() || null;
+    if (mode !== null) {
+      if (isNavMasterMode(this.prevMasterModeSeen) && mode === 'SCM') {
+        this.shieldSuppressUntil = now + SHIELD_MODE_TRANSITION_GRACE_MS;
+      }
+      this.prevMasterModeSeen = mode;
+    }
+    return isNavMasterMode(s.masterMode)
+      || s.masterModeSpooled === false
+      || now < this.shieldSuppressUntil
+      || isShipPowerOff(s);
+  }
+
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
     // 5.0 gating：主選單/載入中/暫停選單不產生任何警報（連帶無語音/疊加層）。
     // 邊緣追蹤照常同步，避免解除 gating 後補播暫停期間的 stale 轉換。
@@ -255,6 +313,10 @@ export class AlertEngine {
       this.prevShieldFaces = snapshot.ship.shields.length ? [...snapshot.ship.shields] : null;
       this.prevQtState = snapshot.ship.quantumTravel?.state ?? null;
       if (this.prevQtState !== 'traveling') this.qtTMinusFired.clear();
+      // 邊緣追蹤同步：VTOL null 不跨幀攜帶、spool 邊緣與模式轉換不補播。
+      this.prev.vtol = snapshot.ship.vtol;
+      this.qtSpoolReadyPrev = isQtSpoolReady(snapshot.ship);
+      this.updateShieldSuppression(snapshot.ship, now);
       return [];
     }
     const out: AlertEvent[] = [];
@@ -271,6 +333,10 @@ export class AlertEngine {
       this.prevShieldFaces = null;
       this.prevQtState = null;
       this.qtTMinusFired.clear();
+      this.prev.vtol = null;
+      this.qtSpoolReadyPrev = null;
+      this.prevMasterModeSeen = null;
+      this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
     }
     if (snapshot.shipName !== null && this.prevShipName !== null
       && snapshot.shipName !== this.prevShipName) {
@@ -280,6 +346,10 @@ export class AlertEngine {
       this.shieldFaceLastFired = [];
       this.prevQtState = null;
       this.qtTMinusFired.clear();
+      this.prev.vtol = null;
+      this.qtSpoolReadyPrev = null;
+      this.prevMasterModeSeen = null;
+      this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
     }
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
@@ -298,11 +368,12 @@ export class AlertEngine {
 
     if (snapshot.inShip) {
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
+      const shieldSuppressed = this.updateShieldSuppression(s, now);
       this.check(out, 'shields_critical', 'CRITICAL',
-        minShield !== null && minShield < t.shieldCriticalPercent,
+        !shieldSuppressed && minShield !== null && minShield < t.shieldCriticalPercent,
         `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, { gate: this.zeroMute.shields });
       this.check(out, 'shields_low', 'CAUTION',
-        minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
+        !shieldSuppressed && minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
         `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000,
         { gate: this.zeroMute.shields, blockedByCooldownOf: ['shields_critical'] });
       this.check(out, 'hull_critical', 'CRITICAL',
@@ -332,7 +403,7 @@ export class AlertEngine {
 
       // shield_face_down（5.0 方向護盾）：逐面 >0 -> <=0 才播，開機/首次觀測已 0 不播。
       const faces = s.shields;
-      if (this.prevShieldFaces !== null) {
+      if (!shieldSuppressed && this.prevShieldFaces !== null) {
         const dirEn = faces.length === 4 ? ['Front', 'Rear', 'Left', 'Right']
           : faces.length === 2 ? ['Front', 'Rear'] : null;
         const dirZh = faces.length === 4 ? ['前', '後', '左', '右']
@@ -375,21 +446,35 @@ export class AlertEngine {
           this.qtDestination = qt.destinationName;
         }
         if (qt.etaSeconds !== null) {
-          // 短跳躍首幀 eta<=10：30 秒標記已過，只播 10 秒（同 tick 不雙播）。
-          if (qt.etaSeconds <= 10 && !this.qtTMinusFired.has(10)) this.qtTMinusFired.add(30);
-          for (const thr of [30, 10]) {
-            if (qt.etaSeconds <= thr && !this.qtTMinusFired.has(thr)) {
-              this.qtTMinusFired.add(thr);
-              const alert = makeAlert('qt_t_minus', 'INFO',
-                `QT 到達倒數 ${thr} 秒`, qt.etaSeconds, now);
-              alert.speechEnOverride = `Quantum arrival in ${thr} seconds.`;
-              alert.voiceClips = [`qt_t_minus_${thr}`];
-              out.push(alert);
-            }
+          // 門檻 30/10/5/4/3/2/1 各一次；同 tick 跨多門檻（短跳躍/掉幀）
+          // 只播最小已跨門檻，其餘標記已過，避免倒數語音排隊遲播。
+          const due = [30, 10, 5, 4, 3, 2, 1].filter(
+            (thr) => qt.etaSeconds! <= thr && !this.qtTMinusFired.has(thr),
+          );
+          if (due.length) {
+            for (const thr of due) this.qtTMinusFired.add(thr);
+            const thr = due[due.length - 1];
+            const alert = makeAlert('qt_t_minus', 'INFO',
+              `QT 到達倒數 ${thr} 秒`, qt.etaSeconds, now);
+            alert.speechEnOverride = thr === 30
+              ? 'Quantum arrival 30 seconds.'
+              : thr === 10 ? '10 seconds.' : String(thr);
+            alert.voiceClips = [thr >= 10 ? `qt_t_minus_${thr}` : `countdown_${thr}`];
+            out.push(alert);
           }
         }
       }
       this.prevQtState = qtState;
+
+      // qt_spool_ready：QT 與 spool 雙就緒邊緣播一次，離開就緒重置。
+      const spoolReady = isQtSpoolReady(s);
+      if (spoolReady && this.qtSpoolReadyPrev === false) {
+        const alert = makeAlert('qt_spool_ready', 'INFO', '', null, now);
+        alert.speechEnOverride = 'Quantum spool ready.';
+        alert.voiceClips = ['qt_spool_ready'];
+        out.push(alert);
+      }
+      this.qtSpoolReadyPrev = spoolReady;
 
       // 4.10.3 QT 燃料恆 0 = 無資料，gRPC live 不語音；Simulator 的 0 為真值照常警告。
       this.check(out, 'quantum_fuel_low', 'CAUTION',
@@ -501,7 +586,8 @@ export class AlertEngine {
         out.push(makeAlert('quantum_active', 'INFO', '', null, now));
       }
       p.gearDown = s.gearDown ?? p.gearDown;
-      p.vtol = s.vtol ?? p.vtol;
+      // VTOL null 缺口不攜帶舊值：null -> true/false 永不觸發邊緣警報。
+      p.vtol = s.vtol;
       p.masterMode = s.masterMode ?? p.masterMode;
       p.quantumReady = s.quantumReady ?? p.quantumReady;
       p.quantumActive = s.quantumActive ?? p.quantumActive;

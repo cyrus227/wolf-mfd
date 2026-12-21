@@ -385,11 +385,11 @@ describe('shield_face_down / QT voice cues', () => {
     expect(keys(at('traveling', 31, 4000))).not.toContain('qt_t_minus');
     const t30 = at('traveling', 29, 5000).filter((a) => a.key === 'qt_t_minus');
     expect(t30).toHaveLength(1);
-    expect(t30[0].speechEnOverride).toBe('Quantum arrival in 30 seconds.');
+    expect(t30[0].speechEnOverride).toBe('Quantum arrival 30 seconds.');
     expect(t30[0].voiceClips).toEqual(['qt_t_minus_30']);
     expect(keys(at('traveling', 25, 6000))).not.toContain('qt_t_minus');
     const t10 = at('traveling', 9, 7000).filter((a) => a.key === 'qt_t_minus');
-    expect(t10[0].speechEnOverride).toBe('Quantum arrival in 10 seconds.');
+    expect(t10[0].speechEnOverride).toBe('10 seconds.');
     expect(keys(at('cooldown', null, 8000))).toContain('qt_cooldown');
     // 下一航段重置
     at('idle', null, 9000);
@@ -487,7 +487,7 @@ describe('TASK-010B Round 2 regression', () => {
       s.ship.quantumTravel = simQuantumTravel('traveling', { etaSeconds: 8, destinationName: 'Daymar' });
     }, 0), defaultSettings(), 0).filter((a) => a.key === 'qt_t_minus');
     expect(out).toHaveLength(1);
-    expect(out[0].speechEnOverride).toBe('Quantum arrival in 10 seconds.');
+    expect(out[0].speechEnOverride).toBe('10 seconds.');
     expect(out[0].voiceClips).toEqual(['qt_t_minus_10']);
   });
 

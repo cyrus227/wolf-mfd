@@ -15,7 +15,8 @@ export type VoiceCueKey =
   | 'ship_boarding_status' | 'deploy_landing_gear' | 'countermeasures_low'
   | 'doors_open' | 'proximity_warning' | 'intoxication_warning' | 'player_death'
   | 'shield_face_down' | 'qt_t_minus' | 'qt_aligning' | 'qt_traveling' | 'qt_cooldown'
-  | 'armistice_left' | 'contract_timeout_low' | 'crimestat_gained';
+  | 'armistice_left' | 'contract_timeout_low' | 'crimestat_gained'
+  | 'qt_spool_ready';
 
 /** 遊戲本身已有明確音效／播報的 cue：預設關閉，避免與遊戲雙聲；設定頁可手動重開。 */
 export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
@@ -90,6 +91,7 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'armistice_left', labelZh: '離開停火區', categoryZh: '座艙狀態回報', speechEn: 'Leaving armistice zone.' },
   { key: 'contract_timeout_low', labelZh: '合約即將逾時', categoryZh: '合約', speechEn: 'Contract timeout warning.' },
   { key: 'crimestat_gained', labelZh: 'CrimeStat 上升', categoryZh: '合約', speechEn: 'Crime stat increased.' },
+  { key: 'qt_spool_ready', labelZh: 'QT spool 就緒', categoryZh: '座艙狀態回報', speechEn: 'Quantum spool ready.' },
 ];
 
 export type AlertLevel = 'INFO' | 'CAUTION' | 'CRITICAL';

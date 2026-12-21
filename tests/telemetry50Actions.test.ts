@@ -31,61 +31,48 @@ afterEach(() => {
   setActivePassphraseForRedaction('');
 });
 
-describe('isDeniedAction denylist', () => {
-  it('危險/排除/射擊/移動類一律拒絕', () => {
+describe('isDeniedAction（TASK-010E：僅無效名稱拒絕）', () => {
+  it('僅空/空白名稱拒絕，危險/射擊/移動類不再永久拒絕', () => {
+    expect(isDeniedAction('')).toBe(true);
+    expect(isDeniedAction('   ')).toBe(true);
     for (const name of [
       'v_eject', 'v_emergency_exit', 'v_self_destruct',
       'v_jettison_volatile_cargo', 'v_flightready', 'v_invoke_ping',
-      'v_attack1', 'v_pitch_up', 'v_eject_seat', 'v_self_destruct_arm',
-      'v_jettison_cargo', 'v_weapon_fire', 'v_fire_weapon', 'v_launch_missile',
-      'v_target_lock', 'v_yaw_left', 'v_roll_right', 'v_strafe_forward',
-      'v_throttle_up', 'v_boost', 'v_afterburner', 'v_brake', 'v_space_brake',
-      'v_autoland', 'v_weapon_primary_fire', 'v_turret_fire_1',
-      'v_doors_eject', 'v_exit_seat', '',
-    ]) {
-      expect(isDeniedAction(name), name).toBe(true);
-    }
-  });
-
-  it('安全設定類不誤擋', () => {
-    for (const name of [
-      'v_toggle_landing_system', 'v_weapon_gimbal_mode', 'v_ifcs_toggle_esp',
-      'v_weapon_pip_toggle', 'v_weapon_staggered_fire_toggle',
-      'v_weapon_precision_lines_toggle', 'v_lights_toggle', 'v_doors_toggle',
-      'v_atc_request_landing', 'v_turret_remote_1', 'v_power_toggle',
-      'v_master_mode_cycle', 'v_operator_mode_cycle', 'v_vtol_toggle',
-      'v_toggle_qdrive_engagement', 'v_light_amplification_toggle',
-      'v_night_vision_toggle', 'v_ifcs_toggle_coupled_mode',
+      'v_attack1', 'v_pitch_up', 'v_weapon_fire', 'v_target_lock',
+      'v_toggle_landing_system', 'v_weapon_gimbal_mode', 'v_lights_toggle',
     ]) {
       expect(isDeniedAction(name), name).toBe(false);
     }
   });
 
-  it('filterSafeActions 剝除 denied/重複，保留安全動作', () => {
+  it('filterSafeActions 僅剝除重複/空名，保留全部已發現動作', () => {
     const out = filterSafeActions([
       act('v_eject'), act('v_invoke_ping'), act('v_vtol_toggle'),
-      act('v_vtol_toggle'), act('v_attack1'), act('v_lights_toggle'),
+      act('v_vtol_toggle'), act('v_attack1'), act('v_lights_toggle'), act(''),
     ]);
-    expect(out.map((a) => a.actionName)).toEqual(['v_vtol_toggle', 'v_lights_toggle']);
+    expect(out.map((a) => a.actionName)).toEqual([
+      'v_eject', 'v_invoke_ping', 'v_vtol_toggle', 'v_attack1', 'v_lights_toggle',
+    ]);
   });
 });
 
-describe('actionsEnabled opt-in 設定', () => {
-  it('預設 false，遷移永不自動開啟，明確 true 才開啟', () => {
-    expect(defaultSettings().actionsEnabled).toBe(false);
-    expect(mergeSettings(null).actionsEnabled).toBe(false);
-    expect(mergeSettings({}).actionsEnabled).toBe(false);
+describe('actionsEnabled 設定（TASK-010E 預設開）', () => {
+  it('預設 true，明確 false 被尊重，非 boolean 用預設', () => {
+    expect(defaultSettings().actionsEnabled).toBe(true);
+    expect(mergeSettings(null).actionsEnabled).toBe(true);
+    expect(mergeSettings({}).actionsEnabled).toBe(true);
+    expect(mergeSettings({ actionsEnabled: false }).actionsEnabled).toBe(false);
     expect(mergeSettings({ actionsEnabled: true }).actionsEnabled).toBe(true);
-    expect(mergeSettings({ actionsEnabled: 'yes' as never }).actionsEnabled).toBe(false);
+    expect(mergeSettings({ actionsEnabled: 'yes' as never }).actionsEnabled).toBe(true);
   });
 
-  it('遺留送鍵鍵仍被剝除且不開啟控制', () => {
+  it('遺留送鍵鍵仍被剝除', () => {
     const legacy = {
       [`keySend${'Enabled'}`]: true,
       [`keySend${'Mode'}`]: 'focus-sendinput',
     };
     const s = mergeSettings(legacy as never);
-    expect(s.actionsEnabled).toBe(false);
+    expect(s.actionsEnabled).toBe(true);
     expect(JSON.stringify(s)).not.toContain('keySend');
   });
 });
@@ -124,13 +111,14 @@ describe('slot 解析（runtime discovery only）', () => {
     expect(mode?.action).toBeNull(); // 不重複使用同一動作
   });
 
-  it('denied 永不解析，extra 排除已 slotted 與 denied', () => {
+  it('extra 排除已 slotted，危險動作保留（gate 按住確認把關）', () => {
     const discovered = [
       act('v_eject'), act('v_invoke_ping'), act('v_vtol_toggle'),
       act('v_ifcs_toggle_esp'), act('v_custom_safe_thing', 'misc'),
     ];
     const extra = getExtraDiscoveredActions(discovered);
-    expect(extra.map((a) => a.actionName)).toEqual(['v_custom_safe_thing']);
+    expect(extra.map((a) => a.actionName))
+      .toEqual(['v_eject', 'v_invoke_ping', 'v_custom_safe_thing']);
   });
 });
 
@@ -138,7 +126,7 @@ function makeGate(overrides: {
   enabled?: boolean;
   source?: 'grpc' | 'simulator' | 'none';
   actions?: TriggerableActionInfo[];
-  menuOpen?: boolean;
+  gameMenuBlocked?: boolean;
   rpc?: (actionName: string, holdMs: number) => Promise<TriggerActionResult>;
   now?: () => number;
 } = {}) {
@@ -151,7 +139,7 @@ function makeGate(overrides: {
       available: true,
       actions: overrides.actions ?? [act('v_vtol_toggle')],
     }),
-    isMenuOpen: () => overrides.menuOpen ?? false,
+    isGameMenuBlocked: () => overrides.gameMenuBlocked ?? false,
     triggerRpc: async (actionName, holdMs) => {
       rpcCalls.push({ actionName, holdMs });
       if (overrides.rpc) return overrides.rpc(actionName, holdMs);
@@ -181,27 +169,28 @@ describe('ActionGate 安全閘門', () => {
     expect(none.rpcCalls).toHaveLength(0);
   });
 
-  it('未發現 -> BLOCKED，RPC 0 次；選單開啟 -> BLOCKED', async () => {
+  it('未發現 -> BLOCKED，RPC 0 次；主選單/載入中 -> BLOCKED', async () => {
     const { gate, rpcCalls } = makeGate({ actions: [act('v_lights_toggle')] });
     expect(await gate.trigger({ actionName: 'v_vtol_toggle' }))
       .toMatchObject({ ok: false, status: 'BLOCKED' });
     expect(rpcCalls).toHaveLength(0);
-    const menu = makeGate({ menuOpen: true });
+    const menu = makeGate({ gameMenuBlocked: true });
     expect(await menu.gate.trigger({ actionName: 'v_vtol_toggle' }))
       .toMatchObject({ ok: false, status: 'BLOCKED' });
     expect(menu.rpcCalls).toHaveLength(0);
   });
 
-  it('denied 注入 raw 清單：filter 剝除且直接 trigger BLOCKED，RPC 0 次', async () => {
+  it('危險動作無按住確認 -> BLOCKED 零 RPC；ping 已開放可送出', async () => {
     const raw = [act('v_eject'), act('v_invoke_ping'), act('v_vtol_toggle')];
-    expect(filterSafeActions(raw).map((a) => a.actionName)).toEqual(['v_vtol_toggle']);
-    // 即使未過濾清單被塞進 gate，denylist 仍阻擋。
+    expect(filterSafeActions(raw).map((a) => a.actionName))
+      .toEqual(['v_eject', 'v_invoke_ping', 'v_vtol_toggle']);
     const { gate, rpcCalls } = makeGate({ actions: raw });
     expect(await gate.trigger({ actionName: 'v_eject' }))
       .toMatchObject({ ok: false, status: 'BLOCKED' });
-    expect(await gate.trigger({ actionName: 'v_invoke_ping' }))
-      .toMatchObject({ ok: false, status: 'BLOCKED' });
     expect(rpcCalls).toHaveLength(0);
+    expect(await gate.trigger({ actionName: 'v_invoke_ping' }))
+      .toMatchObject({ ok: true, status: 'OK' });
+    expect(rpcCalls).toHaveLength(1);
   });
 
   it('holdMs 25000 on holdable -> RPC 收到 10000', async () => {
@@ -267,7 +256,7 @@ class FakeCall extends EventEmitter {
 }
 
 describe('GrpcTelemetryClient discovery / trigger', () => {
-  it('連線首幀自動發現並過濾 denied；trigger 帶 metadata；stop 清空', async () => {
+  it('連線首幀自動發現全部動作；trigger 帶 metadata；stop 清空', async () => {
     const calls: FakeCall[] = [];
     const states: ActionsState[] = [];
     const triggerRequests: unknown[] = [];
@@ -306,7 +295,7 @@ describe('GrpcTelemetryClient discovery / trigger', () => {
     const discovered = states[states.length - 1];
     expect(discovered.available).toBe(true);
     expect(discovered.actions.map((a) => a.actionName))
-      .toEqual(['v_vtol_toggle', 'v_lights_toggle']);
+      .toEqual(['v_eject', 'v_invoke_ping', 'v_vtol_toggle', 'v_lights_toggle']);
 
     const r = await client.triggerGameAction('v_vtol_toggle', 0);
     expect(r).toMatchObject({ ok: true, status: 'OK' });
@@ -314,8 +303,8 @@ describe('GrpcTelemetryClient discovery / trigger', () => {
     expect(triggerMetadata[0].get('authorization')[0]).toMatch(/^Bearer /);
     expect(JSON.stringify(r)).not.toContain('test-passphrase-value');
 
-    // denied 在 client 層直接拒絕，不送 RPC。
-    const denied = await client.triggerGameAction('v_eject', 0);
+    // 僅空名稱在 client 層直接拒絕，不送 RPC（危險確認在 ActionGate）。
+    const denied = await client.triggerGameAction('', 0);
     expect(denied).toMatchObject({ ok: false, status: 'BLOCKED' });
     expect(triggerRequests).toHaveLength(1);
 
@@ -442,7 +431,9 @@ const stripButtons = (html: string) =>
 
 describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
   it('ShipMfdView：actionsEnabled false 時 Core 4 與 strips 全停用', () => {
-    const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state: makeState() }));
+    const state = makeState();
+    state.settings = { ...state.settings, actionsEnabled: false };
+    const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
     expect(bbButtons(html)).toHaveLength(4);
     expect(bbButtons(html).every((b) => b.includes('disabled'))).toBe(true);
     expect(stripButtons(html).length).toBeGreaterThan(0);
@@ -466,7 +457,7 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(html).toContain('v_toggle_landing_system');
   });
 
-  it('ShipMfdView：Simulator / 選單開啟時停用', () => {
+  it('ShipMfdView：Simulator / 主選單停用，遊戲內暫停選單不阻擋', () => {
     const sim = makeState();
     sim.settings = { ...sim.settings, actionsEnabled: true };
     sim.snapshot = { ...sim.snapshot, source: 'simulator' };
@@ -476,10 +467,18 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     menu.settings = { ...menu.settings, actionsEnabled: true };
     menu.snapshot = { ...menu.snapshot, menuOpen: true };
     const menuHtml = renderToStaticMarkup(React.createElement(ShipMfdView, { state: menu }));
-    expect(bbButtons(menuHtml).every((b) => b.includes('disabled'))).toBe(true);
+    // GEAR / VTOL 已發現，暫停選單開啟仍啟用。
+    expect(bbButtons(menuHtml)[0]).not.toContain('disabled');
+    expect(bbButtons(menuHtml)[1]).not.toContain('disabled');
+    const frontEnd = makeState();
+    frontEnd.settings = { ...frontEnd.settings, actionsEnabled: true };
+    frontEnd.snapshot = { ...frontEnd.snapshot, gameState: 'FRONT_END' };
+    const frontEndHtml = renderToStaticMarkup(
+      React.createElement(ShipMfdView, { state: frontEnd }));
+    expect(bbButtons(frontEndHtml).every((b) => b.includes('disabled'))).toBe(true);
   });
 
-  it('ControlsView：Weapon Settings + ESP/Proximity Assist，永不渲染 denied', () => {
+  it('ControlsView：Weapon Settings + ESP/Proximity Assist，extra 含全部已發現動作', () => {
     const state = makeState({
       actionsState: {
         available: true,
@@ -501,9 +500,9 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(html).toContain('已發現 7 個動作');
     expect(html).toContain('重新掃描');
     expect(html).toContain('v_custom_safe_thing');
-    expect(html).not.toContain('v_eject');
-    expect(html).not.toContain('v_invoke_ping');
-    expect(html).not.toContain('v_attack1');
+    expect(html).toContain('v_eject');
+    expect(html).toContain('v_invoke_ping');
+    expect(html).toContain('v_attack1');
   });
 
   it('SettingsView 仍為 8 .panel + 8 aria-expanded=false', () => {

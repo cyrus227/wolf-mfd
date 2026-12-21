@@ -1,86 +1,43 @@
 import type { TriggerableActionInfo } from './types/actions';
 
-// 動作安全目錄：denylist（永久拒絕）+ UI slot 定義與解析。
+// 動作目錄：危險分類 + UI slot 定義與解析（TASK-010E）。
 // 原則：runtime discovery only — slot 只能解析到 ListTriggerableActions
-// 實際回傳且非 denied 的動作，永不硬編碼啟用未發現的動作。
-// 注意：被使用者明確排除的雷達 ping 動作只出現在下方 denylist 邏輯中，
-// 永不作為 UI 控制、catalog slot 或 extra-discovered 動作出現。
+// 實際回傳的動作，永不硬編碼啟用未發現的動作。已發現動作全數開放
+// （含射擊/鎖定/雷達 ping）；危險動作不剝除，改由 ActionGate 要求
+// confirmedHoldMs >= 2000 的按住確認才送 RPC。
 
-const DENIED_EXACT = new Set([
-  'v_eject',
-  'v_emergency_exit',
-  'v_self_destruct',
-  'v_jettison_volatile_cargo',
-  'v_flightready',
-  'v_invoke_ping',
-]);
-
-const DENIED_PREFIXES = [
-  // 危險動作（含前綴變體）
+const DANGEROUS_PREFIXES = [
   'v_eject',
   'v_self_destruct',
   'v_jettison',
   'v_emergency_exit',
   'v_flightready',
-  'v_invoke_ping',
-  // 射擊 / 武器發射 / 反制發射
-  'v_attack',
-  'v_weapon_fire',
-  'v_fire',
-  'v_launch_missile',
-  'v_missile',
-  'v_countermeasure',
-  'v_decoy',
-  'v_flare',
-  'v_chaff',
-  // 鎖定 / 瞄準
-  'v_target',
-  'v_aim',
-  'v_look',
-  // 飛行移動 / 軸向
-  'v_pitch',
-  'v_yaw',
-  'v_roll',
-  'v_strafe',
-  'v_throttle',
-  'v_boost',
-  'v_afterburner',
-  'v_brake',
-  'v_space_brake',
-  'v_autoland',
-  'v_move',
-  'v_quantum_jump',
-  'v_jump',
-  'v_exit',
-  'v_leave_seat',
 ];
 
-/** 危險子字串（任何位置出現即拒絕，如 v_doors_eject / v_turret_fire）。 */
-const DENIED_SUBSTRINGS = ['eject', 'self_destruct', 'jettison', 'invoke_ping'];
+/** 危險子字串（任何位置出現即屬危險，如 v_doors_eject）。 */
+const DANGEROUS_SUBSTRINGS = ['eject', 'self_destruct', 'jettison'];
 
-/** v_weapon_* 僅允許設定類子前綴，其餘（發射等）一律拒絕。 */
-const SAFE_WEAPON_PREFIXES = [
-  'v_weapon_gimbal',
-  'v_weapon_pip',
-  'v_weapon_staggered',
-  'v_weapon_precision',
-];
-
-/** 永久 denylist：危險、使用者排除、射擊/鎖定/移動類動作一律 true。 */
-export function isDeniedAction(actionName: string): boolean {
-  if (typeof actionName !== 'string') return true;
+/**
+ * 危險動作分類：彈射/自毀/拋貨/緊急離開/flight-ready。
+ * 命中者仍可出現在已發現清單，但 ActionGate 要求按住確認 >= 2000ms。
+ */
+export function isDangerousAction(actionName: string): boolean {
+  if (typeof actionName !== 'string') return false;
   const name = actionName.trim().toLowerCase();
-  if (!name) return true;
-  if (DENIED_EXACT.has(name)) return true;
-  if (DENIED_SUBSTRINGS.some((s) => name.includes(s))) return true;
-  // *_fire 為射擊（v_weapon_staggered_fire_toggle 為設定類，明確例外）。
-  if (/(^|_)fire($|_)/.test(name) && !name.startsWith('v_weapon_staggered')) return true;
-  if (name.startsWith('v_weapon_')
-    && !SAFE_WEAPON_PREFIXES.some((p) => name.startsWith(p))) return true;
-  return DENIED_PREFIXES.some((p) => name.startsWith(p));
+  if (!name) return false;
+  if (DANGEROUS_SUBSTRINGS.some((s) => name.includes(s))) return true;
+  return DANGEROUS_PREFIXES.some((p) => name.startsWith(p));
 }
 
-/** 過濾已發現清單：移除 denied、重複與格式異常項目（保留原順序）。 */
+/**
+ * 相容保留：僅空/非字串的無效名稱回 true，其餘已發現動作一律不拒絕。
+ * 危險動作改以 isDangerousAction + 按住確認把關，不再永久 denylist。
+ */
+export function isDeniedAction(actionName: string): boolean {
+  return typeof actionName !== 'string' || actionName.trim() === '';
+}
+
+/** 過濾已發現清單：僅移除重複與格式異常項目（保留原順序，危險動作保留）。 */
 export function filterSafeActions(
   actions: TriggerableActionInfo[],
 ): TriggerableActionInfo[] {
@@ -98,6 +55,65 @@ export function filterSafeActions(
     });
   }
   return out;
+}
+
+/**
+ * 主選單/載入中才阻擋控制；遊戲內暫停/選項選單（menuOpen）不阻擋
+ * （Star Citizen 為連線遊戲，暫停選單不停止世界）。
+ */
+export function isGameMenuBlocked(input: {
+  gameState?: string | null;
+  source?: string | null;
+}): boolean {
+  return input.source === 'grpc'
+    && (input.gameState === 'FRONT_END' || input.gameState === 'LOADING');
+}
+
+const EMOTE_NAME_RE = /(^|_)(emote|emoji|wave|salute|bow|dance|laugh|cheer|clap)(_|$)/;
+
+/**
+ * Emote/emoji 動作判定（M2 Suit HUD 用）：名稱含 emote/emoji 或常見
+ * emote 動詞片段，或 category 為 emote/social/emoji 類。
+ */
+export function isEmoteAction(
+  action: string | Pick<TriggerableActionInfo, 'actionName' | 'category'>,
+  category?: string,
+): boolean {
+  const actionName = typeof action === 'string' ? action : action?.actionName;
+  const cat = (category ?? (typeof action === 'string' ? '' : action?.category) ?? '')
+    .trim().toLowerCase();
+  if (cat.includes('emote') || cat.includes('emoji') || cat.includes('social')) {
+    return true;
+  }
+  if (typeof actionName !== 'string') return false;
+  return EMOTE_NAME_RE.test(actionName.trim().toLowerCase());
+}
+
+const LABEL_ACRONYMS = new Set([
+  'esp', 'ifcs', 'vtol', 'atc', 'pip', 'hud', 'qt', 'scm', 'eva', 'fps', 'g',
+]);
+const LABEL_FILLER = new Set(['toggle', 'cycle']);
+
+/**
+ * 內部 actionName -> 人讀標籤（M2 UI 用）：去 v_ 前綴與 toggle/cycle
+ * 填充詞，縮寫全大寫，其餘 Title Case。例：v_ifcs_toggle_esp -> ESP、
+ * v_lights_toggle -> Lights、v_weapon_gimbal_mode -> Weapon Gimbal Mode。
+ */
+export function formatActionLabel(actionName: string): string {
+  if (typeof actionName !== 'string') return '';
+  let tokens = actionName.trim().toLowerCase().split(/[\s_-]+/).filter(Boolean);
+  if (tokens[0] === 'v') tokens = tokens.slice(1);
+  if (tokens.length > 1 && tokens[0] === 'player') tokens = tokens.slice(1);
+  const meaningful = tokens.filter((tok) => !LABEL_FILLER.has(tok));
+  if (meaningful.length) tokens = meaningful;
+  // ifcs 前綴在有其他實詞時省略（ESP/Proximity Assist 等已夠明確）。
+  if (tokens.length > 1 && tokens[0] === 'ifcs') tokens = tokens.slice(1);
+  if (!tokens.length) return '';
+  return tokens.map((tok) => {
+    if (LABEL_ACRONYMS.has(tok)) return tok.toUpperCase();
+    if (/^\d+$/.test(tok)) return tok;
+    return tok.charAt(0).toUpperCase() + tok.slice(1);
+  }).join(' ');
 }
 
 export type ControlSlotGroup =
@@ -118,7 +134,7 @@ export interface ControlSlot {
 
 export interface ResolvedControlSlot {
   slot: ControlSlot;
-  /** 解析到的已發現動作；未發現/denied 時 null（UI 停用，不編造）。 */
+  /** 解析到的已發現動作；未發現時 null（UI 停用，不編造）。 */
   action: TriggerableActionInfo | null;
 }
 
@@ -247,7 +263,8 @@ export const CONTROLS_TAB_SLOTS: ControlSlot[] = [
     candidateActionNames: [
       'v_weapon_gimbal_mode_cycle', 'v_weapon_gimbal_mode', 'v_weapon_gimbal_cycle',
     ],
-    matchPatterns: [/gimbal/],
+    // 僅 weapon gimbal：salvage gimbal 不得誤配（gimbalLock slot 先行佔用 lock 動作）。
+    matchPatterns: [/weapon[^_]*_gimbal/, /gimbal[^_]*_weapon/],
   },
   {
     id: 'staggered', labelZh: 'Staggered Fire', labelEn: 'STAGGERED', group: 'weapons',
@@ -280,7 +297,7 @@ export const CONTROLS_TAB_SLOTS: ControlSlot[] = [
 
 /**
  * 解析 slots：先依 candidateActionNames 順序精確比對，再以 matchPatterns
- * 比對；同一動作不重複分配給兩個 slot；denied 永不回傳；
+ * 比對；同一動作不重複分配給兩個 slot；
  * 未在已發現清單中的動作永不編造。
  */
 export function resolveControlSlots(
@@ -306,8 +323,8 @@ export function resolveControlSlots(
 }
 
 /**
- * 其他已發現安全動作：排除已被 Ship MFD / 控制分頁 slot 佔用的動作，
- * 且永不包含 denied 動作。
+ * 其他已發現動作：排除已被 Ship MFD / 控制分頁 slot 佔用的動作
+ * （含危險動作，UI 點擊時由 ActionGate 按住確認把關）。
  */
 export function getExtraDiscoveredActions(
   discoveredActions: TriggerableActionInfo[],
@@ -323,16 +340,16 @@ export function getExtraDiscoveredActions(
   return safe.filter((a) => !slotted.has(a.actionName));
 }
 
-/** UI 按鈕啟用條件：opt-in + live gRPC + 非選單 + 已發現非 denied 動作。 */
+/** UI 按鈕啟用條件：控制開啟 + live gRPC + 非主選單/載入中 + 已發現動作。 */
 export function isControlButtonEnabled(input: {
   actionsEnabled: boolean;
   source: 'grpc' | 'simulator' | 'none';
-  menuOpen: boolean;
+  gameMenuBlocked: boolean;
   action: TriggerableActionInfo | null;
 }): boolean {
   return input.actionsEnabled === true
     && input.source === 'grpc'
-    && input.menuOpen !== true
+    && input.gameMenuBlocked !== true
     && input.action !== null
     && !isDeniedAction(input.action.actionName);
 }
@@ -341,13 +358,13 @@ export function isControlButtonEnabled(input: {
 export function controlDisabledReason(input: {
   actionsEnabled: boolean;
   source: 'grpc' | 'simulator' | 'none';
-  menuOpen: boolean;
+  gameMenuBlocked: boolean;
   action: TriggerableActionInfo | null;
 }): string {
   if (!input.action) return '未在 ListTriggerableActions 發現此動作';
-  if (input.actionsEnabled !== true) return '控制未啟用（設定頁 opt-in 預設關閉）';
+  if (input.actionsEnabled !== true) return '控制未啟用（設定頁已關閉）';
   if (input.source === 'simulator') return 'Simulator 模式停用控制';
   if (input.source !== 'grpc') return 'Telemetry 未連線';
-  if (input.menuOpen === true) return '遊戲選單開啟中';
+  if (input.gameMenuBlocked === true) return '主選單/載入中，控制停用';
   return '';
 }
