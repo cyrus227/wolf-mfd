@@ -1057,11 +1057,18 @@ export class GrpcTelemetryClient {
   }
 
   private cleanupCall(): void {
-    try { this.call?.removeAllListeners?.(); } catch { /* ignore */ }
-    try { this.call?.cancel?.(); } catch { /* ignore */ }
-    try { this.client?.close?.(); } catch { /* ignore */ }
+    const oldCall = this.call;
+    const oldClient = this.client;
     this.call = null;
     this.client = null;
+    try {
+      oldCall?.removeAllListeners?.();
+      // @grpc/grpc-js 在 cancel() 後會於下一個 tick emit 'error' (1 CANCELLED)；
+      // 若無 error listener，Node 會拋出 Uncaught Exception 崩潰主程序。
+      oldCall?.on?.('error', () => { /* ignore cancelled stream error */ });
+    } catch { /* ignore */ }
+    try { oldCall?.cancel?.(); } catch { /* ignore */ }
+    try { oldClient?.close?.(); } catch { /* ignore */ }
   }
 
   // ---- TriggerGameAction / ListTriggerableActions（TASK-010D）----

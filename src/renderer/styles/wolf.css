@@ -989,7 +989,54 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 }
 
 /* ===== TASK-010B Shield <-> QT context slot (same slot, fixed height parity) ===== */
+.shield-hull-row {
+  container-type: size;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.hull-vbar {
+  flex: 0 0 42px;
+  height: min(100cqh, calc(100cqw - 54px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+}
+.shield-hull-row.is-qt .hull-vbar {
+  height: 100%;
+}
+.hull-vbar .label { font-size: 10px; letter-spacing: 0.08em; }
+.hull-vbar b {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.1;
+}
+.hull-vbar-track {
+  position: relative;
+  flex: 1 1 auto;
+  width: 14px;
+  min-height: 48px;
+  border-radius: 3px;
+  background: var(--cyan-soft);
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+.hull-vbar-fill {
+  width: 100%;
+  transition: height 180ms ease, background 180ms ease;
+}
 .shield-qt-slot {
+  flex: 1 1 auto;
+  min-width: 0;
   border: 1px solid var(--hairline);
   border-radius: 2px;
   background: var(--surface-recessed);
@@ -1000,7 +1047,8 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   gap: 4px;
   box-sizing: border-box;
 }
-.ship-fit .shield-qt-slot { height: clamp(188px, 25vh, 232px); min-height: 0; overflow: hidden; }
+.ship-fit .shield-qt-slot { height: 100%; min-height: 0; overflow: hidden; }
+.fuel-stack { flex: 0 0 auto; }
 .slot-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
@@ -1033,6 +1081,49 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .shield-face.face-weakest { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
 .shield-bubble, .shield-bubble-wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .shield-bubble .face-val, .shield-bubble-wrap .face-val { font-size: clamp(30px, 3.6vh, 42px); font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.shield-arc-wrap {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shield-slot {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.panel .shield-arc-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+}
+.shield-arc-face path {
+  transition: d 200ms ease, stroke 180ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hull-vbar-fill, .shield-arc-face path { transition: none; }
+}
+.shield-arc-nose { fill: var(--text-secondary); }
+.shield-arc-text {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.shield-arc-sub {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--text-secondary);
+}
 .shield-slot .shield-grid { flex: 1; align-content: center; }
 .qt-destination {
   font-family: var(--font-display); font-size: clamp(15px, 1.7vh, 19px); line-height: 1.25; font-weight: 600;

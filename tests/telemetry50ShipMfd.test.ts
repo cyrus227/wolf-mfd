@@ -16,7 +16,7 @@ import {
   defaultSettings, emptySnapshot, mergeSettings, shouldShowQtPanel,
 } from '../src/shared/types';
 import {
-  ShipMfdView, formatQtDistance, formatQtEta, shieldFaceLabels,
+  ShipMfdView, computeFaceSpans, formatQtDistance, formatQtEta, shieldFaceLabels,
 } from '../src/renderer/mfd/ShipMfdView';
 import { resolveModularClips } from '../src/renderer/audio/wolfVoiceEngine';
 
@@ -234,11 +234,13 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(html).toContain('12.60 Mkm');
     expect(html).not.toContain('SHIELD HEALTH');
     // 槽位下方保留（QT 燃料只在燃料列，不在 QT 槽重複）
-    expect(html).toContain('船體 HULL');
-    expect(html).toContain('H2 燃料');
-    expect(html).toContain('QT 燃料');
+    expect(html).toContain('HULL');
+    expect(html).toContain('>H2<');
+    expect(html).toContain('>QT<');
     expect(html).toContain('Boost');
-    expect(html.match(/QT 燃料/g)).toHaveLength(1);
+    expect(html).not.toContain('H2 燃料');
+    expect(html).not.toContain('QT 燃料');
+    expect(html.match(/>QT</g)).toHaveLength(1);
     expect(html).not.toContain('4.10.3 不支援');
   });
 
@@ -493,7 +495,18 @@ describe('TASK-010B Round 2 regression', () => {
     const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/styles/wolf.css'), 'utf8');
     expect(css).toContain('.ship-fit .shield-panel .shield-qt-slot .value-row');
     expect(css).toContain('.ship-fit .shield-panel .shield-qt-slot .bar { height: 5px; margin: 2px 0; }');
-    expect(css).toContain('.ship-fit .shield-qt-slot { height: clamp(188px, 25vh, 232px);');
+    expect(css).toContain('.ship-fit .shield-qt-slot { height: 100%;');
     expect(css).toContain('.ship-fit .shield-panel .shield-quadrant .face-val');
+  });
+
+  it('computeFaceSpans 依權重伸縮弧長並 clamp 防重疊', () => {
+    expect(computeFaceSpans(4)).toEqual([66, 66, 66, 66]);
+    const boosted = computeFaceSpans(4, [160, 80, 80, 80]);
+    expect(boosted[0]).toBeGreaterThan(boosted[1]);
+    expect(boosted.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(264.01);
+    const extreme = computeFaceSpans(4, [400, 0, 0, 0]);
+    expect(extreme[0]).toBeLessThanOrEqual(108);
+    expect(Math.min(...extreme)).toBeGreaterThanOrEqual(26);
+    expect(extreme.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(264.01);
   });
 });

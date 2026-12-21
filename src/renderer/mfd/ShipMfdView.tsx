@@ -48,6 +48,210 @@ export function formatQtDistance(m: number | null): string {
   return `${Math.round(m)} m`;
 }
 
+const ARC_CX = 90;
+const ARC_CY = 90;
+const ARC_R = 72;
+const ARC_STROKE = 14;
+const MIN_FACE_SPAN_DEG = 26;
+const MAX_FACE_SPAN_DEG = 108;
+const TOTAL_FOUR_FACE_SPAN_DEG = 264; // 留 4 個間隔共 96°，避免任何比例重疊
+
+/** 依各面 max 權重分配弧長（含 clamp 防重疊；無權重則均分）。 */
+export function computeFaceSpans(
+  count: number,
+  maxWeights?: number[],
+): number[] {
+  if (count === 4) {
+    const valid = maxWeights && maxWeights.length === 4
+      && maxWeights.every((w) => Number.isFinite(w) && w >= 0)
+      && maxWeights.some((w) => w > 0);
+    if (!valid) return [66, 66, 66, 66];
+    const sum = maxWeights.reduce((a, b) => a + b, 0);
+    const raw = maxWeights.map((w) => Math.max(
+      MIN_FACE_SPAN_DEG,
+      Math.min(MAX_FACE_SPAN_DEG, (w / sum) * TOTAL_FOUR_FACE_SPAN_DEG),
+    ));
+    const rawSum = raw.reduce((a, b) => a + b, 0);
+    return rawSum > TOTAL_FOUR_FACE_SPAN_DEG
+      ? raw.map((s) => (s / rawSum) * TOTAL_FOUR_FACE_SPAN_DEG)
+      : raw;
+  }
+  if (count === 2) {
+    const valid = maxWeights && maxWeights.length === 2
+      && maxWeights.every((w) => Number.isFinite(w) && w >= 0)
+      && maxWeights.some((w) => w > 0);
+    if (!valid) return [130, 130];
+    const sum = maxWeights.reduce((a, b) => a + b, 0);
+    const total = 260;
+    const raw = maxWeights.map((w) => Math.max(52, Math.min(200, (w / sum) * total)));
+    const rawSum = raw.reduce((a, b) => a + b, 0);
+    return rawSum > total ? raw.map((s) => (s / rawSum) * total) : raw;
+  }
+  return Array(count).fill(360 / Math.max(1, count));
+}
+
+function polarPoint(angleDeg: number, r = ARC_R): [number, number] {
+  const rad = (angleDeg * Math.PI) / 180;
+  return [ARC_CX + r * Math.cos(rad), ARC_CY + r * Math.sin(rad)];
+}
+
+function describeArc(midDeg: number, spanDeg: number): string {
+  const clamped = Math.max(0.5, Math.min(359.5, spanDeg));
+  const half = clamped / 2;
+  const [x1, y1] = polarPoint(midDeg - half);
+  const [x2, y2] = polarPoint(midDeg + half);
+  const large = clamped > 180 ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${ARC_R} ${ARC_R} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+function shieldColor(pct: number, warnBelow: number, critBelow: number): string {
+  if (pct < critBelow) return 'var(--crit)';
+  if (pct < warnBelow) return 'var(--warn)';
+  return 'var(--cyan)';
+}
+
+interface ArcSegment {
+  key: string;
+  label: string;
+  midDeg: number;
+  spanDeg: number;
+  value: number;
+  weakest: boolean;
+}
+
+function ShieldArcGauge({
+  shields, overallPercent, warnBelow, critBelow, maxWeights,
+}: {
+  shields: number[];
+  overallPercent: number | null;
+  warnBelow: number;
+  critBelow: number;
+  maxWeights?: number[];
+}) {
+  const displayPct = overallPercent !== null
+    ? overallPercent
+    : shields.length > 0
+      ? shields.reduce((sum, v) => sum + v, 0) / shields.length
+      : null;
+  const centerColor = displayPct === null
+    ? 'var(--text-dim)'
+    : shieldColor(displayPct, warnBelow, critBelow);
+  const centerCrit = displayPct !== null && displayPct < critBelow;
+
+  const isMulti = shields.length > 1;
+  const minVal = isMulti ? Math.min(...shields) : 0;
+  const maxVal = isMulti ? Math.max(...shields) : 0;
+  const labels = shieldFaceLabels(shields.length);
+  const spans = computeFaceSpans(shields.length, maxWeights);
+
+  let segments: ArcSegment[] = [];
+  let showRing = false;
+  let ringLabel = 'OVERALL 整體';
+  let ringValue = 0;
+
+  if (shields.length === 4) {
+    // 5.0 官方順序：[0]FRONT(上), [1]REAR(下), [2]LEFT(左), [3]RIGHT(右)
+    const layout: { i: number; midDeg: number }[] = [
+      { i: 0, midDeg: -90 },
+      { i: 3, midDeg: 0 },
+      { i: 1, midDeg: 90 },
+      { i: 2, midDeg: 180 },
+    ];
+    segments = layout.map(({ i, midDeg }) => {
+      const v = shields[i];
+      const lbl = labels[i];
+      const text = lbl.zh === lbl.en ? lbl.en : `${lbl.zh} ${lbl.en}`;
+      return {
+        key: lbl.en,
+        label: text,
+        midDeg,
+        spanDeg: spans[i],
+        value: Math.max(0, Math.min(100, v)),
+        weakest: isMulti && minVal < maxVal && v === minVal,
+      };
+    });
+  } else if (shields.length === 2) {
+    const layout: { i: number; midDeg: number }[] = [
+      { i: 0, midDeg: -90 },
+      { i: 1, midDeg: 90 },
+    ];
+    segments = layout.map(({ i, midDeg }) => {
+      const v = shields[i];
+      const lbl = labels[i];
+      const text = lbl.zh === lbl.en ? lbl.en : `${lbl.zh} ${lbl.en}`;
+      return {
+        key: lbl.en,
+        label: text,
+        midDeg,
+        spanDeg: spans[i],
+        value: Math.max(0, Math.min(100, v)),
+        weakest: isMulti && minVal < maxVal && v === minVal,
+      };
+    });
+  } else {
+    showRing = true;
+    ringValue = Math.max(0, Math.min(100, shields.length === 1 ? shields[0] : (overallPercent ?? 0)));
+    ringLabel = shields.length === 1 ? `${labels[0].zh} ${labels[0].en}` : 'OVERALL 整體';
+  }
+
+  return (
+    <div className="shield-arc-wrap">
+      <svg className="shield-arc-svg" viewBox="6 6 168 168" role="img" aria-label={displayPct === null ? 'Shield N/A' : `Shield ${Math.round(displayPct)}%`}>
+        {showRing ? (
+          <g className="shield-arc-face">
+            <title>{`${ringLabel} ${Math.round(ringValue)}%`}</title>
+            <circle cx={ARC_CX} cy={ARC_CY} r={ARC_R} fill="none"
+              stroke={shieldColor(ringValue, warnBelow, critBelow)}
+              strokeOpacity={0.22} strokeWidth={ARC_STROKE} />
+            {ringValue >= 99.5 ? (
+              <circle cx={ARC_CX} cy={ARC_CY} r={ARC_R} fill="none"
+                stroke={shieldColor(ringValue, warnBelow, critBelow)}
+                strokeWidth={ARC_STROKE} />
+            ) : ringValue > 0 ? (
+              <path d={describeArc(-90, (360 * ringValue) / 100)} fill="none"
+                stroke={shieldColor(ringValue, warnBelow, critBelow)}
+                strokeWidth={ARC_STROKE} strokeLinecap="round" />
+            ) : null}
+          </g>
+        ) : (
+          <>
+            {segments.map((seg) => {
+              const color = shieldColor(seg.value, warnBelow, critBelow);
+              const fillSpan = (seg.spanDeg * seg.value) / 100;
+              return (
+                <g key={seg.key} className={`shield-arc-face${seg.weakest ? ' face-weakest' : ''}`}>
+                  <title>{`${seg.label} ${Math.round(seg.value)}%`}</title>
+                  <path d={describeArc(seg.midDeg, seg.spanDeg)} fill="none"
+                    stroke={color} strokeOpacity={0.24}
+                    strokeWidth={ARC_STROKE} strokeLinecap="round" />
+                  {seg.value > 0 && (
+                    <path d={describeArc(seg.midDeg, fillSpan)} fill="none"
+                      stroke={color} strokeWidth={ARC_STROKE} strokeLinecap="round" />
+                  )}
+                </g>
+              );
+            })}
+            <polygon className="shield-arc-nose" points="90,34 84,43 96,43" aria-hidden="true" />
+          </>
+        )}
+        <text x={ARC_CX} y={ARC_CY - 4}
+          textAnchor="middle" dominantBaseline="central"
+          className={`shield-arc-text${centerCrit ? ' crit-glow' : ''}`}
+          fill="currentColor"
+          style={centerCrit ? undefined : { color: centerColor }}>
+          {displayPct === null ? '--' : `${Math.round(displayPct)}%`}
+        </text>
+        <text x={ARC_CX} y={ARC_CY + 24}
+          textAnchor="middle" dominantBaseline="central"
+          className="shield-arc-sub"
+          fill="currentColor">
+          SHLD
+        </text>
+      </svg>
+    </div>
+  );
+}
+
 export function ShipMfdView({ state }: { state: AppState }) {
   const snap = state.snapshot;
   const s = snap.ship;
@@ -203,107 +407,84 @@ export function ShipMfdView({ state }: { state: AppState }) {
 
       <section className={`panel shield-panel${spot('shield')}`}>
         <h2><Shield size={15} /> 護盾 / 船體 / 燃料</h2>
-        {shouldShowQtPanel(s) ? (
-          <div className="shield-qt-slot qt-slot" aria-label="Quantum travel">
-            <div className="slot-head">
-              <span className="label">量子航行 QT INFO</span>
-              <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
+        <div className={`shield-hull-row${shouldShowQtPanel(s) ? ' is-qt' : ''}`}>
+          <div className={`hull-vbar${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}
+            aria-label={`船體 HULL ${s.hullPercent === null ? '--' : `${fmtNum(s.hullPercent)}%`}`}>
+            <span className="label">HULL</span>
+            <div className="hull-vbar-track">
+              <div className="hull-vbar-fill" style={{
+                height: s.hullPercent === null ? '0%' : `${Math.max(0, Math.min(100, s.hullPercent))}%`,
+                background: s.hullPercent === null
+                  ? 'transparent'
+                  : s.hullPercent < t.hullCriticalPercent
+                    ? 'var(--crit)'
+                    : s.hullPercent < 50 ? 'var(--warn)' : 'var(--cyan)',
+              }} />
             </div>
-            <div className="qt-destination">{s.quantumTravel?.destinationName ?? '--'}</div>
-            <div className="value-row"><span className="label">Spool</span>
-              <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.spoolPercent)}%` : '--'}</b></div>
-            <Bar value={s.quantumTravel?.spoolPercent ?? null} warnBelow={0} critBelow={0} />
-            <div className="value-row"><span className="label">Calibration</span>
-              <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.calibrationPercent)}%` : '--'}</b></div>
-            <Bar value={s.quantumTravel?.calibrationPercent ?? null} warnBelow={0} critBelow={0} />
-            <div className="qt-meta-grid">
-              <div><div className="label">ETA</div>
-                <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}</b></div>
-              <div><div className="label">剩餘距離</div>
-                <b>{formatQtDistance(s.quantumTravel?.remainingDistanceM ?? null)}</b></div>
-            </div>
-          </div>
-        ) : (
-          <div className="shield-qt-slot shield-slot" aria-label="Shield health">
-            <div className="slot-head">
-              <span className="label">護盾 SHIELD HEALTH</span>
-              <span className="shield-level-badge">
-                {s.shieldLevelPercent === null ? '--' : `${Math.round(s.shieldLevelPercent)}%`}
-              </span>
-            </div>
-            {s.shields.length === 0 ? (
-              s.shieldLevelPercent !== null ? (
-                <div className="shield-bubble">
-                  <div className="face-label">OVERALL 整體</div>
-                  <div className={`face-val${s.shieldLevelPercent < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
-                    style={s.shieldLevelPercent < t.shieldCriticalPercent ? undefined
-                      : { color: s.shieldLevelPercent < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
-                    {Math.round(s.shieldLevelPercent)}%
-                  </div>
-                  <Bar value={s.shieldLevelPercent} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
-                </div>
-              ) : (
-                <p className="note unsupported-cell">護盾資料 N/A {liveMissing && liveNote}</p>
-              )
-            ) : s.shields.length === 4 ? (
-              <div className="shield-quadrant">
-                {[0, 2, 3, 1].map((i) => {
-                  const v = s.shields[i];
-                  const label = shieldFaceLabels(4)[i];
-                  const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
-                  return (
-                    <div
-                      className={`shield-face quad-${label.en.toLowerCase()}${weakest ? ' face-weakest' : ''}`}
-                      key={label.en}>
-                      <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>
-                      <div className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
-                        style={v < t.shieldCriticalPercent ? undefined
-                          : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
-                        {Math.round(v)}%
-                      </div>
-                      <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
-                    </div>
-                  );
-                })}
-                <svg className="shield-ship" viewBox="0 0 60 60" aria-hidden="true">
-                  <polygon points="30,4 38,24 52,44 40,40 36,54 24,54 20,40 8,44 22,24"
-                    fill="none" stroke="var(--cyan-line)" strokeWidth="1.5" />
-                  <circle cx="30" cy="30" r="3" fill="var(--cyan)" />
-                </svg>
-              </div>
-            ) : (
-              <div className={s.shields.length === 1 ? 'shield-bubble-wrap' : 'shield-grid'}>
-                {s.shields.slice(0, 8).map((v, i) => {
-                  const label = shieldFaceLabels(s.shields.length)[i];
-                  const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
-                  return (
-                    <div className={`shield-face${weakest ? ' face-weakest' : ''}`} key={i}>
-                      <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>
-                      <div className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
-                        style={v < t.shieldCriticalPercent ? undefined
-                          : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
-                        {Math.round(v)}%
-                      </div>
-                      <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-        <div className="fit-mt">
-          <div className={`value-row${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}><span className="label">船體 HULL</span>
             <b className={s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent ? 'crit-glow' : undefined}>
-              {s.hullPercent === null && liveMissing ? <>--% {liveNote}</> : `${fmtNum(s.hullPercent)}%`}
-            </b></div>
-          <Bar value={s.hullPercent} warnBelow={50} critBelow={t.hullCriticalPercent} />
-          <div className="value-row"><span className="label">H2 燃料</span>
+              {s.hullPercent === null ? '--%' : `${fmtNum(s.hullPercent)}%`}
+            </b>
+          </div>
+          {shouldShowQtPanel(s) ? (
+            <div className="shield-qt-slot qt-slot" aria-label="Quantum travel">
+              <div className="slot-head">
+                <span className="label">量子航行 QT INFO</span>
+                <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
+              </div>
+              <div className="qt-destination">{s.quantumTravel?.destinationName ?? '--'}</div>
+              <div className="value-row"><span className="label">Spool</span>
+                <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.spoolPercent)}%` : '--'}</b></div>
+              <Bar value={s.quantumTravel?.spoolPercent ?? null} warnBelow={0} critBelow={0} />
+              <div className="value-row"><span className="label">Calibration</span>
+                <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.calibrationPercent)}%` : '--'}</b></div>
+              <Bar value={s.quantumTravel?.calibrationPercent ?? null} warnBelow={0} critBelow={0} />
+              <div className="qt-meta-grid">
+                <div><div className="label">ETA</div>
+                  <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}</b></div>
+                <div><div className="label">剩餘距離</div>
+                  <b>{formatQtDistance(s.quantumTravel?.remainingDistanceM ?? null)}</b></div>
+              </div>
+            </div>
+          ) : (
+            <div className="shield-qt-slot shield-slot" aria-label="SHIELD HEALTH">
+              {s.shields.length === 0 && s.shieldLevelPercent === null ? (
+                <p className="note unsupported-cell">護盾資料 N/A {liveMissing && liveNote}</p>
+              ) : (s.shields.length <= 2 || s.shields.length === 4) ? (
+                <ShieldArcGauge
+                  shields={s.shields}
+                  overallPercent={s.shieldLevelPercent}
+                  warnBelow={t.shieldLowPercent}
+                  critBelow={t.shieldCriticalPercent}
+                />
+              ) : (
+                <div className="shield-grid">
+                  {s.shields.slice(0, 8).map((v, i) => {
+                    const label = shieldFaceLabels(s.shields.length)[i];
+                    const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
+                    return (
+                      <div className={`shield-face${weakest ? ' face-weakest' : ''}`} key={i}>
+                        <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>
+                        <div className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                          style={v < t.shieldCriticalPercent ? undefined
+                            : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
+                          {Math.round(v)}%
+                        </div>
+                        <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="fuel-stack">
+          <div className="value-row"><span className="label">H2</span>
             <b className={s.h2FuelPercent !== null && s.h2FuelPercent < 8 ? 'crit-glow' : undefined}>
               {s.h2FuelPercent === null ? '--' : `${fmtNum(s.h2FuelPercent)}%`}
             </b></div>
           <Bar value={s.h2FuelPercent} warnBelow={t.fuelLowPercent} critBelow={8} />
-          <div className={`value-row${liveMissing && s.qtFuelPercent === null ? ' unsupported-cell' : ''}`}><span className="label">QT 燃料</span>
+          <div className={`value-row${liveMissing && s.qtFuelPercent === null ? ' unsupported-cell' : ''}`}><span className="label">QT</span>
             <b className={s.qtFuelPercent !== null && s.qtFuelPercent < 8 && !(liveMissing && s.qtFuelPercent === 0) ? 'crit-glow' : undefined}>
               {s.qtFuelPercent === null && liveMissing ? <>N/A {liveNote}</> : `${fmtNum(s.qtFuelPercent)}%`}
             </b></div>
