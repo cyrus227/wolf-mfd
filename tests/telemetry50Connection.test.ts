@@ -302,7 +302,9 @@ describe('5.0 game-state / menu gating', () => {
     const menu = mapGrpcMessage(frame({
       game: { state: 'GAME_STATE_IN_GAME', menu_open: true },
     }), 0, 20);
-    expect(telemetryStandbyLabel(menu)).toBe('暫停選單 — MFD 已停用');
+    // 遊戲內暫停/Options 選單永不 gating（TASK-010G）。
+    expect(isTelemetryGated(menu)).toBe(false);
+    expect(telemetryStandbyLabel(menu)).toBeNull();
     const normal = mapGrpcMessage(frame(), 0, 20);
     expect(isTelemetryGated(normal)).toBe(false);
     expect(telemetryStandbyLabel(normal)).toBeNull();
@@ -320,7 +322,11 @@ describe('5.0 game-state / menu gating', () => {
     expect(engine.evaluate(gated, settings, 1000)).toEqual([]);
     expect(engine.evaluate(gated, settings, 10000)).toEqual([]);
     const menu = { ...gated, gameState: 'IN_GAME' as const, menuOpen: true };
-    expect(engine.evaluate(menu, settings, 20000)).toEqual([]);
+    // menuOpen 不 gating：debounce 後護盾/船體警報照常觸發。
+    engine.evaluate(menu, settings, 20000);
+    const menuAlerts = engine.evaluate(menu, settings, 21000).map((a) => a.key);
+    expect(menuAlerts).toContain('shields_critical');
+    expect(menuAlerts).toContain('hull_critical');
   });
 
   it('WolfRuntime gating 跳過 blackbox.addSample 與 recorder.update', () => {

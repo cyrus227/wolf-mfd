@@ -440,8 +440,10 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(stripButtons(html).every((b) => b.includes('disabled'))).toBe(true);
     expect(html).toContain('燈光');
     expect(html).toContain('呼叫塔台');
-    expect(html).toContain('T1');
-    expect(html).toContain('控制未啟用');
+    expect(html).toContain('TUR');
+    expect(html).toContain('>1<');
+    // feedback 條已移除（TASK-010G）：按鈕 LED/flash 表態。
+    expect(html).not.toContain('action-feedback');
   });
 
   it('ShipMfdView：opt-in + grpc + 已發現時對應按鈕啟用，未發現停用', () => {

@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import {
-  AppState, EMPTY_ACTIONS_STATE, TriggerActionResult,
+  AppState, EMPTY_ACTIONS_STATE,
 } from '../../shared/types';
 import {
   CONTROLS_TAB_SLOTS, ResolvedControlSlot, controlDisabledReason,
-  formatActionLabel, getExtraDiscoveredActions, isControlButtonEnabled,
+  getExtraDiscoveredActions, isControlButtonEnabled,
   isEmoteAction, isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
 import { ActionButton, toggleStateForAction, toggleStateForSlot } from './ActionButton';
@@ -13,22 +13,11 @@ import { ActionButton, toggleStateForAction, toggleStateForSlot } from './Action
 // 控制分頁（TASK-010F）：Weapon Settings + Flight Assist + 其他已發現動作。
 // Emotes 在 Suit HUD；Radar Ping 不設按鈕。危險動作長按 2 秒確認。
 
-export function formatActionFeedback(result: TriggerActionResult | null): string {
-  if (!result) return '--';
-  return `${formatActionLabel(result.actionName)} · ${result.status}${result.message && result.message !== result.status ? ` · ${result.message}` : ''}`;
-}
-
 export function ControlsView({ state }: { state: AppState }) {
   const snap = state.snapshot;
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [localResult, setLocalResult] = useState<TriggerActionResult | null>(null);
-  // 斷線（discovery 不可用）即清本機 feedback，不殘留舊結果。
-  useEffect(() => {
-    if (!actionsState.available) setLocalResult(null);
-  }, [actionsState.available]);
-  const result = localResult ?? actionsState.lastResult;
   const resolved = resolveControlSlots(CONTROLS_TAB_SLOTS, actionsState.actions);
   const weapons = resolved.filter((r) => r.slot.group === 'weapons');
   const flightAssist = resolved.filter((r) => r.slot.group === 'flightAssist');
@@ -53,12 +42,11 @@ export function ControlsView({ state }: { state: AppState }) {
     if (busy) return;
     setBusy(true);
     try {
-      const r = await window.mfdApi?.triggerAction({
+      await window.mfdApi?.triggerAction({
         actionName,
         ...(holdMs && holdable ? { holdMs } : {}),
         ...(confirmedHoldMs !== undefined ? { confirmedHoldMs } : {}),
       });
-      if (r) setLocalResult(r);
     } finally {
       setBusy(false);
     }
@@ -77,7 +65,6 @@ export function ControlsView({ state }: { state: AppState }) {
       <ActionButton key={slot.id}
         actionName={action?.actionName ?? slot.id}
         label={slot.labelZh}
-        sublabel={action ? formatActionLabel(action.actionName) : '未發現'}
         isActive={toggleStateForSlot(slot.id, snap)}
         className="control-btn"
         disabled={!enabled}
@@ -104,11 +91,6 @@ export function ControlsView({ state }: { state: AppState }) {
           <RefreshCw size={14} /> {refreshing ? '掃描中…' : '重新掃描'}
         </button>
       </div>
-      <div className={`controls-feedback${result ? (result.ok ? ' ok' : ' warn') : ''}`}
-        role="status" aria-live="polite">
-        {formatActionFeedback(result)}
-      </div>
-
       <section className="panel controls-panel">
         <h2><Crosshair size={15} /> WEAPON SETTINGS</h2>
         <div className="control-grid">{weapons.map(slotButton)}</div>
@@ -132,7 +114,6 @@ export function ControlsView({ state }: { state: AppState }) {
                   const enabled = isControlButtonEnabled(input) && !busy;
                   return (
                     <ActionButton key={a.actionName} actionName={a.actionName}
-                      sublabel={a.category || '未分類'}
                       isActive={toggleStateForAction(a.actionName, snap)}
                       className="control-btn"
                       disabled={!enabled}

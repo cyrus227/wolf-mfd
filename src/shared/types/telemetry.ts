@@ -328,18 +328,22 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
   };
 }
 
-/** 5.0 gating：gRPC 來源在主選單/載入中/暫停選單時停用警報、語音、錄製與 MFD。 */
-export function isTelemetryGated(snap: TelemetrySnapshot): boolean {
+/**
+ * 5.0 gating：僅 gRPC 來源在主選單/載入中時停用警報、語音、錄製與 MFD。
+ * 遊戲內 Options/暫停選單（menuOpen）永不 gating（連線遊戲世界不停止）。
+ */
+export function isTelemetryGated(
+  snap: Pick<TelemetrySnapshot, 'source' | 'gameState'>,
+): boolean {
   return snap.source === 'grpc'
-    && (snap.gameState === 'FRONT_END' || snap.gameState === 'LOADING' || snap.menuOpen === true);
+    && (snap.gameState === 'FRONT_END' || snap.gameState === 'LOADING');
 }
 
 /** gating 時的 standby banner 文案；未 gating 回 null。 */
 export function telemetryStandbyLabel(snap: TelemetrySnapshot): string | null {
   if (!isTelemetryGated(snap)) return null;
-  if (snap.gameState === 'FRONT_END') return '主選單 — MFD 已停用';
   if (snap.gameState === 'LOADING') return '載入中 — MFD 已停用';
-  return '暫停選單 — MFD 已停用';
+  return '主選單 — MFD 已停用';
 }
 
 /** NAV master mode 判定（接受 'NAV' 與官方 'NAVIGATION'，大小寫不敏感）。 */
