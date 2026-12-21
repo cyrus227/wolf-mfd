@@ -86,18 +86,16 @@ describe('TASK-010G shield grace 10s + damage bypass', () => {
     expect(shieldKeys(at(engine, 'SCM', 5, 4700))).toContain('shields_critical');
   });
 
-  it('small jitter (<=0.5) during grace does not cancel', () => {
+  it('small jitter (<=0.5) below critical during grace does not cancel', () => {
     const engine = new AlertEngine();
     at(engine, 'NAVIGATION', 100, 0);
-    at(engine, 'SCM', 100, 1000);
-    expect(shieldKeys(at(engine, 'SCM', 99.6, 3000))).toEqual([]);
-    // Still in grace: drop to 0 at t+4s is the mode-switch falloff, suppressed
-    // only if it is not a further decrease... 99.6 -> 0 IS a decrease, so use
-    // a fresh engine for the steady-state assertion instead.
-    const steady = new AlertEngine();
-    at(steady, 'NAVIGATION', 100, 0);
-    at(steady, 'SCM', 0, 1000);
-    expect(shieldKeys(at(steady, 'SCM', 0, 5000))).toEqual([]);
+    // SCM at 10% (at critical threshold), jitter to 9.6% (below
+    // shieldCriticalPercent): <=0.5 drop must NOT cancel the 10s grace,
+    // so even past the 500ms debounce there is no shields_critical.
+    expect(shieldKeys(at(engine, 'SCM', 10, 1000))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 9.6, 3000))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 9.6, 4000))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 9.6, 10_900))).toEqual([]);
   });
 });
 
@@ -131,6 +129,27 @@ describe('TASK-010G ship power OFF/ON guards', () => {
     at(false, true, 1000);
     expect(keys(at(true, false, 2000))).not.toContain('vtol_engaged');
     expect(keys(at(false, false, 3000))).toContain('vtol_disengaged');
+  });
+
+  it('power OFF -> ON gradual recharge: zero shields_critical/restored', () => {
+    const engine = new AlertEngine();
+    const at = (shields: number, powerOff: boolean, now: number) => engine.evaluate(
+      snap((s) => {
+        s.ship.masterMode = 'SCM';
+        s.ship.masterModeSpooled = true;
+        s.ship.shields = [shields, shields, shields, shields];
+        if (powerOff) s.ship.annunciators.pwr = 'off';
+      }, now), defaultSettings(), now,
+    );
+    const seen: string[] = [];
+    seen.push(...shieldKeys(at(0, true, 0))); // power OFF, shields 0%
+    seen.push(...shieldKeys(at(0, false, 1000))); // power ON t+0, still 0%
+    seen.push(...shieldKeys(at(0, false, 2000))); // past debounce, still 0%
+    seen.push(...shieldKeys(at(20, false, 5000))); // t+4s recharge 20%
+    seen.push(...shieldKeys(at(50, false, 12_000))); // t+11s, grace over
+    seen.push(...shieldKeys(at(100, false, 16_000))); // t+15s full
+    seen.push(...shieldKeys(at(100, false, 19_000))); // held 3s
+    expect(seen).toEqual([]);
   });
 });
 
@@ -291,6 +310,19 @@ describe('TASK-010G Ship MFD render', () => {
     expect(html).not.toContain('>電力<');
   });
 
+  it('subsystem without discovered action keeps strip button (no dedup)', () => {
+    const html = renderToStaticMarkup(React.createElement(ShipMfdView, {
+      state: makeState((s) => {
+        s.ship.subsystems = [{ name: '電力核心', on: true }];
+      }, []),
+    }));
+    // No v_power_toggle discovered: info row in SUBSYSTEMS, 電力 button
+    // still present in the systems strip.
+    expect(html).not.toContain('subsystem-btn');
+    expect(html).toContain('電力核心');
+    expect(html).toContain('>電力<');
+  });
+
   it('subsystem slots resolve only discovered toggle actions', () => {
     const resolved = resolveControlSlots(SHIP_MFD_CONTROL_SLOTS, [
       act('v_engines_toggle'), act('v_weapon_gimbal_mode'), act('v_attack1'),
@@ -323,6 +355,10 @@ describe('TASK-010G wolf.css layout repair', () => {
     expect(m3).toContain('.tabs { flex-wrap: nowrap;');
     expect(m3).toContain('width: min(104px, 42cqw, 58cqh)');
     expect(m3).toContain('gap: clamp(10px, 2vw, 22px)');
+    // cqh shield-slot width must live inside the fit-mode media block.
+    const fitBlock = m3.slice(m3.indexOf('.qt-slot { container-type: size; }'));
+    expect(fitBlock).toContain('.shield-hull-row:not(.is-qt) .shield-qt-slot');
+    expect(m3).toContain('.ship-fit .cockpit-panel .subsystem-list { row-gap: 4px; }');
     expect(m3).not.toContain('clip-path');
     expect(m3).not.toMatch(/https?:\/\//);
   });

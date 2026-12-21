@@ -159,6 +159,8 @@ export class AlertEngine {
   private shieldSuppressUntil = Number.NEGATIVE_INFINITY;
   // 寬限受擊偵測：非 NAV 模式上一幀最弱護盾面；進 NAV/換船/離船/reset 清除。
   private prevMinShieldInNonNav: number | null = null;
+  // 電力 OFF->ON 邊緣：開電後護盾自 0% 漸進回充，給同一 10s 寬限。
+  private prevPowerOff = false;
   // qt_spool_ready 邊緣追蹤（首次觀測只同步不播；離開雙就緒即重置）。
   private qtSpoolReadyPrev: boolean | null = null;
   private contractTimeout: { key: string; fired5m: boolean; fired2m: boolean } | null = null;
@@ -187,6 +189,7 @@ export class AlertEngine {
     this.prevMasterModeSeen = null;
     this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
     this.prevMinShieldInNonNav = null;
+    this.prevPowerOff = false;
     this.qtSpoolReadyPrev = null;
     this.contractTimeout = null;
     this.zeroMute = newZeroMuteGates();
@@ -315,10 +318,21 @@ export class AlertEngine {
       }
       this.prevMasterModeSeen = mode;
     }
+    // 電力 OFF->ON：護盾自 0% 漸進回充（約 10-20s），開電首幀起給同一
+    // 10s 寬限（受擊下降仍可提前取消），避免回充途中 shields_critical
+    // 與其後 spurious shields_restored。
+    const powerOff = isShipPowerOff(s);
+    if (this.prevPowerOff && !powerOff) {
+      this.shieldSuppressUntil = Math.max(
+        this.shieldSuppressUntil, now + SHIELD_MODE_TRANSITION_GRACE_MS,
+      );
+    }
+    this.prevPowerOff = powerOff;
+    if (powerOff) this.prevMinShieldInNonNav = null;
     return isNavMasterMode(s.masterMode)
       || s.masterModeSpooled === false
       || now < this.shieldSuppressUntil
-      || isShipPowerOff(s);
+      || powerOff;
   }
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
@@ -333,6 +347,9 @@ export class AlertEngine {
       this.prev.vtol = snapshot.ship.vtol;
       this.qtSpoolReadyPrev = isQtSpoolReady(snapshot.ship);
       this.updateShieldSuppression(snapshot.ship, now);
+      // gated 同步：電力邊緣與受擊追蹤對齊當前狀態，解除 gating 不誤判。
+      this.prevPowerOff = isShipPowerOff(snapshot.ship);
+      this.prevMinShieldInNonNav = null;
       return [];
     }
     const out: AlertEvent[] = [];
@@ -354,6 +371,7 @@ export class AlertEngine {
       this.prevMasterModeSeen = null;
       this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
       this.prevMinShieldInNonNav = null;
+      this.prevPowerOff = false;
     }
     if (snapshot.shipName !== null && this.prevShipName !== null
       && snapshot.shipName !== this.prevShipName) {
@@ -368,6 +386,7 @@ export class AlertEngine {
       this.prevMasterModeSeen = null;
       this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
       this.prevMinShieldInNonNav = null;
+      this.prevPowerOff = false;
     }
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
@@ -387,6 +406,7 @@ export class AlertEngine {
       this.shieldWasLow = false;
       this.shieldRestoredSince = null;
       this.prev.vtol = null;
+      this.prevMinShieldInNonNav = null;
     }
     // NAV -> 非 NAV 寬限受擊取消：非 NAV 寬限內最弱面較上一幀下降 >0.5
     // = 真受擊，立即結束寬限讓戰鬥警報照常觸發；進 NAV 清除追蹤，

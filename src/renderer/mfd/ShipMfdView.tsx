@@ -332,10 +332,12 @@ export function ShipMfdView({ state }: { state: AppState }) {
   };
   // 子系統去重：telemetry subsystems 已對應到的 slot 改在 SUBSYSTEMS
   // 區渲染為按鈕，systems/ifcs strip 不再重複顯示同一控制（如電力）。
+  // 僅當對應 trigger action 已發現時才去重：未發現時子系統是資訊列，
+  // strip 按鈕（如電力）必須保留顯示，不可兩邊都消失。
   const subsystemSlotIds = new Set(
     s.subsystems
       .map((sub) => SUBSYSTEM_SLOT_IDS[sub.name])
-      .filter((id): id is string => !!id),
+      .filter((id): id is string => !!id && Boolean(slotById.get(id)?.action)),
   );
   const slotButton = (
     { slot, action }: (typeof resolvedSlots)[number],

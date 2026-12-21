@@ -1559,12 +1559,10 @@ button.bb-btn:disabled { opacity: 0.72; }
 .flight-cell, .estimate-cell { min-height: 0; overflow: hidden; }
 
 /* HULL tight beside SHLD: shield slot no longer flex-grows across the
-   panel; HULL + shield render as a centered pair. QT keeps full width. */
+   panel; HULL + shield render as a centered pair. QT keeps full width.
+   The cqh width is fit-mode only: outside fit-mode height is auto and
+   100cqh would collapse the slot to 0. */
 .shield-hull-row { gap: clamp(10px, 2vw, 22px); }
-.shield-hull-row:not(.is-qt) .shield-qt-slot {
-  flex: 0 1 auto;
-  width: min(100%, 100cqh);
-}
 .shield-bubble-dial {
   height: 100%; display: flex; align-items: center; justify-content: center;
 }
@@ -1576,6 +1574,10 @@ button.bb-btn:disabled { opacity: 0.72; }
 @media (min-width: 1024px) and (min-height: 700px),
        (min-width: 640px) and (min-height: 900px) {
   .qt-slot { container-type: size; }
+  .shield-hull-row:not(.is-qt) .shield-qt-slot {
+    flex: 0 1 auto;
+    width: min(100%, 100cqh);
+  }
 }
 .ship-fit .shield-panel .qt-slot { gap: 4px; }
 .qt-dials { flex: 1 1 auto; min-height: 0; }
@@ -1639,3 +1641,4 @@ button.bb-btn:disabled { opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) {
   .subsystem-btn { transition: none; }
 }
+.ship-fit .cockpit-panel .subsystem-list { row-gap: 4px; }
