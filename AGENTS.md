@@ -699,5 +699,6 @@ Last updated: 2026-12-14.
   - No game-memory/process injection or unauthorized key-injection macros; 5.0 native gRPC `TriggerGameAction` may be added as opt-in once a real 5.0 `.proto` is available.
   - Never bundle `sc_make_proto` or extracted `.proto` files.
   - Preserve local `node_modules` and manual Electron installation; keep 768x1336 portrait one-screen Ship MFD / Suit HUD layout.
+  - **Modular Voice & Pre-Synthesis Gate**: Every alert cue MUST compose from reusable modular word/number clips (`num_0..100`, `shields`, `quantum`, etc.) whenever possible — never add redundant monolithic phrase clips (e.g. `countdown_5..1` duplicating `num_5..1`). Before synthesizing any local voice clips, audit `alertEngine.ts` and `wolfVoiceEngine.ts`; if any cue is not using modular composition, fix the engine and `VOICE_LIST.{md,csv}` FIRST before synthesizing. Local personal synthesis (never committed) uses `eleven_v4` with native voice settings (no hardcoded `voice_settings` overrides) and `mp3_44100_192`.
 - **Next Muse Handoff/Kickoff Reminder**: Ask Muse to prune the bloated `Current state` / `Changelog` sections and update the outdated PR #1 and patch-zip delivery rules in `AGENT:MUSE` (see comment above).
 <!-- AGENT:ANTIGRAVITY:END -->
