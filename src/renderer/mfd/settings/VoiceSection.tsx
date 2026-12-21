@@ -88,7 +88,7 @@ export function VoiceSection({ settings, customAudioDir, update, voicePanel }: {
               {VOICE_CUES.filter((c) => c.categoryZh === cat).map((cue) => (
                 <div className="setting-row cue-row" key={cue.key} title={cue.key}>
                   <label title={cue.key}>{cue.labelZh}</label>
-                  <button className="btn cue-play-btn" title={`試聽 ${cue.key}`} onClick={() => voiceEngine.preview(cue.key, s)}>
+                  <button type="button" className="btn cue-play-btn" title={`試聽 ${cue.key}`} onClick={() => voiceEngine.preview(cue.key, s)}>
                     <Play size={13} />
                   </button>
                   <input type="checkbox" checked={s.cueEnabled[cue.key] !== false}

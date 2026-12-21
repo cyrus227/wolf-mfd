@@ -15,7 +15,12 @@ export function HelpTip({ text, label }: { text: string; label?: string }) {
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        // Blur so :focus-within does not keep the popover visible.
+        const active = document.activeElement as HTMLElement | null;
+        if (active && rootRef.current?.contains(active)) active.blur?.();
+      }
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

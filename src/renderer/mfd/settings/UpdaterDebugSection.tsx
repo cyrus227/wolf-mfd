@@ -23,7 +23,7 @@ export function UpdaterPopupContent({ updater }: { updater: AppState['updater'] 
   return (
     <div className="updater-popup-content">
         <div className="setting-row">
-          <label>版本 <HelpTip text="公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校验、備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。" /><small className="mono-text">
+          <label>版本 <HelpTip text="公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校驗、備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。" /><small className="mono-text">
             目前 v{updater.currentVersion}
             {updater.latestVersion ? ` · 最新 v${updater.latestVersion}` : ''}
             {updater.backupVersion ? ` · 可回復 v${updater.backupVersion}` : ''}

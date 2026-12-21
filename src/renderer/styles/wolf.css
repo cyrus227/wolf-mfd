@@ -1847,8 +1847,11 @@ button.bb-btn:disabled { opacity: 0.72; }
 .cue-play-btn:active { background: var(--cyan-soft); }
 .cue-play-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .cue-play-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.num-input { width: 56px; }
-.settings-page input.num-input { width: 56px; padding: 3px 5px; flex: none; }
+.settings-page .threshold-row input.num-input { width: 60px; padding: 3px 5px; flex: none; }
+
+/* Topbar stacking context must sit above .contract-strip (z-index: 2,
+   later flex sibling) or it paints over .updater-popup. */
+.mfd-root .topbar { z-index: 30; }
 
 /* Title-bar version badge button + updater popup */
 .app-version-btn {
@@ -1871,8 +1874,8 @@ button.bb-btn:disabled { opacity: 0.72; }
 }
 .updater-popup {
   position: absolute; top: calc(100% + 6px); left: 11px; z-index: 70;
-  width: min(430px, calc(100vw - 24px)); max-height: calc(100vh - 120px);
-  overflow-y: auto; padding: 12px 14px; border-radius: 2px;
+  width: min(430px, calc(100vw - 24px));
+  overflow: visible; padding: 12px 14px; border-radius: 2px;
   background: var(--surface-panel); color: var(--text-primary);
   border: 1px solid var(--hairline-strong);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
@@ -1899,6 +1902,9 @@ button.bb-btn:disabled { opacity: 0.72; }
 .updater-popup .setting-row { flex-wrap: wrap; }
 .updater-popup .setting-row label { flex: 1 1 200px; min-width: 0; }
 .updater-popup .action-row { margin-top: 10px; }
+.updater-popup .updater-notes {
+  max-height: calc(100vh - 140px); overflow-y: auto;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .help-tip-btn, .help-tip-popover, .app-version-btn,
