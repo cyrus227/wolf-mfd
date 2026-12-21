@@ -275,6 +275,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
       ? { cls: 'gpws caution', text: 'SINK RATE' }
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };
   const est = snap.estimates;
+  const qtArrivalClock = formatQtArrivalClock(s.quantumTravel?.etaSeconds ?? null);
   const boolText = (v: boolean | null, on: string, off: string) => (v === null ? '--' : v ? on : off);
   // 5.0 schema 已提供護盾/船體/Master Mode/QT：不再標 4.10.3 不支援，缺值只顯示 --/N/A。
   const liveMissing = snap.source === 'grpc' && snap.schemaVersion !== 'sc-5.0.0';
@@ -441,8 +442,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
               <div className="qt-meta-grid">
                 <div><div className="label">ETA</div>
                   <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}
-                    {formatQtArrivalClock(s.quantumTravel?.etaSeconds ?? null)
-                      ? ` · ${formatQtArrivalClock(s.quantumTravel?.etaSeconds ?? null)}` : ''}</b></div>
+                    {qtArrivalClock ? ` · ${qtArrivalClock}` : ''}</b></div>
                 <div><div className="label">DIST</div>
                   <b>{formatQtDistance(s.quantumTravel?.remainingDistanceM ?? null)}</b></div>
               </div>

@@ -154,7 +154,9 @@ export function ThermometerGauge({ label, value, min, max, color, className }: {
   const tubeTop = 8;
   const tubeBottom = 92;
   const fillHeight = (tubeBottom - tubeTop) * ratio;
-  const fillColor = color ?? 'var(--cyan)';
+  const fillColor = color
+    ?? (className?.includes('crit-cold-glow') ? 'var(--cold-crit)'
+      : className?.includes('crit-glow') ? 'var(--crit)' : 'var(--cyan)');
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   return (
     <div className="thermo-gauge" role="img"

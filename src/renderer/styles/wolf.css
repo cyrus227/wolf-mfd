@@ -1387,8 +1387,11 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
 .flight-primary .big-num small { font-size: clamp(13px, 1.6vh, 18px); }
 
 /* Circle dials / thermometers / env arcs */
-.panel .circle-dial-svg, .panel .thermo-svg, .panel .env-arc-svg {
+.panel .circle-dial-svg, .panel .env-arc-svg {
   max-height: none; width: 100%; height: auto; display: block;
+}
+.panel .thermo-svg {
+  max-height: none; height: auto; display: block;
 }
 .circle-dial { min-width: 0; }
 .circle-dial-value {
@@ -1413,6 +1416,7 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
   color: var(--text-dim); font-family: var(--font-mono);
   font-variant-numeric: tabular-nums; text-align: center; margin: 0;
 }
+.subsystem-na { grid-column: 1 / -1; }
 
 .thermo-gauge {
   display: flex; flex-direction: column; align-items: center; gap: 1px;

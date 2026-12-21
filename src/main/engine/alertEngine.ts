@@ -144,7 +144,6 @@ export class AlertEngine {
   // 護盾抑制：NAV/未 spool 完成/NAV->SCM 寬限/電力關閉時不播護盾警報。
   private prevMasterModeSeen: string | null = null;
   private shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-  private prevShieldSuppressed = false;
   // qt_spool_ready 邊緣追蹤（首次觀測只同步不播；離開雙就緒即重置）。
   private qtSpoolReadyPrev: boolean | null = null;
   private contractTimeout: { key: string; fired5m: boolean; fired2m: boolean } | null = null;
@@ -171,7 +170,6 @@ export class AlertEngine {
     this.prevArmistice = null;
     this.prevCrimeStat = null;
     this.prevMasterModeSeen = null;
-    this.prevShieldSuppressed = false;
     this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
     this.qtSpoolReadyPrev = null;
     this.contractTimeout = null;
@@ -357,16 +355,11 @@ export class AlertEngine {
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
     if (s.gearDown !== null) this.prevGearDown = s.gearDown;
 
-    // 護盾抑制先判定：抑制期間 zeroMute.shields 不更新，避免 NAV 0%
-    // 把 gate 觸發成 mute、切回 SCM 後真警報被吞。
+    // 護盾抑制先判定：抑制期間 zeroMute.shields 不更新（僅正值標記
+    // seenPositive，見下），避免 NAV 0% 把 gate 觸發成 mute；開機即 0%
+    // 從未見正值則維持靜音，不因抑制解除而誤標 seenPositive。
     const shieldSuppressed = snapshot.inShip
       ? this.updateShieldSuppression(s, now) : false;
-    if (this.prevShieldSuppressed && !shieldSuppressed && snapshot.inShip) {
-      // 抑制解除：抑制期間觀測到的 0% 是真實遙測（非開機假 0），
-      // 標記 seenPositive 使寬限後仍 0% 能正常警報，不被 zeroMute 吞掉。
-      this.zeroMute.shields.seenPositive = true;
-    }
-    this.prevShieldSuppressed = shieldSuppressed;
     // Zero-Mute Gate：8 個耗竭型 % 錶每幀更新（null 不改變狀態）。
     const minShieldAll = s.shields.length ? Math.min(...s.shields) : null;
     if (!shieldSuppressed) {

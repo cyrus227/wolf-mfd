@@ -57,9 +57,24 @@ describe('AlertEngine P2 shield suppression guards', () => {
     s.ship.shields = [shields, shields, shields, shields];
   }).snapshot, defaultSettings(), now);
 
-  it('NAV 0% 不觸發 zeroMute/shieldWasLow；切 SCM 寬限後仍 0% 真警報', () => {
+  it('開機即 NAV 0%（從未見正值）-> 切 SCM 寬限後仍 0% 維持靜音', () => {
     const engine = new AlertEngine();
     expect(shieldKeys(at(engine, 'NAVIGATION', 0, 0))).toEqual([]);
+    expect(shieldKeys(at(engine, 'NAVIGATION', 0, 2000))).toEqual([]);
+    // NAV -> SCM grace (至 9000) 內仍抑制
+    expect(shieldKeys(at(engine, 'SCM', 0, 4000))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 0, 8000))).toEqual([]);
+    // 寬限解除不得誤標 seenPositive：zeroMute 靜音，debounce 後仍無警報
+    expect(shieldKeys(at(engine, 'SCM', 0, 9100))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 0, 9800))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 0, 15000))).toEqual([]);
+  });
+
+  it('曾見 >0% 後 NAV 0% -> 切 SCM 寬限後仍 0% 真警報', () => {
+    const engine = new AlertEngine();
+    // NAV 滿盾：抑制期間正值標記 seenPositive
+    expect(shieldKeys(at(engine, 'NAVIGATION', 100, 0))).toEqual([]);
+    // NAV 0% 不觸發 zeroMute/shieldWasLow
     expect(shieldKeys(at(engine, 'NAVIGATION', 0, 2000))).toEqual([]);
     // NAV -> SCM grace (至 9000) 內仍抑制
     expect(shieldKeys(at(engine, 'SCM', 0, 4000))).toEqual([]);
