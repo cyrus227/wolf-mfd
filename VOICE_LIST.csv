@@ -1,0 +1,80 @@
+file,category,text
+low.mp3,modular_state,low
+critical.mp3,modular_state,critical
+warning.mp3,modular_state,warning
+restored.mp3,modular_state,restored
+damaged.mp3,modular_state,damaged
+engaged.mp3,modular_state,engaged
+disengaged.mp3,modular_state,disengaged
+shields.mp3,modular_subject,Shields
+hull.mp3,modular_subject,Hull
+hydrogen.mp3,modular_subject,Hydrogen
+quantum.mp3,modular_subject,Quantum
+oxygen.mp3,modular_subject,Oxygen
+hydration.mp3,modular_subject,Hydration
+nutrition.mp3,modular_subject,Nutrition
+health.mp3,modular_subject,Health
+countermeasures.mp3,modular_subject,Countermeasures
+braking_margin.mp3,modular_subject,Braking margin
+radiation.mp3,modular_subject,Radiation
+overheat.mp3,modular_subject,Overheat
+hypothermia.mp3,modular_subject,Hypothermia
+blood_drug_level.mp3,modular_subject,Blood drug level
+vtol.mp3,modular_subject,Vee-tol
+telemetry_connected.mp3,phrase,Welcome back. Telemetry connected.
+telemetry_lost.mp3,phrase,Telemetry lost.
+pull_up.mp3,phrase,Pull up. Pull up.
+terrain.mp3,phrase,Terrain. Terrain.
+sink_rate.mp3,phrase,Sink rate.
+brake_now.mp3,phrase,Brake now.
+blueprint_drop_reminder.mp3,phrase,Blueprint drop reminder. This contract can drop a blueprint you do not have.
+deploy_landing_gear.mp3,phrase,Deploy landing gear.
+proximity_warning.mp3,phrase,Collision alert.
+shield_front_down.mp3,phrase,Front shield down.
+shield_rear_down.mp3,phrase,Rear shield down.
+shield_left_down.mp3,phrase,Left shield down.
+shield_right_down.mp3,phrase,Right shield down.
+shields_down.mp3,phrase,Shields down.
+qt_t_minus_30.mp3,phrase,Quantum arrival thirty seconds.
+qt_t_minus_10.mp3,phrase,Ten seconds.
+countdown_5.mp3,phrase,Five
+countdown_4.mp3,phrase,Four
+countdown_3.mp3,phrase,Three
+countdown_2.mp3,phrase,Two
+countdown_1.mp3,phrase,One
+qt_spool_ready.mp3,phrase,Quantum systems ready.
+eta.mp3,phrase,ETA
+engines.mp3,phrase,Engines.
+contract_timeout_5m.mp3,phrase,Contract timeout in five minutes.
+contract_timeout_2m.mp3,phrase,Contract timeout in two minutes.
+crimestat_gained.mp3,phrase,Crime stat increased.
+num_0.mp3,number,zero
+num_1.mp3,number,one
+num_2.mp3,number,two
+num_3.mp3,number,three
+num_4.mp3,number,four
+num_5.mp3,number,five
+num_6.mp3,number,six
+num_7.mp3,number,seven
+num_8.mp3,number,eight
+num_9.mp3,number,nine
+num_10.mp3,number,ten
+num_11.mp3,number,eleven
+num_12.mp3,number,twelve
+num_13.mp3,number,thirteen
+num_14.mp3,number,fourteen
+num_15.mp3,number,fifteen
+num_16.mp3,number,sixteen
+num_17.mp3,number,seventeen
+num_18.mp3,number,eighteen
+num_19.mp3,number,nineteen
+num_20.mp3,number,twenty
+num_30.mp3,number,thirty
+num_40.mp3,number,forty
+num_50.mp3,number,fifty
+num_60.mp3,number,sixty
+num_70.mp3,number,seventy
+num_80.mp3,number,eighty
+num_90.mp3,number,ninety
+num_100.mp3,number,one hundred
+percent.mp3,percent,percent
