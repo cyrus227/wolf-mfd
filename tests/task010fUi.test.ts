@@ -279,7 +279,7 @@ describe('Ship MFD M2', () => {
     // duplicate flags removed (LED on buttons instead)
     expect(html).not.toContain('LIGHTS ON');
     expect(html).not.toContain('DOORS CLOSED');
-    expect(html).not.toContain('>CPLD<');
+    expect(html).toContain('>CPLD<'); // TASK-010J2A ifcs in deck
     expect(html).toContain('led-on');
   });
 

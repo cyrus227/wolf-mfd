@@ -165,7 +165,7 @@ describe('shouldShowQtPanel / shieldFaceLabels / QT 格式', () => {
     expect(formatQtDistance(null)).toBe('--');
     expect(formatQtDistance(850)).toBe('850 m');
     expect(formatQtDistance(12_400)).toBe('12.4 km');
-    expect(formatQtDistance(12_600_000)).toBe('12.60 Mkm');
+    expect(formatQtDistance(12_600_000)).toBe('12.60 Mm');
   });
 });
 
@@ -234,7 +234,7 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(html).toContain('>CAL<');
     expect(html).toContain('88%');
     expect(html).toContain('02:05');
-    expect(html).toContain('12.60 Mkm');
+    expect(html).toContain('12.60 Mm');
     expect(html).not.toContain('SHIELD HEALTH');
     // 槽位下方保留（QT 燃料只在燃料列，不在 QT 槽重複）
     expect(html).toContain('HULL');
@@ -243,7 +243,7 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(html).toContain('>BST<');
     expect(html).not.toContain('H2 燃料');
     expect(html).not.toContain('QT 燃料');
-    expect(html.match(/>QT</g)).toHaveLength(1);
+    expect(html.match(/>QT</g)).toHaveLength(2); // 燃料 dial + deck QT 鍵（TASK-010J2A）
     expect(html).not.toContain('4.10.3 不支援');
   });
 

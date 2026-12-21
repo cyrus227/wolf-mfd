@@ -1240,11 +1240,7 @@ button.bb-btn:focus-visible,
 }
 button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
 
-/* Ship MFD compact control strips：固定高度、零 layout shift，
-   button-box 為 flex 吸收區，768x1336 一屏不捲動。 */
-.ship-control-strips {
-  display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; min-width: 0;
-}
+/* Compact control strip buttons (turret card). */
 .control-strip { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
 .control-strip-btn {
   flex: 1 1 0; min-width: 0; height: 32px; padding: 2px 3px;
@@ -1271,7 +1267,6 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
 @media (max-height: 950px) {
   .control-strip-btn { height: 26px; font-size: 10px; }
   .control-strip-btn.turret-btn { height: 22px; font-size: 11px; }
-  .ship-control-strips { gap: 3px; }
 }
 
 /* 控制分頁（可捲動）：banner / toolbar / slot grids。 */
@@ -1647,7 +1642,7 @@ button.bb-btn:disabled { opacity: 0.72; }
 /* Deck absorbs cockpit flex space; both rows half height (1fr/1fr),
    4 columns each, so 768x1318 and 1920x1080 fit without scrolling. */
 .power-core-deck {
-  display: grid; grid-template-rows: 1fr 1fr;
+  display: grid; grid-template-rows: repeat(4, 1fr);
   gap: clamp(5px, 0.6vh, 8px);
   flex: 1 1 auto; min-height: 0;
 }
@@ -1912,8 +1907,8 @@ button.bb-btn:disabled { opacity: 0.72; }
 }
 
 /* ===== TASK-010J grid-snapping layout (Ship/Suit outer + inner decks) ===== */
-/* Page wrapper: edit bar (edit mode only) above the fit grid; locked mode
-   is a transparent flex column so the one-screen fit is unchanged. */
+/* Page wrapper: transparent flex column; edit controls live in the
+   topbar (TASK-010J2A) so toggling edit mode never shifts the canvas. */
 .grid-page {
   display: flex; flex-direction: column; min-height: 0;
   gap: 6px;
@@ -1995,20 +1990,7 @@ button.bb-btn:disabled { opacity: 0.72; }
 .grid-canvas-compact .grid-hide { right: 2px; }
 .grid-canvas-compact .grid-resize { width: 12px; height: 12px; right: 2px; bottom: 2px; }
 
-/* Top edit bar + hidden-widget restore chips. */
-.grid-edit-bar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  padding: 5px 8px; flex: none;
-  background: var(--surface-panel); border: 1px solid var(--hairline);
-  border-radius: 2px;
-}
-.grid-edit-orientation {
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em;
-  color: var(--cyan); white-space: nowrap;
-}
-.grid-edit-spacer { flex: 1 1 auto; }
-.grid-edit-btn { padding: 4px 10px; font-size: 12px; }
-.grid-edit-done { color: var(--cyan); border-color: var(--cyan-line); }
+/* Hidden-widget restore chips (topbar + compact decks). */
 .grid-restore-row {
   display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; flex: none;
 }
@@ -2045,6 +2027,65 @@ button.bb-btn:disabled { opacity: 0.72; }
   }
   .emote-grid.grid-canvas .emote-slot-card { min-height: 40px; }
 }
+
+
+/* ===== TASK-010J2A fluid container-scaled typography ===== */
+/* Grid items / panels / compact deck cells are query containers:
+   inline-size normally (content height stays natural while scrolling),
+   size inside fit-mode media where tracks fix both dimensions. */
+.grid-item, .grid-item > .panel, .grid-canvas-compact .grid-item {
+  container-type: inline-size;
+}
+@media (min-width: 1024px) and (min-height: 700px),
+       (min-width: 640px) and (min-height: 900px) {
+  /* Size containment only where tracks/flex fix both dimensions (outer
+     page items, their panels, ship deck cells); emote cells keep
+     inline-size so their content height can size the rows. */
+  .grid-page > .grid-canvas > .grid-item,
+  .grid-item > .panel,
+  .power-core-deck .grid-item {
+    container-type: size;
+  }
+}
+.grid-item .big-num {
+  font-size: clamp(22px, min(14cqw, 18cqh), 76px);
+  white-space: nowrap;
+}
+.grid-item .ecg-bpm .big-num {
+  font-size: clamp(24px, min(8cqw, 12cqh), 48px);
+}
+.grid-item .big-num small {
+  font-size: clamp(11px, min(4cqw, 5cqh), 22px);
+}
+.grid-item .value-row b {
+  font-size: clamp(12px, min(4.5cqw, 6cqh), 17px);
+  white-space: nowrap;
+}
+.grid-item .qt-destination, .grid-item .qt-dest-val {
+  font-size: clamp(12px, min(5cqw, 7cqh), 19px);
+}
+.grid-item .label {
+  font-size: clamp(9px, min(2.8cqw, 3.5cqh), 14px);
+}
+.grid-item .panel h2 {
+  font-size: clamp(11px, min(3.6cqw, 4.5cqh), 17px);
+  white-space: nowrap;
+}
+.grid-canvas-compact .bb-btn .action-btn-label,
+.grid-canvas-compact .emote-slot-label {
+  font-size: clamp(9px, min(22cqw, 34cqh), 16px);
+  white-space: nowrap;
+}
+.grid-item .subsystem-btn .action-btn-label {
+  font-size: clamp(10px, min(3.4cqw, 4.5cqh), 13px);
+  white-space: nowrap;
+}
+
+/* Zero-shift topbar edit controls (Reset + restore chips). */
+.topbar .grid-edit-controls {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px;
+}
+.topbar .grid-reset-btn { color: var(--cyan); border-color: var(--cyan-line); }
 
 @media (prefers-reduced-motion: reduce) {
   .grid-grip, .grid-hide, .grid-resize, .grid-restore-chip { transition: none; }

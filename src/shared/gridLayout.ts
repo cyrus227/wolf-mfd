@@ -49,8 +49,10 @@ const item = (
   minW: number, minH: number,
 ): GridItemSpec => ({ id, x, y, w, h, minW, minH });
 
+// Unified 4x4 cockpit deck (TASK-010J2A): power/core rows plus the
+// former systems + ifcs strips, all 1x1 with 1x1 minimums.
 const shipDeckSpec: GridSpec = {
-  cols: 4, rows: 2, fixedRows: 2,
+  cols: 4, rows: 4, fixedRows: 4,
   defaults: [
     item('power-core', 0, 0, 1, 1, 1, 1),
     item('power-weapons', 1, 0, 1, 1, 1, 1),
@@ -60,6 +62,14 @@ const shipDeckSpec: GridSpec = {
     item('vtol', 1, 1, 1, 1, 1, 1),
     item('master-mode', 2, 1, 1, 1, 1, 1),
     item('qt', 3, 1, 1, 1, 1, 1),
+    item('sys-lights', 0, 2, 1, 1, 1, 1),
+    item('sys-doors', 1, 2, 1, 1, 1, 1),
+    item('sys-mode', 2, 2, 1, 1, 1, 1),
+    item('ifcs-coupled', 3, 2, 1, 1, 1, 1),
+    item('ifcs-gsafe', 0, 3, 1, 1, 1, 1),
+    item('ifcs-limiter', 1, 3, 1, 1, 1, 1),
+    item('ifcs-lamp', 2, 3, 1, 1, 1, 1),
+    item('ifcs-atc', 3, 3, 1, 1, 1, 1),
   ],
 };
 
@@ -76,16 +86,16 @@ export const GRID_LAYOUT_SPECS: Record<OrientationKey, Record<LayoutPageId, Grid
     ship: {
       cols: 12, rows: 12, fixedRows: 12,
       defaults: [
-        item('flight', 0, 0, 6, 6, 4, 3),
-        item('shield', 6, 0, 6, 6, 4, 3),
-        item('cockpit', 0, 6, 12, 6, 4, 3),
+        item('flight', 0, 0, 6, 6, 4, 4),
+        item('shield', 6, 0, 6, 6, 4, 4),
+        item('cockpit', 0, 6, 12, 6, 6, 4),
       ],
     },
     suit: {
       cols: 12, rows: 10, fixedRows: 10,
       defaults: [
-        item('vitals', 0, 0, 12, 6, 4, 3),
-        item('env', 0, 6, 12, 4, 4, 3),
+        item('vitals', 0, 0, 12, 6, 6, 4),
+        item('env', 0, 6, 12, 4, 6, 3),
       ],
     },
     shipDeck: shipDeckSpec,
@@ -95,9 +105,9 @@ export const GRID_LAYOUT_SPECS: Record<OrientationKey, Record<LayoutPageId, Grid
     ship: {
       cols: 12, rows: 12, fixedRows: 12,
       defaults: [
-        item('flight', 0, 0, 4, 12, 3, 4),
-        item('shield', 4, 0, 4, 12, 3, 4),
-        item('cockpit', 8, 0, 4, 12, 3, 4),
+        item('flight', 0, 0, 4, 12, 3, 5),
+        item('shield', 4, 0, 4, 12, 3, 5),
+        item('cockpit', 8, 0, 4, 12, 4, 5),
       ],
     },
     suit: {
@@ -295,6 +305,38 @@ export function resizeGridItem(
   );
   if (pushed && isValidGridLayout(pushed, spec)) {
     return { ok: true, items: inCatalogOrder(pushed, spec) };
+  }
+  // Shrink-to-fit (TASK-010J2A): packed grid with nowhere to push.
+  // Resize anchors at (x, y) and only grows right/down, so a colliding
+  // neighbor sits past the original right and/or bottom edge; shrink it
+  // from the crossed edge(s). A shrunk rect is a subset of the original,
+  // so it cannot create new overlaps. Any neighbor that would drop
+  // below its minW/minH rejects the whole resize unchanged.
+  const shrunk = clone(others);
+  for (const neighbor of colliding) {
+    const target = shrunk.find((i) => i.id === neighbor.id);
+    const nDef = specOf(spec, neighbor.id);
+    if (!target || !nDef) return { ok: false, items: original };
+    const shrinkX = rect.x + rect.w > neighbor.x
+      && neighbor.x >= target0.x + target0.w;
+    const shrinkY = rect.y + rect.h > neighbor.y
+      && neighbor.y >= target0.y + target0.h;
+    if (!shrinkX && !shrinkY) return { ok: false, items: original };
+    if (shrinkX) {
+      target.x = rect.x + rect.w;
+      target.w = (neighbor.x + neighbor.w) - target.x;
+    }
+    if (shrinkY) {
+      target.y = rect.y + rect.h;
+      target.h = (neighbor.y + neighbor.h) - target.y;
+    }
+    if (target.w < nDef.minW || target.h < nDef.minH) {
+      return { ok: false, items: original };
+    }
+  }
+  const fitted = [resized, ...shrunk];
+  if (isValidGridLayout(fitted, spec)) {
+    return { ok: true, items: inCatalogOrder(fitted, spec) };
   }
   return { ok: false, items: original };
 }
