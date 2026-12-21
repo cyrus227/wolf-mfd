@@ -1780,3 +1780,133 @@ button.bb-btn:disabled { opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) {
   .qt-arc-value { transition: none; }
 }
+
+/* ===== TASK-010H3: Settings HelpTip, 3-column grids, updater popup =====
+   Appended last so same/higher-specificity rules win over earlier
+   .cue-grid tiers (auto-fill) and settings input padding. Tokens only. */
+
+/* HelpTip "?" + popover (hover / focus-within CSS reveal + click toggle) */
+.help-tip {
+  position: relative; display: inline-flex; margin-left: 6px;
+  vertical-align: middle; flex: none;
+}
+.help-tip-btn {
+  width: 16px; height: 16px; padding: 0; display: grid; place-items: center;
+  background: var(--surface-recessed); color: var(--text-dim);
+  border: 1px solid var(--hairline-strong); border-radius: 50%;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  line-height: 1; cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.help-tip-btn:hover { color: var(--cyan); border-color: var(--cyan-line); }
+.help-tip-btn:active { background: var(--cyan-soft); color: var(--cyan); }
+.help-tip-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.help-tip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.help-tip.open .help-tip-btn { color: var(--cyan); border-color: var(--cyan); }
+.help-tip-popover {
+  position: absolute; left: -6px; top: calc(100% + 6px); z-index: 60;
+  width: max-content; max-width: min(300px, 70vw);
+  padding: 8px 10px; border-radius: 2px;
+  background: var(--surface-elevated); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-ui); font-size: 12px; font-weight: 400;
+  letter-spacing: normal; line-height: 1.6; text-align: left;
+  white-space: normal; overflow-wrap: anywhere;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 140ms ease, visibility 140ms ease;
+}
+.help-tip:hover .help-tip-popover,
+.help-tip:focus-within .help-tip-popover,
+.help-tip.open .help-tip-popover {
+  opacity: 1; visibility: visible; pointer-events: auto;
+}
+
+/* 3-column voice / threshold grids (768px friendly), 2 columns compact */
+@media (min-width: 640px) {
+  .cue-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px 6px;
+  }
+}
+@media (max-width: 639px) {
+  .cue-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 6px;
+  }
+}
+.settings-page .cue-row, .settings-page .threshold-row {
+  padding: 4px 6px; font-size: 12px; min-width: 0; gap: 6px;
+  flex-wrap: nowrap;
+}
+.cue-row label, .threshold-row label {
+  flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;
+}
+.cue-play-btn { padding: 3px 6px; flex: none; }
+.cue-play-btn:hover { color: var(--white); border-color: var(--cyan-line); }
+.cue-play-btn:active { background: var(--cyan-soft); }
+.cue-play-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.cue-play-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.settings-page .threshold-row input.num-input { width: 60px; padding: 3px 5px; flex: none; }
+
+/* Topbar stacking context must sit above .contract-strip (z-index: 2,
+   later flex sibling) or it paints over .updater-popup. */
+.mfd-root .topbar { z-index: 30; }
+
+/* Title-bar version badge button + updater popup */
+.app-version-btn {
+  display: inline-block; margin-left: 8px; padding: 2px 8px;
+  background: transparent; border: 1px solid var(--cyan); color: var(--cyan);
+  font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+  letter-spacing: 0.08em; vertical-align: middle; white-space: nowrap;
+  cursor: pointer; -webkit-app-region: no-drag;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.app-version-btn:hover { background: var(--cyan-soft); color: var(--text-primary); }
+.app-version-btn:active { background: var(--cyan-soft); }
+.app-version-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.app-version-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.app-version-btn.has-update {
+  border-color: var(--warn); color: var(--warn);
+}
+.app-version-btn.has-update:hover {
+  background: rgba(255, 176, 32, 0.12); color: var(--warn);
+}
+.updater-popup {
+  position: absolute; top: calc(100% + 6px); left: 11px; z-index: 70;
+  width: min(430px, calc(100vw - 24px));
+  overflow: visible; padding: 12px 14px; border-radius: 2px;
+  background: var(--surface-panel); color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  -webkit-app-region: no-drag;
+}
+.updater-popup-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 8px;
+}
+.updater-popup-head h2 {
+  margin: 0; font-family: var(--font-display); font-size: 12px;
+  letter-spacing: 0.24em; color: var(--cyan);
+}
+.updater-popup-close {
+  width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px; cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.updater-popup-close:hover { color: var(--text-primary); border-color: var(--cyan-line); }
+.updater-popup-close:active { background: var(--cyan-soft); }
+.updater-popup-close:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.updater-popup-close:disabled { opacity: 0.45; cursor: not-allowed; }
+.updater-popup .setting-row { flex-wrap: wrap; }
+.updater-popup .setting-row label { flex: 1 1 200px; min-width: 0; }
+.updater-popup .action-row { margin-top: 10px; }
+.updater-popup .updater-notes {
+  max-height: calc(100vh - 140px); overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-tip-btn, .help-tip-popover, .app-version-btn,
+  .updater-popup-close, .cue-play-btn { transition: none; }
+}

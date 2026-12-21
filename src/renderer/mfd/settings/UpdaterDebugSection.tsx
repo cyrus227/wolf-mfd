@@ -2,19 +2,17 @@ import React, { useState } from 'react';
 import { Copy, Download, FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppState } from '../../../shared/types';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
+import { HelpTip } from './HelpTip';
 
 const fmtDebug = (v: number | null | undefined, digits = 1, unit = ''): string => (
   v === null || v === undefined || !Number.isFinite(v) ? '--' : `${v.toFixed(digits)}${unit}`
 );
 
-export function UpdaterDebugSection({ updater, snapshot, updaterPanel, debugPanel }: {
-  updater: AppState['updater'];
-  snapshot: AppState['snapshot'];
-  updaterPanel: PanelControl;
-  debugPanel: PanelControl;
-}) {
-  const debug = snapshot.debugInfo;
-  const [debugMsg, setDebugMsg] = useState('');
+// TASK-010H3: updater UI lives in the title-bar version badge popup
+// (App.tsx .updater-popup), no longer a Settings panel. Full safety
+// preserved: dependenciesChanged confirmation checkbox guards
+// updateInstall(confirmDeps).
+export function UpdaterPopupContent({ updater }: { updater: AppState['updater'] }) {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [confirmDeps, setConfirmDeps] = useState(false);
   const runUpdate = async (fn: (() => Promise<unknown>) | undefined) => {
@@ -22,20 +20,10 @@ export function UpdaterDebugSection({ updater, snapshot, updaterPanel, debugPane
     setUpdateBusy(true);
     try { await fn(); } finally { setUpdateBusy(false); }
   };
-  const exportDebug = async () => {
-    const r = await window.mfdApi?.exportDebugLog();
-    setDebugMsg(r ? `已匯出：${r.file}` : '匯出失敗（非 Electron 環境）');
-  };
   return (
-    <>
-      <CollapsiblePanel title="更新 UPDATER" {...updaterPanel}>
-        <p className="note">
-          公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校验、
-          備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。
-          相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。
-        </p>
+    <div className="updater-popup-content">
         <div className="setting-row">
-          <label>版本<small className="mono-text">
+          <label>版本 <HelpTip text="公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校驗、備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。" /><small className="mono-text">
             目前 v{updater.currentVersion}
             {updater.latestVersion ? ` · 最新 v${updater.latestVersion}` : ''}
             {updater.backupVersion ? ` · 可回復 v${updater.backupVersion}` : ''}
@@ -45,7 +33,7 @@ export function UpdaterDebugSection({ updater, snapshot, updaterPanel, debugPane
         {updater.notes && <p className="note updater-notes">{updater.notes}</p>}
         {updater.dependenciesChanged && updater.state !== 'up-to-date' && (
           <div className="setting-row">
-            <label>相依變更確認<small>勾選後按更新將執行 npm install（含 install scripts）；未勾選不會下載或覆寫</small></label>
+            <label>相依變更確認 <HelpTip text="勾選後按更新將執行 npm install（含 install scripts）；未勾選不會下載或覆寫" /></label>
             <input type="checkbox" checked={confirmDeps}
               onChange={(e) => setConfirmDeps(e.target.checked)} />
           </div>
@@ -65,10 +53,28 @@ export function UpdaterDebugSection({ updater, snapshot, updaterPanel, debugPane
             <RotateCcw size={13} /> 回復上一版
           </button>
         </div>
-      </CollapsiblePanel>
+    </div>
+  );
+}
 
+// Alias matching the Locked Decisions naming.
+export const UpdaterPanelContent = UpdaterPopupContent;
+
+export function UpdaterDebugSection({ snapshot, debugPanel }: {
+  snapshot: AppState['snapshot'];
+  debugPanel: PanelControl;
+}) {
+  const debug = snapshot.debugInfo;
+  const [debugMsg, setDebugMsg] = useState('');
+  const exportDebug = async () => {
+    const r = await window.mfdApi?.exportDebugLog();
+    setDebugMsg(r ? `已匯出：${r.file}` : '匯出失敗（非 Electron 環境）');
+  };
+  return (
       <CollapsiblePanel title="除錯 DEBUG LOG" {...debugPanel}>
-        <p className="note">匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。</p>
+        <div className="setting-row">
+          <label>匯出除錯資訊 <HelpTip text="匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。" /></label>
+        </div>
         <div className="action-row action-row-flush">
           <button className="btn primary" onClick={() => void exportDebug()}>匯出除錯 log</button>
           <button className="btn" onClick={() => void window.mfdApi?.openExportsDir()}>
@@ -111,6 +117,5 @@ export function UpdaterDebugSection({ updater, snapshot, updaterPanel, debugPane
           </div>
         </details>
       </CollapsiblePanel>
-    </>
   );
 }

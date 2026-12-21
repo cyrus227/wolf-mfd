@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppSettings, AppState, UserCfgWriteResult, WizardReport } from '../../../shared/types';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
+import { HelpTip } from './HelpTip';
 
 const USER_CFG_GUIDE = `# Star Citizen 5.0 Game Telemetry 啟用方式
 # 1. 遊戲內 Options > Comms, FOIP, VR & Head Tracking > Game Telemetry：
@@ -60,12 +61,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
   return (
     <>
       <CollapsiblePanel title="連線與日誌 CONNECTION" {...connectionPanel}>
-        <h2 className="panel-subhead panel-subhead-tight">Telemetry 連線精靈</h2>
-        <p className="note">
-          逐步唯讀檢查：USER.cfg 安全設定 → 埠偵測 → passphrase → gRPC 狀態。
-          本程式內建官方 SDK sc-5.0.0 .proto，不需指定路徑，也不讀取遊戲程序。
-          passphrase 只保存在本機設定，不會寫入 log 或經橋接傳出。
-        </p>
+        <h2 className="panel-subhead panel-subhead-tight">Telemetry 連線精靈 <HelpTip text="逐步唯讀檢查：USER.cfg 安全設定 → 埠偵測 → passphrase → gRPC 狀態。本程式內建官方 SDK sc-5.0.0 .proto，不需指定路徑，也不讀取遊戲程序。passphrase 只保存在本機設定，不會寫入 log 或經橋接傳出。" /></h2>
         <div className="action-row action-row-compact">
           <button className="btn primary" disabled={wizardBusy} onClick={() => void runWizard()}>
             {wizardBusy ? '檢查中…' : '執行檢查'}
@@ -108,14 +104,14 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           {' '}· 來源={snapshot.shardSource === 'telemetry' ? 'Telemetry' : snapshot.shardSource === 'gamelog' ? 'Game.log' : '無'}
         </p>
         <div className="setting-row">
-          <label>gRPC 主機 / 埠號<small>{connection.grpcMessage}</small></label>
+          <label>gRPC 主機 / 埠號 <HelpTip text="Telemetry gRPC 連線位址；修改後按下方「重新連線」生效" /></label>
           <input type="text" value={s.grpcHost} className="text-input-host mono-input"
             onChange={(e) => update({ grpcHost: e.target.value })} />
           <input type="number" value={s.grpcPort} className="num-input"
             onChange={(e) => update({ grpcPort: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
-          <label>Game Telemetry passphrase<small>Options &gt; Comms, FOIP, VR &amp; Head Tracking &gt; Game Telemetry 複製後貼上；只存本機，重新產生後須重新複製</small></label>
+          <label>Game Telemetry passphrase <HelpTip text="Options > Comms, FOIP, VR & Head Tracking > Game Telemetry 複製後貼上；只存本機，重新產生後須重新複製" /></label>
           <input type="password" value={passphraseDraft} placeholder="貼上 passphrase" className="text-input-lg mono-input"
             autoComplete="off" spellCheck={false}
             onChange={(e) => setPassphraseDraft(e.target.value)} />
@@ -126,11 +122,8 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         <div className="setting-row">
           <label>
             啟用駕駛艙控制 TriggerGameAction（預設啟用）
-            <small>
-              預設啟用；需在 SC 5.0 遊戲內開啟 Telemetry Actions。
-              危險動作（彈射、自毀、拋貨、緊急離席、Flight Ready）需長按 2 秒確認。
-              已發現 {actionsState?.actions.length ?? 0} 個動作。
-            </small>
+            <HelpTip text={`預設啟用；需在 SC 5.0 遊戲內開啟 Telemetry Actions。危險動作（彈射、自毀、拋貨、緊急離席、Flight Ready）需長按 2 秒確認。已發現 ${actionsState?.actions.length ?? 0} 個動作。`} />
+            <small>已發現 {actionsState?.actions.length ?? 0} 個動作</small>
           </label>
           <input type="checkbox" checked={s.actionsEnabled === true}
             aria-label="啟用駕駛艙控制"
