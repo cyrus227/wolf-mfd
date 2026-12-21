@@ -1747,3 +1747,36 @@ button.bb-btn:disabled { opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) {
   .emote-slot-card, .emote-popup-item { transition: none; }
 }
+
+/* ===== TASK-010H2 QT opposing half-circle arcs (CAL left, SPL right) ===== */
+/* Arcs absorb the qt-slot flex space between destination and ETA/DIST;
+   the SVG is capped so it never clips at 768x1318 or 1920x1080 and
+   letterboxes (preserveAspectRatio meet) in taller slots. */
+.qt-arcs {
+  flex: 1 1 auto; min-height: 0; width: 100%;
+  height: clamp(96px, 18vh, 168px);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-secondary);
+}
+/* (0,2,0) beats the max-width:1100px .panel svg max-height:92px rule. */
+.panel .qt-arcs-svg {
+  display: block; width: auto; height: 100%;
+  max-width: min(100%, 302px); max-height: 176px;
+}
+.qt-arc-track {
+  fill: none; stroke: var(--hairline-strong);
+  stroke-width: 11; stroke-linecap: round;
+}
+.qt-arc-value {
+  fill: none; stroke: var(--cyan);
+  stroke-width: 11; stroke-linecap: round;
+  transition: stroke-dasharray 180ms ease, stroke 180ms ease;
+}
+.qt-arc-value.is-ready { stroke: var(--ok); }
+.qt-arc-label {
+  font-family: var(--font-display); font-size: 15px; font-weight: 600;
+  letter-spacing: 0.14em; color: var(--text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt-arc-value { transition: none; }
+}

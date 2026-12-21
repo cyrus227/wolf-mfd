@@ -246,7 +246,7 @@ describe('TASK-010G debug log live state', () => {
   it('normalizeLiveState coerces types and defaults null', () => {
     expect(normalizeLiveState(null)).toEqual({
       gameState: null, menuOpen: null, masterMode: null,
-      vtol: null, powerOff: null,
+      vtol: null, powerOff: null, isLanded: null,
       combatFocus: null, qt: null, subsystems: [],
     });
     expect(normalizeLiveState({
@@ -254,7 +254,7 @@ describe('TASK-010G debug log live state', () => {
       vtol: true, powerOff: true,
     } as never)).toEqual({
       gameState: null, menuOpen: null, masterMode: 'NAVIGATION',
-      vtol: true, powerOff: true,
+      vtol: true, powerOff: true, isLanded: null,
       combatFocus: null, qt: null, subsystems: [],
     });
   });

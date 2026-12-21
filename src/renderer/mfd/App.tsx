@@ -64,10 +64,16 @@ export function App() {
   };
   const settingsRef = useRef(state.settings);
   settingsRef.current = state.settings;
+  // 即時 QT etaSeconds：兩段式 ETA 語音在播完 "ETA" 後讀取最新值。
+  const qtEtaRef = useRef<number | null>(null);
+  useEffect(() => {
+    voiceEngine.setQtEtaProvider(() => qtEtaRef.current);
+  }, []);
 
   useEffect(() => {
     if (window.mfdApi) {
       const off = window.mfdApi.onState((next) => {
+        qtEtaRef.current = next.snapshot.ship.quantumTravel?.etaSeconds ?? null;
         setState(next);
         if (next.newAlerts.length && !isTelemetryGated(next.snapshot)) voiceEngine.enqueueAlerts(next.newAlerts, next.settings);
       });
@@ -77,9 +83,11 @@ export function App() {
     // 非 Electron（vite 預覽）fallback：本機 Simulator，方便驗收 UI。
     const sim = new Simulator();
     const id = setInterval(() => {
+      const snapshot = sim.tick();
+      qtEtaRef.current = snapshot.ship.quantumTravel?.etaSeconds ?? null;
       setState((prev) => ({
         ...prev,
-        snapshot: sim.tick(),
+        snapshot,
         settings: { ...prev.settings, simulatorScenario: sim.scenario },
       }));
     }, 250);

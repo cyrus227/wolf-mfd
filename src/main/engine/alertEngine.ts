@@ -1,7 +1,9 @@
 import {
   AlertEvent, AlertLevel, AppSettings, ShipState, TelemetrySnapshot, VoiceCueKey,
-  VOICE_CUES, isNavMasterMode, isTelemetryGated, resolveThresholds,
+  VOICE_CUES, formatEtaSpeech, isNavMasterMode, isTelemetryGated, resolveThresholds,
 } from '../../shared/types';
+
+export { formatEtaDurationSpeech, formatEtaSpeech } from '../../shared/types';
 
 // 警報規則引擎：門檻（per-ship profile fallback）、debounce、cooldown、
 // INFO/CAUTION/CRITICAL 分級、戰鬥專注模式過濾、座艙狀態變化 callout。
@@ -92,22 +94,9 @@ export function isQtSpoolReady(
   s: Pick<ShipState, 'quantumTravel'>,
 ): boolean {
   const qt = s.quantumTravel;
-  if (!qt) return false;
+  if (!qt || qt.state === 'cooldown') return false;
   return (qt.spoolPercent ?? -1) >= 99.5
     && (qt.calibrationPercent ?? -1) >= 99.5;
-}
-
-/** QT 跳躍開始 ETA 播報台詞：125 -> 'ETA 2 minutes 5 seconds.'。 */
-export function formatEtaSpeech(etaSeconds: number): string {
-  const total = Math.max(1, Math.round(etaSeconds));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  const parts: string[] = [];
-  if (minutes > 0) parts.push(`${minutes} minute${minutes === 1 ? '' : 's'}`);
-  if (seconds > 0 || minutes === 0) {
-    parts.push(`${seconds} second${seconds === 1 ? '' : 's'}`);
-  }
-  return `ETA ${parts.join(' ')}.`;
 }
 
 let seq = 0;
@@ -318,7 +307,7 @@ export class AlertEngine {
 
   /**
    * 護盾警報抑制判定（邏輯層，非僅靜音）：NAV 模式、master mode 尚未
-   * spool 完成、NAV -> SCM 切換後寬限內、或船體電力關閉時回 true。
+   * spool 完成、NAV -> SCM 切換後寬限內、船體電力關閉、或已落地時回 true。
    * 同步更新模式轉換追蹤（null 缺口保留最後非空模式）。
    */
   private updateShieldSuppression(s: ShipState, now: number): boolean {
@@ -343,7 +332,8 @@ export class AlertEngine {
     return isNavMasterMode(s.masterMode)
       || s.masterModeSpooled === false
       || now < this.shieldSuppressUntil
-      || powerOff;
+      || powerOff
+      || s.isLanded === true;
   }
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
@@ -439,7 +429,8 @@ export class AlertEngine {
         && minShieldAll !== null && this.prevMinShieldInNonNav !== null
         && minShieldAll < this.prevMinShieldInNonNav - 0.5) {
         this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-        shieldSuppressed = s.masterModeSpooled === false || powerOff;
+        shieldSuppressed = s.masterModeSpooled === false || powerOff
+          || s.isLanded === true;
       }
       this.prevMinShieldInNonNav = minShieldAll;
     }
@@ -529,11 +520,14 @@ export class AlertEngine {
       if (qtState !== null && this.prevQtState !== null && qtState !== this.prevQtState) {
         if (qtState === 'aligning') out.push(makeAlert('qt_aligning', 'INFO', qt?.destinationName ?? '', null, now));
         else if (qtState === 'traveling') {
-          const alert = makeAlert('qt_traveling', 'INFO', qt?.destinationName ?? '', null, now);
-          // 跳躍開始播報預估航行時間；ETA 缺失/<=0 不編造，走 cue 預設台詞。
+          const alert = makeAlert('qt_traveling', 'INFO',
+            qt?.destinationName ?? '', qt?.etaSeconds ?? null, now);
+          // 兩段式 ETA：語音層先播 "ETA" 再讀即時 etaSeconds；value 為
+          // 轉換當幀 ETA（可為 null，語音層以 live provider 為準）。
+          // 首幀 etaSeconds 為 null 也記錄播報時刻，30 秒跳過一致生效。
+          this.qtEtaAnnouncedAt = now;
           if (qt?.etaSeconds !== null && qt?.etaSeconds !== undefined && qt.etaSeconds > 0) {
             alert.speechEnOverride = formatEtaSpeech(qt.etaSeconds);
-            this.qtEtaAnnouncedAt = now;
           }
           out.push(alert);
         } else if (qtState === 'cooldown') out.push(makeAlert('qt_cooldown', 'INFO', '', null, now));
@@ -674,10 +668,13 @@ export class AlertEngine {
           && ((spd !== null && spd > 10) || (ra !== null && ra > 15)),
         '船門開啟', null, now, 2000, 30000);
 
-      // proximity_warning（碰撞警告）：prox annunciator major 才警告；放輪時抑制。
+      // proximity_warning（碰撞警告）：prox annunciator major 才警告；
+      // 放輪/已落地/低速（<=50 m/s，含機庫進出）一律抑制，不寫死站點清單。
       const prox = s.annunciators.prox;
       this.check(out, 'proximity_warning', 'CAUTION',
-        s.gearDown !== true && (prox === 'major_on' || prox === 'major_flashing'),
+        s.gearDown !== true && s.isLanded !== true
+          && (s.speedMps === null || s.speedMps > 50)
+          && (prox === 'major_on' || prox === 'major_flashing'),
         '碰撞警告（PROX）', null, now, 300, 10000, { titleEn: 'COLLISION ALERT' });
 
       // 座艙狀態變化 callout（欄位存在才觸發，首次觀測不播報）
@@ -790,16 +787,19 @@ export class AlertEngine {
     }
     // engines_still_on：船上快取落地/引擎狀態；落地且引擎未關時下船提醒。
     if (snapshot.inShip === true) {
-      this.lastLandedInShip = s.isLanded;
+      // 離座過渡幀欄位常變 null：只以非 null 值更新快取，永不以 null
+      // 覆寫（否則下船邊緣判定失效）。清除只發生在 reset/換船/gated/
+      // 下船邊緣處理後。
+      if (s.isLanded !== null) this.lastLandedInShip = s.isLanded;
       const engineSubs = s.subsystems.filter((sub) =>
         /引擎|engines?|thrusters?/i.test(sub.name ?? ''));
       const thr = s.annunciators.thr;
-      if ((thr !== null && thr !== 'off') || engineSubs.some((sub) => sub.on === true)) {
-        this.lastEnginesOnInShip = true;
-      } else if (thr === 'off' || engineSubs.some((sub) => sub.on === false)) {
-        this.lastEnginesOnInShip = false;
-      } else {
-        this.lastEnginesOnInShip = null;
+      if (thr !== null || engineSubs.some((sub) => sub.on !== null)) {
+        if ((thr !== null && thr !== 'off') || engineSubs.some((sub) => sub.on === true)) {
+          this.lastEnginesOnInShip = true;
+        } else if (thr === 'off' || engineSubs.some((sub) => sub.on === false)) {
+          this.lastEnginesOnInShip = false;
+        }
       }
     }
     if (this.prevInShip === true && snapshot.inShip === false) {
