@@ -1915,8 +1915,14 @@ button.bb-btn:disabled { opacity: 0.72; }
 /* Page wrapper: edit bar (edit mode only) above the fit grid; locked mode
    is a transparent flex column so the one-screen fit is unchanged. */
 .grid-page {
-  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  display: flex; flex-direction: column; min-height: 0;
   gap: 6px;
+}
+/* One-screen height only where fit-mode applies; short >=640px
+   viewports keep natural height and scroll cleanly. */
+@media (min-width: 1024px) and (min-height: 700px),
+       (min-width: 640px) and (min-height: 900px) {
+  .grid-page { height: 100%; }
 }
 .grid-page > .grid-canvas { flex: 1 1 auto; min-height: 0; }
 .grid-canvas { position: relative; }
@@ -1924,8 +1930,12 @@ button.bb-btn:disabled { opacity: 0.72; }
   position: relative; min-width: 0; min-height: 0;
   display: flex; z-index: 1;
 }
-.grid-item > * { flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; }
-.grid-canvas-compact .grid-item > * { height: 100%; }
+.grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
+  flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%;
+}
+.grid-canvas-compact .grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
+  height: 100%;
+}
 /* Inner deck buttons fill their snapped cell. */
 .power-core-deck.grid-canvas .bb-btn { height: 100%; }
 .emote-grid.grid-canvas .emote-slot-card { height: 100%; min-height: 0; }
@@ -2030,7 +2040,9 @@ button.bb-btn:disabled { opacity: 0.72; }
     grid-row: auto !important;
   }
   .grid-page { height: auto; }
-  .grid-canvas-compact .grid-item > * { height: auto; }
+  .grid-canvas-compact .grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
+    height: auto;
+  }
   .emote-grid.grid-canvas .emote-slot-card { min-height: 40px; }
 }
 

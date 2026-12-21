@@ -361,6 +361,43 @@ describe('wolf.css grid hygiene', () => {
     expect(compact).toContain('grid-row: auto !important');
   });
 
+
+  it('Review Round 1: grid-page height only inside fit-mode media query', () => {
+    const base = css.slice(css.indexOf('.grid-page {'));
+    expect(base.slice(0, base.indexOf('}'))).not.toContain('height: 100%');
+    expect(css).toContain(
+      '@media (min-width: 1024px) and (min-height: 700px),\n'
+      + '       (min-width: 640px) and (min-height: 900px) {\n'
+      + '  .grid-page { height: 100%; }',
+    );
+  });
+
+  it('Review Round 1: grid-item child sizing excludes edit chrome', () => {
+    expect(css).not.toContain('.grid-item > * {');
+    expect(css).toContain(
+      '.grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize)',
+    );
+    expect(css).toContain(
+      '.grid-canvas-compact .grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize)',
+    );
+  });
+
+  it('Review Round 1: preview clamp, no-op drag skip, keyboard suppression', () => {
+    const src = readFileSync(
+      new URL('../src/renderer/mfd/GridCanvas.tsx', import.meta.url), 'utf8',
+    );
+    // Ghost size clamped against remaining tracks after position clamp.
+    expect(src).toContain('Math.min(rect.w, spec.cols - x)');
+    expect(src).toContain('Math.min(rect.h, rows - y)');
+    expect(src).toContain('valid: result.ok');
+    // Plain click without cell movement commits nothing.
+    expect(src).toContain('if (dx === 0 && dy === 0) return;');
+    // Space/Enter blocked for focused inner buttons in compact edit mode,
+    // edit chrome targets exempt.
+    expect(src).toContain('onKeyDownCapture');
+    expect(src).toContain("e.key !== ' ' && e.key !== 'Enter'");
+  });
+
   it('preserves legacy selectors asserted by prior tasks', () => {
     expect(css).toContain('.grid-3.ship-fit > .panel.flight-panel { grid-column: auto; }');
     expect(css).toContain('.grid-3.ship-fit > .panel.cockpit-panel { grid-column: 1 / -1; }');

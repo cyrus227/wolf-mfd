@@ -102,13 +102,15 @@ export function GridCanvas({
     const drag = dragRef.current;
     if (!drag) return;
     const { result, rect } = computeResult(drag, e.clientX, e.clientY);
+    // Clamp the ghost fully into the grid for display (position first,
+    // then size against the remaining tracks) so out-of-bounds hover
+    // never creates implicit CSS grid tracks; validity uses raw rect.
+    const x = Math.max(0, Math.min(rect.x, spec.cols - 1));
+    const y = Math.max(0, Math.min(rect.y, rows - 1));
     setPreview({
-      id: drag.id,
-      // Clamp the ghost into the grid for display; validity uses raw rect.
-      x: Math.max(0, Math.min(rect.x, spec.cols - 1)),
-      y: Math.max(0, Math.min(rect.y, rows - 1)),
-      w: Math.max(1, Math.min(rect.w, spec.cols)),
-      h: Math.max(1, Math.min(rect.h, rows)),
+      id: drag.id, x, y,
+      w: Math.max(1, Math.min(rect.w, spec.cols - x)),
+      h: Math.max(1, Math.min(rect.h, rows - y)),
       valid: result.ok,
     });
   };
@@ -118,6 +120,11 @@ export function GridCanvas({
     dragRef.current = null;
     setPreview(null);
     if (!drag || !commit) return;
+    // A plain click (no cell movement) must not commit a no-op layout
+    // update / settings write.
+    const dx = Math.round((e.clientX - drag.startClientX) / drag.cellW);
+    const dy = Math.round((e.clientY - drag.startClientY) / drag.cellH);
+    if (dx === 0 && dy === 0) return;
     const { result } = computeResult(drag, e.clientX, e.clientY);
     if (result.ok) onChange(result.items);
   };
@@ -162,6 +169,14 @@ export function GridCanvas({
             } : undefined}
             onContextMenuCapture={editMode && compact ? (e) => {
               e.preventDefault(); e.stopPropagation();
+            } : undefined}
+            onKeyDownCapture={editMode && compact ? (e) => {
+              // Focused inner buttons must not trigger via Space/Enter
+              // while editing; edit chrome keeps keyboard activation.
+              if (e.key !== ' ' && e.key !== 'Enter') return;
+              const action = (e.target as HTMLElement)
+                .closest?.('[data-grid-action]')?.getAttribute('data-grid-action');
+              if (!action) { e.preventDefault(); e.stopPropagation(); }
             } : undefined}
             onPointerMove={editMode ? onPointerMove : undefined}
             onPointerUp={editMode ? (e) => endDrag(e, true) : undefined}
