@@ -1,0 +1,20 @@
+file,category,text
+aligning.mp3,modular_state,aligning
+cooldown.mp3,modular_state,cooldown
+high_g.mp3,modular_subject,High G
+doors_open.mp3,phrase,Warning. Ship doors are open.
+armistice_left.mp3,phrase,Leaving armistice zone.
+death_onfoot_1.mp3,phrase,Vital signs lost. Enjoy the hospital gown.
+death_onfoot_2.mp3,phrase,Operator down. Back to the medbay.
+death_onfoot_3.mp3,phrase,Snake? Snake? Snaaaaake!
+death_onship_1.mp3,phrase,Vessel lost. Filing an insurance claim.
+death_onship_2.mp3,phrase,Ship destroyed. Hope you had insurance.
+death_onship_3.mp3,phrase,Catastrophic failure 404. Ship not found.
+systems_online.mp3,phrase,Systems online.
+missile_lock.mp3,phrase,Missile lock.
+landing_gear_deployed.mp3,phrase,Landing gear deployed.
+landing_gear_retracted.mp3,phrase,Landing gear retracted.
+mode_scm.mp3,phrase,S C M mode.
+mode_nav.mp3,phrase,Nav mode.
+quantum_ready.mp3,phrase,Quantum ready.
+quantum_active.mp3,phrase,Quantum jump active.
