@@ -7,9 +7,11 @@ import { VoiceSection } from './settings/VoiceSection';
 import { ThresholdsShipSection } from './settings/ThresholdsShipSection';
 import { ConnectionSection } from './settings/ConnectionSection';
 import { CollapsiblePanel } from './settings/CollapsiblePanel';
+import { HelpTip } from './settings/HelpTip';
 
+// TASK-010H3: 7 panels; updater moved to the title-bar version badge popup.
 type SettingsPanelId =
-  | 'updater' | 'debug' | 'simulator' | 'voice'
+  | 'debug' | 'simulator' | 'voice'
   | 'thresholds' | 'shipData' | 'window' | 'connection';
 
 export function SettingsView({ state, update }: {
@@ -17,13 +19,10 @@ export function SettingsView({ state, update }: {
   update: (partial: Partial<AppSettings>) => void;
 }) {
   const s = state.settings;
-  // 8 面板預設摺疊；Updater 有更新/相依變更、Simulator 啟用時自動展開。
+  // 7 面板預設摺疊；Simulator 啟用時自動展開。
   // 自動展開只在條件變化時觸發，使用者手動摺疊後不會被輪詢強制重開。
-  const updaterNeedsAttention = state.updater.state !== 'up-to-date'
-    || state.updater.dependenciesChanged;
   const simulatorActive = s.simulatorScenario !== null;
   const [openPanels, setOpenPanels] = useState<Record<SettingsPanelId, boolean>>(() => ({
-    updater: updaterNeedsAttention,
     debug: false,
     simulator: simulatorActive,
     voice: false,
@@ -32,11 +31,6 @@ export function SettingsView({ state, update }: {
     window: false,
     connection: false,
   }));
-  useEffect(() => {
-    if (updaterNeedsAttention) {
-      setOpenPanels((prev) => (prev.updater ? prev : { ...prev, updater: true }));
-    }
-  }, [updaterNeedsAttention]);
   useEffect(() => {
     if (simulatorActive) {
       setOpenPanels((prev) => (prev.simulator ? prev : { ...prev, simulator: true }));
@@ -47,7 +41,7 @@ export function SettingsView({ state, update }: {
     onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
   });
   const setAllPanels = (open: boolean) => setOpenPanels({
-    updater: open, debug: open, simulator: open, voice: open,
+    debug: open, simulator: open, voice: open,
     thresholds: open, shipData: open, window: open, connection: open,
   });
   return (
@@ -57,12 +51,11 @@ export function SettingsView({ state, update }: {
         <button type="button" className="btn" onClick={() => setAllPanels(false)}>全部摺疊</button>
       </div>
 
-      <UpdaterDebugSection updater={state.updater} snapshot={state.snapshot}
-        updaterPanel={panel('updater')} debugPanel={panel('debug')} />
+      <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug')} />
 
       <CollapsiblePanel title="模擬器 SIMULATOR" {...panel('simulator')}>
         <div className="setting-row">
-          <label>模擬情境<small>啟動預設關閉、不自動恢復；手動啟用僅本次執行有效，模擬資料不寫入紀錄、不經橋接外送</small></label>
+          <label>模擬情境 <HelpTip text="啟動預設關閉、不自動恢復；手動啟用僅本次執行有效，模擬資料不寫入紀錄、不經橋接外送" /></label>
           <select
             value={s.simulatorScenario ?? ''}
             onChange={(e) => {
@@ -91,7 +84,7 @@ export function SettingsView({ state, update }: {
 
       <CollapsiblePanel title="視窗 / 疊加層 / 系統列" {...panel('window')}>
         <div className="setting-row">
-          <label>主螢幕關鍵警告疊加層<small>僅 CRITICAL 顯示、點擊穿透、不搶焦點；需遊戲 Borderless。Ctrl+Shift+T 測試</small></label>
+          <label>主螢幕關鍵警告疊加層 <HelpTip text="僅 CRITICAL 顯示、點擊穿透、不搶焦點；需遊戲 Borderless。Ctrl+Shift+T 測試。副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。" /></label>
           <input type="checkbox" checked={s.overlayEnabled} onChange={(e) => update({ overlayEnabled: e.target.checked })} />
           <button className="btn" onClick={() => void window.mfdApi?.testOverlay()}>測試警報</button>
         </div>
@@ -114,12 +107,12 @@ export function SettingsView({ state, update }: {
             onChange={(e) => update({ autoWakeOnTelemetry: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>飛行階段聚焦（Spotlight）<small>依飛行階段強調相關面板、其餘變暗；版面不移動</small></label>
+          <label>飛行階段聚焦（Spotlight）<HelpTip text="依飛行階段強調相關面板、其餘變暗；版面不移動" /></label>
           <input type="checkbox" checked={s.flightSpotlight}
             onChange={(e) => update({ flightSpotlight: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>手動標記全域快捷鍵<small>標記此刻前後 3 分鐘黑盒子紀錄；預設關閉</small></label>
+          <label>手動標記全域快捷鍵 <HelpTip text="標記此刻前後 3 分鐘黑盒子紀錄；預設關閉" /></label>
           <select value={s.markMomentHotkey}
             onChange={(e) => update({
               markMomentHotkey: e.target.value as AppSettings['markMomentHotkey'],
@@ -129,7 +122,6 @@ export function SettingsView({ state, update }: {
             ))}
           </select>
         </div>
-        <p className="note">副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。</p>
       </CollapsiblePanel>
 
       <ConnectionSection settings={s} connection={state.connection}

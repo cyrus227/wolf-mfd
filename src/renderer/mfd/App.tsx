@@ -13,11 +13,31 @@ import { ShipMfdView } from './ShipMfdView';
 import { SuitHudView } from './SuitHudView';
 import { RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
+import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
 import { WebsiteView } from './WebsiteView';
 import { ControlsView } from './ControlsView';
 import wolfIcon from '../assets/wolf-icon.png';
 
 type Tab = 'auto' | 'ship' | 'suit' | 'controls' | 'recorder' | 'website' | 'settings';
+
+// TASK-010H3: clickable title-bar version badge; amber + arrow when an
+// update is available / awaiting dependency confirmation. Opens the
+// updater popup (formerly a Settings panel).
+export function VersionBadge({ hasUpdate, open, onToggle }: {
+  hasUpdate: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button type="button"
+      className={`app-version-btn${hasUpdate ? ' has-update' : ''}`}
+      aria-haspopup="dialog" aria-expanded={open}
+      title={hasUpdate ? '有新版可用，點擊查看更新' : '點擊查看更新'}
+      onClick={onToggle}>
+      v{APP_VERSION}{hasUpdate ? ' ↑' : ''}
+    </button>
+  );
+}
 
 const fallbackState = (): AppState => ({
   snapshot: emptySnapshot(),
@@ -52,6 +72,23 @@ export function App() {
   useEffect(() => { document.title = APP_TITLE; }, []);
   const [state, setState] = useState<AppState>(fallbackState);
   const [tab, setTab] = useState<Tab>('auto');
+  const [updaterOpen, setUpdaterOpen] = useState(false);
+  useEffect(() => {
+    if (!updaterOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (!el?.closest?.('.updater-popup, .app-version-btn')) setUpdaterOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUpdaterOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [updaterOpen]);
   const [markFeedback, setMarkFeedback] = useState('');
   const markTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const doMarkMoment = async () => {
@@ -114,6 +151,8 @@ export function App() {
   ], []);
 
   const switchTab = (id: Tab) => setTab(id);
+  const hasUpdate = state.updater.state === 'available'
+    || state.updater.state === 'needs-dependency-confirm';
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
   return (
     <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>
@@ -121,16 +160,22 @@ export function App() {
         <div className="brand">
           <img className="brand-mark" src={wolfIcon} alt="Wolf MFD" />
           <div>
-            <h1>WOLF MFD <span className="app-version">v{APP_VERSION}</span></h1>
+            <h1>WOLF MFD <VersionBadge hasUpdate={hasUpdate} open={updaterOpen}
+              onToggle={() => setUpdaterOpen((v) => !v)} /></h1>
             <small>TELEMETRY · STAR CITIZEN</small>
           </div>
         </div>
-        {(state.updater.state === 'available' || state.updater.state === 'needs-dependency-confirm') && (
-          <button type="button" className="btn" title={state.updater.notes || state.updater.message}
-            style={{ color: 'var(--amber)', borderColor: 'var(--amber)' }}
-            onClick={() => switchTab('settings')}>
-            新版 v{state.updater.latestVersion} 更新
-          </button>
+        {updaterOpen && (
+          <div className="updater-popup" role="dialog" aria-label="更新 UPDATER">
+            <div className="updater-popup-head">
+              <h2>更新 UPDATER</h2>
+              <button type="button" className="updater-popup-close" aria-label="關閉"
+                onClick={() => setUpdaterOpen(false)}>
+                <X size={14} />
+              </button>
+            </div>
+            <UpdaterPopupContent updater={state.updater} />
+          </div>
         )}
         {snap.source === 'grpc' && snap.connected ? (
           <span className="conn-dot ok" role="img" aria-label="gRPC connected"

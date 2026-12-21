@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { AppSettings, AppState, DEFAULT_THRESHOLDS, Thresholds } from '../../../shared/types';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
+import { HelpTip } from './HelpTip';
 
 const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[] = [
   { key: 'shieldLowPercent', label: '護盾偏低門檻 %' },
@@ -63,7 +64,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
 
         <h2 className="panel-subhead">跨船型專屬門檻 PER-SHIP PROFILE</h2>
         <div className="setting-row">
-          <label>船名<small>目前偵測：{shipName ?? '--'}；無專屬設定時回退全域預設</small></label>
+          <label>船名 <HelpTip text="無專屬設定時回退全域預設" /><small>目前偵測：{shipName ?? '--'}</small></label>
           <input type="text" value={profileShip} placeholder="例：Cutlass Black"
             onChange={(e) => setProfileShip(e.target.value)} className="text-input-md" />
         </div>
@@ -92,7 +93,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
 
       <CollapsiblePanel title="艦船資料集 / 煞車模型 SHIP DATA" {...shipDataPanel}>
         <div className="setting-row">
-          <label>船型手動覆寫<small>自動偵測：{shipName ?? '--'}；覆寫後煞車模型固定用所選船型</small></label>
+          <label>船型手動覆寫 <HelpTip text="覆寫後煞車模型固定用所選船型" /><small>自動偵測：{shipName ?? '--'}</small></label>
           <select value={s.shipOverrideName} className="select-wide"
             onChange={(e) => update({ shipOverrideName: e.target.value })}>
             <option value="">自動偵測</option>
@@ -102,7 +103,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
           </select>
         </div>
         <div className="setting-row">
-          <label>資料集狀態<small>
+          <label>資料集狀態 <HelpTip text="煞車模型：有效減速度 = 資料集加速度 × 70% 安全係數；來源未提供垂直加速度時以 retro 保守估算並在 MFD 標示。估算非保證，貨物質量與實際操作都會影響結果。" /><small>
             patch {shipData.patch ?? '--'} · {shipData.shipCount} 艘（{shipData.withDecelCount} 艘有減速資料）
             · 抓取 {shipData.fetchedAt || '--'}
             {shipData.latestPatch ? ` · SCMDB 最新 LIVE ${shipData.latestPatch}` : ''}
@@ -114,14 +115,10 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
           </button>
         </div>
         <div className="setting-row">
-          <label>資料集更新 URL<small>遠端 JSON（同 schema）；留空只提示有新 patch、沿用內建。以 SCMDB 最新 LIVE patch 觸發，忽略 build 號</small></label>
+          <label>資料集更新 URL <HelpTip text="遠端 JSON（同 schema）；留空只提示有新 patch、沿用內建。以 SCMDB 最新 LIVE patch 觸發，忽略 build 號" /></label>
           <input type="text" value={s.shipDataUpdateUrl} placeholder="https://…/shipData.json" className="text-input-lg mono-input"
             onChange={(e) => update({ shipDataUpdateUrl: e.target.value })} />
         </div>
-        <p className="note">
-          煞車模型：有效減速度 = 資料集加速度 × 70% 安全係數；來源未提供垂直加速度時以 retro 保守估算並在 MFD 標示。
-          估算非保證，貨物質量與實際操作都會影響結果。
-        </p>
       </CollapsiblePanel>
     </>
   );
