@@ -1910,3 +1910,142 @@ button.bb-btn:disabled { opacity: 0.72; }
   .help-tip-btn, .help-tip-popover, .app-version-btn,
   .updater-popup-close, .cue-play-btn { transition: none; }
 }
+
+/* ===== TASK-010J grid-snapping layout (Ship/Suit outer + inner decks) ===== */
+/* Page wrapper: edit bar (edit mode only) above the fit grid; locked mode
+   is a transparent flex column so the one-screen fit is unchanged. */
+.grid-page {
+  display: flex; flex-direction: column; min-height: 0;
+  gap: 6px;
+}
+/* One-screen height only where fit-mode applies; short >=640px
+   viewports keep natural height and scroll cleanly. */
+@media (min-width: 1024px) and (min-height: 700px),
+       (min-width: 640px) and (min-height: 900px) {
+  .grid-page { height: 100%; }
+}
+.grid-page > .grid-canvas { flex: 1 1 auto; min-height: 0; }
+.grid-canvas { position: relative; }
+.grid-item {
+  position: relative; min-width: 0; min-height: 0;
+  display: flex; z-index: 1;
+}
+.grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
+  flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%;
+}
+.grid-canvas-compact .grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
+  height: 100%;
+}
+/* Inner deck buttons fill their snapped cell. */
+.power-core-deck.grid-canvas .bb-btn { height: 100%; }
+.emote-grid.grid-canvas .emote-slot-card { height: 100%; min-height: 0; }
+
+/* Snap guides behind items while editing. */
+.grid-guides {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--hairline) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--hairline) 1px, transparent 1px);
+  background-size:
+    calc(100% / var(--grid-cols, 12)) calc(100% / var(--grid-rows, 12));
+}
+.grid-editing .grid-item { outline: 1px dashed var(--cyan-line); outline-offset: -1px; }
+
+/* Drag ghost preview: cyan when the drop commits, crit when rejected. */
+.grid-preview-valid, .grid-preview-invalid {
+  z-index: 4; pointer-events: none; border-radius: 2px; min-width: 0; min-height: 0;
+}
+.grid-preview-valid {
+  border: 1px solid var(--cyan); background: var(--cyan-soft);
+}
+.grid-preview-invalid {
+  border: 1px solid var(--crit); background: rgba(255, 66, 66, 0.14);
+}
+
+/* Per-item edit chrome: grip (top-left), hide (top-right), resize (SE). */
+.grid-grip, .grid-hide, .grid-resize {
+  position: absolute; z-index: 5; padding: 0;
+  display: grid; place-items: center;
+  background: var(--surface-elevated); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.grid-grip { top: 3px; left: 3px; width: 22px; height: 22px; cursor: grab; touch-action: none; }
+.grid-grip:active { cursor: grabbing; }
+.grid-hide { top: 3px; right: 3px; width: 22px; height: 22px; cursor: pointer; }
+.grid-resize {
+  right: 3px; bottom: 3px; width: 16px; height: 16px; cursor: se-resize;
+  touch-action: none;
+  background:
+    linear-gradient(135deg, transparent 55%, var(--cyan-line) 55%, var(--cyan-line) 65%,
+      transparent 65%, transparent 78%, var(--cyan) 78%, var(--cyan) 88%, transparent 88%),
+    var(--surface-elevated);
+}
+.grid-grip:hover, .grid-hide:hover, .grid-resize:hover {
+  color: var(--cyan); border-color: var(--cyan-line);
+}
+.grid-grip:active, .grid-hide:active, .grid-resize:active { background: var(--cyan-soft); }
+.grid-grip:focus-visible, .grid-hide:focus-visible, .grid-resize:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.grid-canvas-compact .grid-grip, .grid-canvas-compact .grid-hide {
+  width: 16px; height: 16px; top: 2px;
+}
+.grid-canvas-compact .grid-grip { left: 2px; }
+.grid-canvas-compact .grid-hide { right: 2px; }
+.grid-canvas-compact .grid-resize { width: 12px; height: 12px; right: 2px; bottom: 2px; }
+
+/* Top edit bar + hidden-widget restore chips. */
+.grid-edit-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 5px 8px; flex: none;
+  background: var(--surface-panel); border: 1px solid var(--hairline);
+  border-radius: 2px;
+}
+.grid-edit-orientation {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em;
+  color: var(--cyan); white-space: nowrap;
+}
+.grid-edit-spacer { flex: 1 1 auto; }
+.grid-edit-btn { padding: 4px 10px; font-size: 12px; }
+.grid-edit-done { color: var(--cyan); border-color: var(--cyan-line); }
+.grid-restore-row {
+  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; flex: none;
+}
+.grid-restore-chip {
+  padding: 3px 8px; font-family: var(--font-ui); font-size: 11.5px;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px dashed var(--hairline-strong); border-radius: 2px; cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.grid-restore-chip:hover:not(:disabled) { color: var(--cyan); border-color: var(--cyan-line); }
+.grid-restore-chip:active:not(:disabled) { background: var(--cyan-soft); }
+.grid-restore-chip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.grid-restore-chip:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Topbar Lock/Edit toggle. */
+.topbar .grid-lock-btn.active {
+  color: var(--cyan); border-color: var(--cyan-line); background: var(--cyan-soft);
+}
+
+/* Compact <640px: single-column stacked scrolling, never clip. Inline
+   grid placement from the snapping engine is overridden here. */
+@media (max-width: 639px) {
+  .content .grid-canvas {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: none !important;
+  }
+  .content .grid-canvas > .grid-item {
+    grid-column: auto !important;
+    grid-row: auto !important;
+  }
+  .grid-page { height: auto; }
+  .grid-canvas-compact .grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
+    height: auto;
+  }
+  .emote-grid.grid-canvas .emote-slot-card { min-height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-grip, .grid-hide, .grid-resize, .grid-restore-chip { transition: none; }
+}

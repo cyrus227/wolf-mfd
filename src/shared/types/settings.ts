@@ -1,6 +1,11 @@
 import type { Nullable } from './common';
 import type { SimulatorScenario } from './telemetry';
 import { DEFAULT_OFF_CUES, GAME_DUPLICATED_CUES, VOICE_CUES } from './alerts';
+import {
+  LayoutProfilesSettings, sanitizeLayoutProfiles,
+} from '../gridLayout';
+
+export type { LayoutProfilesSettings } from '../gridLayout';
 
 // ---------- 設定 ----------
 
@@ -114,6 +119,8 @@ export interface AppSettings {
   actionsEnabled: boolean;
   /** Suit HUD 12 槽 Emote 卡：actionName 或標籤（如 'Salute'）；null = 空槽。 */
   emoteSlots: (string | null)[];
+  /** Grid-snapping 版面 profile：直式/橫式各自保存（TASK-010J）。 */
+  layoutProfiles: LayoutProfilesSettings;
 }
 
 export const DEFAULT_EMOTE_SLOTS: (string | null)[] = [
@@ -169,6 +176,7 @@ export function defaultSettings(): AppSettings {
     bridgeToken: '',
     actionsEnabled: true,
     emoteSlots: [...DEFAULT_EMOTE_SLOTS],
+    layoutProfiles: { portrait: {}, landscape: {} },
   };
 }
 
@@ -248,6 +256,9 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     actionsEnabled: typeof partial.actionsEnabled === 'boolean'
       ? partial.actionsEnabled : base.actionsEnabled,
     emoteSlots: normalizeEmoteSlots(partial.emoteSlots),
+    // 版面 profile 嚴格 sanitize：只接受 portrait/landscape 與合法
+    // LayoutPageId，逐頁以 gridLayout 引擎驗證，永不 spread 原始值。
+    layoutProfiles: sanitizeLayoutProfiles(partial.layoutProfiles),
   };
 }
 

@@ -6,8 +6,13 @@ import {
   Trash2, Utensils,
 } from 'lucide-react';
 import {
-  AppState, EMPTY_ACTIONS_STATE, fmtNum, Thresholds,
+  AppSettings, AppState, EMPTY_ACTIONS_STATE, fmtNum, Thresholds,
 } from '../../shared/types';
+import {
+  GridItemLayout, LayoutPageId, OrientationKey, getGridSpec,
+  resetLayoutPages, resolvePageLayout, restoreGridItem, withLayoutPage,
+} from '../../shared/gridLayout';
+import { GridCanvas, GridEditBar } from './GridCanvas';
 import {
   formatEmoteLabel, isControlButtonEnabled, isEmoteAction, isGameMenuBlocked,
 } from '../../shared/actionsCatalog';
@@ -246,7 +251,17 @@ export function availablePopupEmotes(
     && !assignedLabels.has(formatEmoteLabel(a.actionName).toLowerCase()));
 }
 
-export function SuitHudView({ state }: { state: AppState }) {
+export interface SuitHudViewProps {
+  state: AppState;
+  editMode?: boolean;
+  orientation?: OrientationKey;
+  onUpdateSettings?: (partial: Partial<AppSettings>) => void;
+  onExitEdit?: () => void;
+}
+
+export function SuitHudView({
+  state, editMode = false, orientation = 'portrait', onUpdateSettings, onExitEdit,
+}: SuitHudViewProps) {
   const snap = state.snapshot;
   const c = snap.character;
   const e = snap.environment;
@@ -306,8 +321,70 @@ export function SuitHudView({ state }: { state: AppState }) {
   const estimateSub = (minutes: number | null) => (
     minutes === null ? undefined : `${Math.floor(minutes)}m`
   );
-  return (
-    <div className="grid-2 fit-page suit-fit">
+
+  // TASK-010J grid-snapping layout (outer panels + inner 12-slot emotes).
+  const profiles = state.settings.layoutProfiles;
+  const suitItems = resolvePageLayout(profiles, orientation, 'suit');
+  const emoteItems = resolvePageLayout(profiles, orientation, 'suitEmotes');
+  const commitLayout = (page: LayoutPageId, items: GridItemLayout[]) => {
+    onUpdateSettings?.({
+      layoutProfiles: withLayoutPage(profiles, orientation, page, items),
+    });
+  };
+  const suitLabels: Record<string, string> = {
+    vitals: 'SUIT VITALS 生理', env: 'ENVIRONMENT 環境',
+  };
+  const emoteLabels: Record<string, string> = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => {
+      const slotValue = emoteSlots[i] ?? null;
+      const action = resolveEmoteSlot(slotValue, emotes);
+      const label = action
+        ? formatEmoteLabel(action.actionName)
+        : slotValue ? formatEmoteLabel(slotValue) : `槽位 ${i + 1}`;
+      return [`slot-${i}`, label];
+    }),
+  );
+  const emoteNode = (i: number): React.ReactNode => {
+    const slotValue = emoteSlots[i] ?? null;
+    const action = resolveEmoteSlot(slotValue, emotes);
+    const label = action
+      ? formatEmoteLabel(action.actionName)
+      : slotValue ? formatEmoteLabel(slotValue) : null;
+    const enabled = action !== null && isControlButtonEnabled({
+      actionsEnabled: state.settings.actionsEnabled === true,
+      source: snap.source,
+      gameMenuBlocked: isGameMenuBlocked({
+        gameState: snap.gameState, source: snap.source,
+      }),
+      action,
+    }) && !emoteBusy;
+    return (
+      <button type="button"
+        className={`emote-slot-card${label ? '' : ' emote-slot-empty'}`
+          + `${slotValue && !action ? ' emote-slot-unresolved' : ''}`
+          + `${action !== null && !enabled ? ' emote-slot-disabled' : ''}`}
+        aria-disabled={action !== null && !enabled}
+        title={label ?? '指定 Emote（右鍵選單）'}
+        aria-label={label ?? `空槽位 ${i + 1}`}
+        onClick={() => {
+          if (action) {
+            setPopupSlot(null);
+            if (enabled) void triggerEmote(action.actionName);
+          } else {
+            setPopupSlot(popupSlot === i ? null : i);
+          }
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setPopupSlot(i);
+        }}>
+        {label ? <EmoteIcon label={label} /> : <Plus size={18} aria-hidden="true" />}
+        <span className="emote-slot-label">{label ?? '--'}</span>
+      </button>
+    );
+  };
+  const panels: Record<string, React.ReactNode> = {
+    vitals: (
       <section className={`panel vitals-panel${spot('vitals')}`}>
         <h2><Activity size={15} /> SUIT VITALS</h2>
         <div className="ecg-row">
@@ -337,51 +414,15 @@ export function SuitHudView({ state }: { state: AppState }) {
           <ThermometerGauge label="BODY" value={c.bodyTempC} min={30} max={42}
             color={bodyTemp.color} className={bodyTemp.className} />
         </div>
-        {(emotes.length > 0
+        {(emotes.length > 0 || editMode
           || (snap.source === 'grpc' && actionsState.available)) && (
           <div className="emote-section">
             <div className="label">EMOTES</div>
-            <div className="emote-grid">
-              {Array.from({ length: 12 }, (_, i) => {
-                const slotValue = emoteSlots[i] ?? null;
-                const action = resolveEmoteSlot(slotValue, emotes);
-                const label = action
-                  ? formatEmoteLabel(action.actionName)
-                  : slotValue ? formatEmoteLabel(slotValue) : null;
-                const enabled = action !== null && isControlButtonEnabled({
-                  actionsEnabled: state.settings.actionsEnabled === true,
-                  source: snap.source,
-                  gameMenuBlocked: isGameMenuBlocked({
-                    gameState: snap.gameState, source: snap.source,
-                  }),
-                  action,
-                }) && !emoteBusy;
-                return (
-                  <button key={i} type="button"
-                    className={`emote-slot-card${label ? '' : ' emote-slot-empty'}`
-                      + `${slotValue && !action ? ' emote-slot-unresolved' : ''}`
-                      + `${action !== null && !enabled ? ' emote-slot-disabled' : ''}`}
-                    aria-disabled={action !== null && !enabled}
-                    title={label ?? '指定 Emote（右鍵選單）'}
-                    aria-label={label ?? `空槽位 ${i + 1}`}
-                    onClick={() => {
-                      if (action) {
-                        setPopupSlot(null);
-                        if (enabled) void triggerEmote(action.actionName);
-                      } else {
-                        setPopupSlot(popupSlot === i ? null : i);
-                      }
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setPopupSlot(i);
-                    }}>
-                    {label ? <EmoteIcon label={label} /> : <Plus size={18} aria-hidden="true" />}
-                    <span className="emote-slot-label">{label ?? '--'}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <GridCanvas compact className="emote-grid" ariaLabel="Emote slots"
+              spec={getGridSpec(orientation, 'suitEmotes')} items={emoteItems}
+              editMode={editMode} labels={emoteLabels}
+              onChange={(items) => commitLayout('suitEmotes', items)}
+              renderItem={(item) => emoteNode(Number(item.id.replace('slot-', '')))} />
             {popupSlot !== null && (
               <div className="emote-popup" role="menu"
                 aria-label={`槽位 ${popupSlot + 1} Emote 選單`}>
@@ -425,7 +466,8 @@ export function SuitHudView({ state }: { state: AppState }) {
           </div>
         )}
       </section>
-
+    ),
+    env: (
       <section className={`panel env-panel${spot('env')}`}>
         <h2><Thermometer size={15} /> ENVIRONMENT</h2>
         <div className="env-cluster">
@@ -462,6 +504,36 @@ export function SuitHudView({ state }: { state: AppState }) {
           </span>
         </div>
       </section>
+    ),
+  };
+  return (
+    <div className="grid-page">
+      {editMode && (
+        <GridEditBar orientation={orientation}
+          hidden={suitItems.filter((i) => i.hidden).map((i) => ({
+            id: i.id, label: suitLabels[i.id] ?? i.id,
+            canRestore: restoreGridItem(
+              suitItems, i.id, getGridSpec(orientation, 'suit'),
+            ).ok,
+          }))}
+          onRestore={(id) => {
+            const result = restoreGridItem(
+              suitItems, id, getGridSpec(orientation, 'suit'),
+            );
+            if (result.ok) commitLayout('suit', result.items);
+          }}
+          onReset={() => onUpdateSettings?.({
+            layoutProfiles: resetLayoutPages(
+              profiles, orientation, ['suit', 'suitEmotes'],
+            ),
+          })}
+          onExit={() => onExitEdit?.()} />
+      )}
+      <GridCanvas className="grid-2 fit-page suit-fit"
+        spec={getGridSpec(orientation, 'suit')} items={suitItems}
+        editMode={editMode} labels={suitLabels}
+        onChange={(items) => commitLayout('suit', items)}
+        renderItem={(item) => panels[item.id]} />
     </div>
   );
 }
