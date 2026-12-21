@@ -1,7 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Thermometer } from 'lucide-react';
-import { AppState, fmtNum, Thresholds } from '../../shared/types';
-import { VitalBar } from './components';
+import {
+  AppState, EMPTY_ACTIONS_STATE, fmtNum, Thresholds,
+} from '../../shared/types';
+import {
+  isControlButtonEnabled, isEmoteAction, isGameMenuBlocked,
+} from '../../shared/actionsCatalog';
+import { CircleDial, EnvArcGauge, ThermometerGauge } from './components';
+import { ActionButton } from './ActionButton';
 import { beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio } from '../../shared/ecg';
 import {
   SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
@@ -15,7 +21,7 @@ export function bodyTempState(
   if (tempC <= t.bodyTempCriticalLowC) return { className: 'crit-cold-glow' };
   if (tempC <= t.bodyTempLowC) return { color: 'var(--cold)' };
   if (tempC >= t.bodyTempCriticalHighC) return { className: 'crit-glow' };
-  if (tempC >= t.bodyTempHighC) return { color: 'var(--amber)' };
+  if (tempC >= t.bodyTempHighC) return { color: 'var(--warn)' };
   return {};
 }
 
@@ -157,77 +163,129 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
 }
 
 export function SuitHudView({ state }: { state: AppState }) {
-  const c = state.snapshot.character;
-  const e = state.snapshot.environment;
-  const est = state.snapshot.estimates;
+  const snap = state.snapshot;
+  const c = snap.character;
+  const e = snap.environment;
+  const est = snap.estimates;
   const t = state.settings.thresholds;
   const bodyTemp = bodyTempState(c.bodyTempC, t);
   const hrCrit = c.heartRateBpm !== null && c.heartRateBpm >= 160;
   const radCrit = e.radiation !== null && e.radiation > t.radiationHigh;
   const phase = resolveFlightPhase(
-    state.snapshot, inferFlightState(state.snapshot, false), t,
+    snap, inferFlightState(snap, false), t,
   );
   const suitPanels: SpotlightPanel[] = ['vitals', 'env'];
   const spot = (panel: SpotlightPanel) => spotlightClass(
     state.settings.flightSpotlight, phase, panel, suitPanels,
   );
+  const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
+  const emotes = actionsState.actions.filter((a) => isEmoteAction(a));
+  const [emoteBusy, setEmoteBusy] = useState(false);
+  const triggerEmote = async (actionName: string, confirmedHoldMs?: number) => {
+    if (emoteBusy) return;
+    setEmoteBusy(true);
+    try {
+      await window.mfdApi?.triggerAction({
+        actionName,
+        ...(confirmedHoldMs !== undefined ? { confirmedHoldMs } : {}),
+      });
+    } finally {
+      setEmoteBusy(false);
+    }
+  };
+  const estimateSub = (minutes: number | null) => (
+    minutes === null ? undefined : `${Math.floor(minutes)}m`
+  );
   return (
     <div className="grid-2 fit-page suit-fit">
       <section className={`panel vitals-panel${spot('vitals')}`}>
-        <h2><Activity size={15} /> 太空衣生理 SUIT VITALS</h2>
+        <h2><Activity size={15} /> SUIT VITALS</h2>
         <div className="ecg-row">
           <EcgCanvas bpm={c.heartRateBpm} />
           <div className="ecg-bpm">
-            <span className="label">心率 HEART RATE</span>
+            <span className="label">HEART RATE</span>
             <span className={`big-num${hrCrit ? ' crit-glow' : ''}`}
               style={hrCrit ? undefined : { color: ecgBpmColor(c.heartRateBpm) }}>
               {fmtNum(c.heartRateBpm)} <small>bpm</small>
             </span>
           </div>
         </div>
-        <VitalBar label="血量 HEALTH" value={c.healthPercent} warnBelow={50} critBelow={t.healthLowPercent} />
-        <VitalBar label="氧氣 OXYGEN" value={c.oxygenPercent} estimateMinutes={est.oxygenMinutes} warnBelow={t.oxygenLowPercent} critBelow={t.oxygenCriticalPercent} />
-        <VitalBar label="水分 HYDRATION" value={c.hydrationPercent} estimateMinutes={est.hydrationMinutes} warnBelow={t.hydrationLowPercent} critBelow={10} />
-        <VitalBar label="食物 NUTRITION" value={c.nutritionPercent} estimateMinutes={est.nutritionMinutes} warnBelow={t.nutritionLowPercent} critBelow={10} />
-        <div className="value-row"><span className="label">體溫 BODY TEMP</span>
-          <b className={bodyTemp.className} style={bodyTemp.color ? { color: bodyTemp.color } : undefined}>
-            {c.bodyTempC === null ? '--' : `${c.bodyTempC.toFixed(1)} °C`}
-          </b></div>
-        <p className="note">剩餘時間以滑動視窗線性回歸估算消耗速率；補給回升或無消耗時顯示 --，不做假精確預測。</p>
+        <div className="vitals-main">
+          <div className="vitals-dials">
+            <CircleDial label="HP" value={c.healthPercent}
+              warnBelow={50} critBelow={t.healthLowPercent} />
+            <CircleDial label="O2" value={c.oxygenPercent}
+              warnBelow={t.oxygenLowPercent} critBelow={t.oxygenCriticalPercent}
+              subtext={estimateSub(est.oxygenMinutes)} />
+            <CircleDial label="H2O" value={c.hydrationPercent}
+              warnBelow={t.hydrationLowPercent} critBelow={10}
+              subtext={estimateSub(est.hydrationMinutes)} />
+            <CircleDial label="FOOD" value={c.nutritionPercent}
+              warnBelow={t.nutritionLowPercent} critBelow={10}
+              subtext={estimateSub(est.nutritionMinutes)} />
+          </div>
+          <ThermometerGauge label="BODY" value={c.bodyTempC} min={30} max={42}
+            color={bodyTemp.color} className={bodyTemp.className} />
+        </div>
+        {emotes.length > 0 && (
+          <div className="emote-section">
+            <div className="label">EMOTES</div>
+            <div className="emote-grid">
+              {emotes.map((a) => {
+                const enabled = isControlButtonEnabled({
+                  actionsEnabled: state.settings.actionsEnabled === true,
+                  source: snap.source,
+                  gameMenuBlocked: isGameMenuBlocked({
+                    gameState: snap.gameState, source: snap.source,
+                  }),
+                  action: a,
+                }) && !emoteBusy;
+                return (
+                  <ActionButton key={a.actionName} actionName={a.actionName}
+                    className="emote-btn" disabled={!enabled}
+                    onTrigger={(name, confirmedHoldMs) => void triggerEmote(name, confirmedHoldMs)} />
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className={`panel env-panel${spot('env')}`}>
-        <h2><Thermometer size={15} /> 環境感測 ENVIRONMENT</h2>
-        <div className="value-row"><span className="label">重力 GRAVITY</span>
-          <b>{e.gravityG === null ? '--' : `${e.gravityG.toFixed(2)} G`}</b></div>
-        <div className="value-row"><span className="label">大氣壓 PRESSURE</span>
-          <b>{e.pressureKpa === null ? '--' : `${e.pressureKpa.toFixed(0)} kPa`}</b></div>
-        <div className="value-row"><span className="label">環境溫度 AMBIENT TEMP</span>
-          <b>
-            {e.ambientTempC === null ? '--' : `${e.ambientTempC.toFixed(0)} °C`}
-          </b></div>
-        <div className="value-row"><span className="label">輻射 RADIATION</span>
-          <b className={radCrit ? 'crit-glow' : undefined}>
-            {e.radiation === null ? '--' : e.radiation.toFixed(0)}{e.radiationLabel ? ` (${e.radiationLabel})` : ''}
-          </b></div>
+        <h2><Thermometer size={15} /> ENVIRONMENT</h2>
+        <div className="env-cluster">
+          <ThermometerGauge label="AMBIENT" value={e.ambientTempC} min={-50} max={60} />
+          <div className="env-arcs">
+            <EnvArcGauge label="GRAVITY" value={e.gravityG} unit="G"
+              min={0} max={3} decimals={2} />
+            <EnvArcGauge label="PRESSURE" value={e.pressureKpa} unit="kPa"
+              min={0} max={120} />
+            <EnvArcGauge label={e.radiationLabel ? `RAD ${e.radiationLabel}` : 'RAD'}
+              value={e.radiation} unit="RAD"
+              min={0} max={Math.max(1, t.radiationHigh * 2)} crit={radCrit} />
+          </div>
+          <div className={`breathable-lamp${e.breathableAtmosphere === null
+            ? ' lamp-null' : e.breathableAtmosphere ? ' lamp-ok' : ' lamp-toxic'}`}
+            role="status" aria-label={e.breathableAtmosphere === null
+              ? 'Breathable unknown' : e.breathableAtmosphere ? 'O2 OK' : 'TOXIC'}>
+            <span className="lamp-dot" aria-hidden="true" />
+            {e.breathableAtmosphere === null ? '--'
+              : e.breathableAtmosphere ? 'O2 OK' : 'TOXIC'}
+          </div>
+        </div>
         <div className="suit-status-strip">
           <span className={c.locomotion === 'eva' ? 'flag-badge flag-on' : c.locomotion ? 'flag-badge' : 'flag-badge flag-null'}>
             {c.locomotion === 'on_foot' ? 'ON FOOT' : c.locomotion === 'eva' ? 'EVA' : c.locomotion === 'seated' ? 'SEATED' : '--'}
-          </span>
-          <span className={e.breathableAtmosphere === null ? 'flag-badge flag-null'
-            : e.breathableAtmosphere ? 'flag-badge flag-ok' : 'flag-badge flag-warn'}>
-            {e.breathableAtmosphere === null ? '--' : e.breathableAtmosphere ? 'BREATHABLE' : 'NON-BREATHABLE'}
           </span>
           <span className="flag-badge">
             BDL{' '}
             <b className={c.intoxicationLevel !== null && c.intoxicationLevel >= 80 ? 'crit-glow' : undefined}
               style={c.intoxicationLevel !== null && c.intoxicationLevel >= 40 && c.intoxicationLevel < 80
-                ? { color: 'var(--amber)' } : undefined}>
+                ? { color: 'var(--warn)' } : undefined}>
               {c.intoxicationLevel === null ? '--' : `${Math.round(c.intoxicationLevel)}%`}
             </b>
           </span>
         </div>
-        <p className="note">缺欄位顯示 -- / N/A。輻射單位依 Telemetry 來源而定，未確認前僅顯示數值與來源標籤。</p>
       </section>
     </div>
   );

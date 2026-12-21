@@ -1349,3 +1349,213 @@ button.bb-btn:disabled { cursor: not-allowed; opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) {
   button.bb-btn, .control-strip-btn, .control-btn { transition: none; }
 }
+
+/* ===== TASK-010F M2 UI overhaul ===== */
+/* Portrait 50/50: flight | shield on top, cockpit full-width below.
+   Overrides MASTER.md §4 portrait row order per spec. */
+@media (min-width: 640px) and (max-width: 1159px) {
+  .grid-3.ship-fit {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .grid-3.ship-fit > .flight-panel { grid-column: auto; }
+  .grid-3.ship-fit > .shield-panel { grid-column: auto; }
+  .grid-3.ship-fit > .cockpit-panel { grid-column: 1 / -1; }
+  .ship-fit .cockpit-panel .button-box { grid-template-columns: repeat(4, 1fr); }
+  .ship-fit .cockpit-panel .subsystem-list { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 639px) {
+  .grid-3.ship-fit > .cockpit-panel { grid-column: auto; }
+}
+
+/* Flight 2x2 */
+.flight-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: clamp(5px, 0.7vh, 9px); width: 100%;
+}
+.flight-cell {
+  border: 1px solid var(--hairline); background: var(--surface-recessed);
+  border-radius: 2px; padding: clamp(5px, 0.7vh, 9px) 9px; min-width: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+}
+.flight-cell b {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: clamp(16px, 1.9vh, 23px); line-height: 1.15; color: var(--text-primary);
+  white-space: nowrap;
+}
+.flight-primary .big-num { font-size: clamp(34px, 4.6vh, 56px); white-space: nowrap; }
+.flight-primary .big-num small { font-size: clamp(13px, 1.6vh, 18px); }
+
+/* Circle dials / thermometers / env arcs */
+.panel .circle-dial-svg, .panel .env-arc-svg {
+  max-height: none; width: 100%; height: auto; display: block;
+}
+.panel .thermo-svg {
+  max-height: none; height: auto; display: block;
+}
+.circle-dial { min-width: 0; }
+.circle-dial-value {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 17px; font-weight: 700;
+}
+.circle-dial-label {
+  font-family: var(--font-display); font-size: 10px; font-weight: 600;
+  letter-spacing: 0.14em; color: var(--text-secondary);
+}
+.circle-dial-sub {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 8.5px; color: var(--text-dim);
+}
+.fuel-dials, .qt-dials {
+  display: flex; gap: clamp(6px, 1vw, 12px); justify-content: center;
+  align-items: center; flex: 0 0 auto; width: 100%;
+}
+.fuel-dials .circle-dial { flex: 1 1 0; max-width: 112px; }
+.qt-dials .circle-dial { flex: 1 1 0; max-width: 104px; }
+.shield-na, .subsystem-na, .controls-empty {
+  color: var(--text-dim); font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; text-align: center; margin: 0;
+}
+.subsystem-na { grid-column: 1 / -1; }
+
+.thermo-gauge {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  flex: 0 0 auto; min-width: 0;
+}
+.thermo-svg { width: clamp(38px, 5vh, 52px); }
+.thermo-value {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: clamp(14px, 1.7vh, 19px); font-weight: 700; color: var(--text-primary);
+  white-space: nowrap;
+}
+.thermo-label, .env-arc-label {
+  font-family: var(--font-display); font-size: 10px; font-weight: 600;
+  letter-spacing: 0.14em; color: var(--text-secondary); text-align: center;
+}
+.env-arc-gauge { min-width: 0; }
+.env-arc-value {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 16px; font-weight: 700;
+}
+.env-arc-unit {
+  font-family: var(--font-display); font-size: 9px; font-weight: 600;
+  letter-spacing: 0.12em; color: var(--text-secondary);
+}
+
+/* Suit HUD vitals / environment / emotes */
+.vitals-main {
+  display: flex; gap: clamp(8px, 1.2vw, 16px); align-items: stretch;
+  flex: 1 1 auto; min-height: 0; width: 100%;
+}
+.vitals-dials {
+  flex: 1 1 auto; min-width: 0; display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 12px); align-items: center; justify-items: center;
+}
+.vitals-dials .circle-dial { width: 100%; max-width: 132px; }
+@media (min-width: 1160px) {
+  .vitals-dials { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.env-cluster {
+  display: flex; gap: clamp(8px, 1.2vw, 16px); align-items: center;
+  flex: 1 1 auto; min-height: 0; width: 100%;
+}
+.env-arcs {
+  flex: 1 1 auto; min-width: 0; display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 12px); align-items: center;
+}
+.breathable-lamp {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center;
+  gap: 5px; padding: 10px 12px; border: 1px solid var(--hairline);
+  background: var(--surface-recessed); border-radius: 2px;
+  font-family: var(--font-display); font-weight: 700; letter-spacing: 0.1em;
+  font-size: clamp(13px, 1.6vh, 17px); white-space: nowrap;
+}
+.breathable-lamp .lamp-dot {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: var(--text-dim); opacity: 0.5;
+}
+.breathable-lamp.lamp-ok { color: var(--ok); border-color: rgba(61, 220, 132, 0.5); }
+.breathable-lamp.lamp-ok .lamp-dot {
+  background: var(--ok); opacity: 1; box-shadow: 0 0 9px var(--ok);
+}
+.breathable-lamp.lamp-toxic { color: var(--crit); border-color: rgba(255, 66, 66, 0.6); }
+.breathable-lamp.lamp-toxic .lamp-dot {
+  background: var(--crit); opacity: 1; box-shadow: 0 0 9px var(--crit);
+}
+.emote-section { flex: 0 0 auto; width: 100%; }
+.emote-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px; margin-top: 5px;
+}
+.emote-btn {
+  min-height: 38px; padding: 6px 8px; cursor: pointer;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-ui); font-size: 12px;
+}
+
+/* Stateful action buttons */
+.action-btn { position: relative; overflow: hidden; }
+.action-btn-main {
+  position: relative; z-index: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  max-width: 100%;
+}
+.action-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-led {
+  flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--surface-elevated); border: 1px solid var(--hairline-strong);
+}
+.action-led.led-on {
+  background: var(--ok); border-color: var(--ok);
+  box-shadow: 0 0 7px var(--ok);
+}
+.action-btn-sub {
+  position: relative; z-index: 1; display: block;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere;
+}
+.control-btn .action-btn-main { justify-content: flex-start; }
+.control-btn .action-btn-label { font-size: 14px; font-weight: 700; white-space: normal; }
+.action-dangerous { border-color: rgba(255, 66, 66, 0.55); }
+.action-hold-hint {
+  flex: none; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+  letter-spacing: 0.08em; color: var(--crit);
+  border: 1px solid rgba(255, 66, 66, 0.55); border-radius: 2px; padding: 0 4px;
+}
+.action-hold-fill {
+  position: absolute; inset: 0; z-index: 0;
+  background: rgba(255, 66, 66, 0.28);
+  transform-origin: left center; transform: scaleX(0);
+  pointer-events: none;
+}
+.action-holding { border-color: var(--crit); color: var(--text-primary); }
+@keyframes actionFlash {
+  0% { background: rgba(56, 232, 255, 0.5); border-color: var(--cyan); color: var(--text-primary); }
+  100% { background: var(--surface-recessed); }
+}
+.action-flash { animation: actionFlash 1s ease-out; }
+.action-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--cyan-line); }
+.action-dangerous:hover:not(:disabled) { border-color: var(--crit); }
+.action-btn:active:not(:disabled) { background: var(--cyan-soft); }
+.action-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.action-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+button.bb-btn:disabled { opacity: 0.72; }
+
+.controls-status-pill {
+  align-self: flex-start; padding: 3px 10px; border-radius: 2px;
+  border: 1px solid var(--warn); color: var(--warn);
+  background: var(--surface-recessed);
+  font-family: var(--font-display); font-size: 11px; font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.controls-status-pill.on { border-color: var(--ok); color: var(--ok); }
+
+@media (prefers-reduced-motion: reduce) {
+  .action-flash { animation: none; }
+  .action-btn, .action-hold-fill { transition: none; }
+}
+.ship-fit .flight-grid { flex: 1 1 auto; min-height: 0; grid-auto-rows: 1fr; }
+.thermo-gauge { justify-content: center; }

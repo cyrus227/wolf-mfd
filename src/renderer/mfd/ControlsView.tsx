@@ -5,17 +5,17 @@ import {
 } from '../../shared/types';
 import {
   CONTROLS_TAB_SLOTS, ResolvedControlSlot, controlDisabledReason,
-  getExtraDiscoveredActions, isControlButtonEnabled, isGameMenuBlocked,
-  resolveControlSlots,
+  formatActionLabel, getExtraDiscoveredActions, isControlButtonEnabled,
+  isEmoteAction, isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
+import { ActionButton, toggleStateForAction, toggleStateForSlot } from './ActionButton';
 
-// 控制分頁（TASK-010E）：Weapon Settings + Flight Assist + 其他已發現動作。
-// 僅 runtime discovery 的動作可啟用；控制預設開、Simulator/主選單/載入中
-// 全停用，遊戲內暫停選單不阻擋。危險動作點擊由 ActionGate 按住確認把關。
+// 控制分頁（TASK-010F）：Weapon Settings + Flight Assist + 其他已發現動作。
+// Emotes 在 Suit HUD；Radar Ping 不設按鈕。危險動作長按 2 秒確認。
 
 export function formatActionFeedback(result: TriggerActionResult | null): string {
-  if (!result) return '尚無動作結果';
-  return `${result.actionName} · ${result.status}${result.message && result.message !== result.status ? ` · ${result.message}` : ''}`;
+  if (!result) return '--';
+  return `${formatActionLabel(result.actionName)} · ${result.status}${result.message && result.message !== result.status ? ` · ${result.message}` : ''}`;
 }
 
 export function ControlsView({ state }: { state: AppState }) {
@@ -32,7 +32,8 @@ export function ControlsView({ state }: { state: AppState }) {
   const resolved = resolveControlSlots(CONTROLS_TAB_SLOTS, actionsState.actions);
   const weapons = resolved.filter((r) => r.slot.group === 'weapons');
   const flightAssist = resolved.filter((r) => r.slot.group === 'flightAssist');
-  const extra = getExtraDiscoveredActions(actionsState.actions);
+  const extra = getExtraDiscoveredActions(actionsState.actions)
+    .filter((a) => !isEmoteAction(a) && a.actionName !== 'v_invoke_ping');
   const extraByCategory = new Map<string, typeof extra>();
   for (const a of extra) {
     const key = a.category || '未分類';
@@ -45,13 +46,17 @@ export function ControlsView({ state }: { state: AppState }) {
     action,
   });
 
-  const trigger = async (actionName: string, holdMs?: number, holdable?: boolean) => {
+  const trigger = async (
+    actionName: string, holdMs?: number, holdable?: boolean,
+    confirmedHoldMs?: number,
+  ) => {
     if (busy) return;
     setBusy(true);
     try {
       const r = await window.mfdApi?.triggerAction({
         actionName,
         ...(holdMs && holdable ? { holdMs } : {}),
+        ...(confirmedHoldMs !== undefined ? { confirmedHoldMs } : {}),
       });
       if (r) setLocalResult(r);
     } finally {
@@ -69,25 +74,25 @@ export function ControlsView({ state }: { state: AppState }) {
     const input = enableInput(action);
     const enabled = isControlButtonEnabled(input) && !busy;
     return (
-      <button key={slot.id} type="button" className="control-btn"
+      <ActionButton key={slot.id}
+        actionName={action?.actionName ?? slot.id}
+        label={slot.labelZh}
+        sublabel={action ? formatActionLabel(action.actionName) : '未發現'}
+        isActive={toggleStateForSlot(slot.id, snap)}
+        className="control-btn"
         disabled={!enabled}
-        title={action
-          ? `${action.actionName}${action.holdable ? '（holdable）' : ''}${controlDisabledReason(input) ? ` · ${controlDisabledReason(input)}` : ''}`
-          : controlDisabledReason(input)}
-        onClick={() => action && void trigger(action.actionName, slot.holdMs, action.holdable)}>
-        <span className="control-btn-label">{slot.labelZh}</span>
-        <span className="control-btn-action">{action ? action.actionName : '未發現'}</span>
-      </button>
+        title={controlDisabledReason(input) || undefined}
+        onTrigger={(name, confirmedHoldMs) => action
+          && void trigger(name, slot.holdMs, action.holdable, confirmedHoldMs)} />
     );
   };
 
   return (
     <div className="controls-page">
-      <div className={`controls-banner${state.settings.actionsEnabled ? ' on' : ''}`} role="status">
-        {state.settings.actionsEnabled
-          ? '控制已啟用：仍須遊戲內啟用 Telemetry Actions；僅已發現動作可按，危險動作需按住確認 2 秒，1 press = 1 action。'
-          : '控制未啟用（設定頁已關閉）：請至設定頁「連線與日誌」開啟，並在遊戲內啟用 Telemetry Actions。'}
-      </div>
+      <span className={`controls-status-pill${state.settings.actionsEnabled ? ' on' : ''}`}
+        role="status">
+        {state.settings.actionsEnabled ? 'CONTROL ON' : 'CONTROL OFF'}
+      </span>
       <div className="controls-toolbar">
         <span className="controls-discovery">
           已發現 {actionsState.actions.length} 個動作
@@ -105,19 +110,19 @@ export function ControlsView({ state }: { state: AppState }) {
       </div>
 
       <section className="panel controls-panel">
-        <h2><Crosshair size={15} /> 武器設定 WEAPON SETTINGS</h2>
+        <h2><Crosshair size={15} /> WEAPON SETTINGS</h2>
         <div className="control-grid">{weapons.map(slotButton)}</div>
       </section>
 
       <section className="panel controls-panel">
-        <h2><SlidersHorizontal size={15} /> 飛行輔助 FLIGHT ASSIST</h2>
+        <h2><SlidersHorizontal size={15} /> FLIGHT ASSIST</h2>
         <div className="control-grid">{flightAssist.map(slotButton)}</div>
       </section>
 
       <section className="panel controls-panel">
-        <h2>其他已發現動作 OTHER DISCOVERED</h2>
+        <h2>OTHER DISCOVERED</h2>
         {extra.length === 0
-          ? <p className="note">無其他已發現動作（連線後自動發現，或按重新掃描）。</p>
+          ? <p className="controls-empty">--</p>
           : [...extraByCategory.entries()].map(([category, actions]) => (
             <details key={category} className="controls-category">
               <summary>{category}（{actions.length}）</summary>
@@ -126,13 +131,15 @@ export function ControlsView({ state }: { state: AppState }) {
                   const input = enableInput(a);
                   const enabled = isControlButtonEnabled(input) && !busy;
                   return (
-                    <button key={a.actionName} type="button" className="control-btn"
+                    <ActionButton key={a.actionName} actionName={a.actionName}
+                      sublabel={a.category || '未分類'}
+                      isActive={toggleStateForAction(a.actionName, snap)}
+                      className="control-btn"
                       disabled={!enabled}
-                      title={`${a.actionName}${a.holdable ? '（holdable）' : ''}${controlDisabledReason(input) ? ` · ${controlDisabledReason(input)}` : ''}`}
-                      onClick={() => void trigger(a.actionName)}>
-                      <span className="control-btn-label">{a.actionName}</span>
-                      <span className="control-btn-action">{a.category || '未分類'}</span>
-                    </button>
+                      title={controlDisabledReason(input) || undefined}
+                      onTrigger={(name, confirmedHoldMs) => void trigger(
+                        name, undefined, a.holdable, confirmedHoldMs,
+                      )} />
                   );
                 })}
               </div>

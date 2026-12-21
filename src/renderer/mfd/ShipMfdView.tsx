@@ -9,7 +9,8 @@ import {
   isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
 import { formatActionFeedback } from './ControlsView';
-import { Bar } from './components';
+import { Bar, CircleDial } from './components';
+import { ActionButton, toggleStateForSlot } from './ActionButton';
 import {
   SpeedFreezeTracker, SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
 } from '../../shared/flightInference';
@@ -37,6 +38,16 @@ export function formatQtEta(sec: number | null): string {
   const total = Math.max(0, Math.round(sec));
   if (total < 60) return `${total}s`;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** QT 預估到達牆鐘時間 HH:MM:SS；eta 無效/<=0 回 null。 */
+export function formatQtArrivalClock(
+  etaSec: number | null, nowMs: number = Date.now(),
+): string | null {
+  if (etaSec === null || !Number.isFinite(etaSec) || etaSec <= 0) return null;
+  const d = new Date(nowMs + etaSec * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /** QT 剩餘距離格式：null -> --；Mkm / km / m。 */
@@ -264,6 +275,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
       ? { cls: 'gpws caution', text: 'SINK RATE' }
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };
   const est = snap.estimates;
+  const qtArrivalClock = formatQtArrivalClock(s.quantumTravel?.etaSeconds ?? null);
   const boolText = (v: boolean | null, on: string, off: string) => (v === null ? '--' : v ? on : off);
   // 5.0 schema 已提供護盾/船體/Master Mode/QT：不再標 4.10.3 不支援，缺值只顯示 --/N/A。
   const liveMissing = snap.source === 'grpc' && snap.schemaVersion !== 'sc-5.0.0';
@@ -279,12 +291,6 @@ export function ShipMfdView({ state }: { state: AppState }) {
       : v === 'minor_on' ? 'ann-minor'
         : v === 'minor_flashing' ? 'ann-minor ann-flash'
           : v === 'major_on' ? 'ann-major' : 'ann-major ann-flash');
-  const ifcsFlags = ([
-    ['CPLD', s.ifcs.coupled], ['ESP', s.ifcs.esp], ['G-SAFE', s.ifcs.gSafe],
-    ['CRUISE', s.ifcs.cruise], ['LIM', s.ifcs.speedLimiter],
-    ['PROX-A', s.ifcs.proximityAssist], ['NVG', s.ifcs.lightAmplification],
-  ] as const);
-  const flagCls = (v: boolean | null) => (v === null ? 'flag-badge flag-null' : v ? 'flag-badge flag-on' : 'flag-badge');
   // 4.10.3 推斷（僅顯示，不寫回 snap.ship、不觸發語音）+ Spotlight 階段
   const freezeRef = useRef<SpeedFreezeTracker | null>(null);
   if (freezeRef.current === null) freezeRef.current = new SpeedFreezeTracker();
@@ -315,7 +321,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
     gameMenuBlocked: isGameMenuBlocked({ gameState: snap.gameState, source: snap.source }),
     action,
   });
-  const triggerSlot = async (slotId: string) => {
+  const triggerSlot = async (slotId: string, confirmedHoldMs?: number) => {
     const resolved = slotById.get(slotId);
     if (!resolved?.action || actionBusy) return;
     if (!isControlButtonEnabled(enableInput(resolved.action))) return;
@@ -325,6 +331,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
         actionName: resolved.action.actionName,
         ...(resolved.slot.holdMs && resolved.action.holdable
           ? { holdMs: resolved.slot.holdMs } : {}),
+        ...(confirmedHoldMs !== undefined ? { confirmedHoldMs } : {}),
       });
       if (r) setLocalResult(r);
     } finally {
@@ -338,15 +345,14 @@ export function ShipMfdView({ state }: { state: AppState }) {
         const input = enableInput(action);
         const enabled = isControlButtonEnabled(input) && !actionBusy;
         return (
-          <button key={slot.id} type="button"
+          <ActionButton key={slot.id}
+            actionName={action?.actionName ?? slot.id}
+            label={slot.labelZh}
+            isActive={toggleStateForSlot(slot.id, snap)}
             className={`control-strip-btn${group === 'turrets' ? ' turret-btn' : ''}`}
             disabled={!enabled}
-            title={action
-              ? `${action.actionName}${controlDisabledReason(input) ? ` · ${controlDisabledReason(input)}` : ''}`
-              : controlDisabledReason(input)}
-            onClick={() => void triggerSlot(slot.id)}>
-            {slot.labelZh}
-          </button>
+            title={controlDisabledReason(input) || undefined}
+            onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
         );
       })}
     </div>
@@ -354,41 +360,44 @@ export function ShipMfdView({ state }: { state: AppState }) {
   return (
     <div className="grid-3 fit-page ship-fit">
       <section className={`panel flight-panel${spot('flight')}`}>
-        <h2><Gauge size={15} /> 飛行狀態 FLIGHT</h2>
-        {/* 航向已移除：遊戲 HUD 已有（v0.1.27） */}
-        <div className="fit-mt">
-          <div className="label">雷達高度 RADAR ALTITUDE</div>
-          <div className="big-num">{fmtNum(ra)} <small>m</small></div>
+        <h2><Gauge size={15} /> FLIGHT</h2>
+        <div className="flight-grid">
+          <div className="flight-cell flight-primary">
+            <div className="label">RADAR ALTITUDE</div>
+            <div className="big-num">{fmtNum(ra)} <small>m</small></div>
+          </div>
+          <div className="flight-cell">
+            <div className="label">V/S</div>
+            <b className={vs !== null && vs < t.gpwsSinkRateMps ? 'crit-glow' : undefined}>
+              {vs === null ? '--' : `${vs > 0 ? '+' : ''}${vs.toFixed(1)} m/s`}
+            </b>
+          </div>
+          <div className="flight-cell">
+            <div className="label">SPEED</div>
+            <b>{fmtNum(s.speedMps)} m/s</b>
+          </div>
+          <div className="flight-cell">
+            <div className="label">ALTITUDE</div>
+            <b>{fmtNum(s.altitudeM)} m</b>
+          </div>
         </div>
-        <div className="value-row"><span className="label">垂直速度 V/S</span>
-          <b className={vs !== null && vs < t.gpwsSinkRateMps ? 'crit-glow' : undefined}>
-            {vs === null ? '--' : `${vs > 0 ? '+' : ''}${vs.toFixed(1)} m/s`}
-          </b></div>
-        <div className="value-row"><span className="label">速度 SPEED</span><b>{fmtNum(s.speedMps)} m/s</b></div>
-        <div className="value-row"><span className="label">高度 ALTITUDE</span><b>{fmtNum(s.altitudeM)} m</b></div>
         <div className={`${gpws.cls} fit-mt`}>{gpws.text}</div>
         <div className="estimate-grid fit-mt">
           <div className={`estimate-cell${liveMissing && est.shieldRegenEtaSec === null ? ' unsupported-cell' : ''}`}>
-            <div className="label">護盾回復 ETA {liveMissing && est.shieldRegenEtaSec === null && liveNote}</div>
+            <div className="label">SHIELD ETA {liveMissing && est.shieldRegenEtaSec === null && liveNote}</div>
             <b>{est.shieldRegenEtaSec === null ? '--' : est.shieldRegenEtaSec === 0 ? 'FULL' : `${est.shieldRegenEtaSec.toFixed(0)} s`}</b>
           </div>
-          <div className={`estimate-cell${liveMissing && est.hullDamagePerMin === null ? ' unsupported-cell' : ''}`}>
-            <div className="label">受損速率 HULL DMG {liveMissing && est.hullDamagePerMin === null && liveNote}</div>
-            <b style={{ color: est.hullDamagePerMin !== null && est.hullDamagePerMin > 0 ? 'var(--amber)' : undefined }}>
-              {est.hullDamagePerMin === null ? '--' : `${est.hullDamagePerMin.toFixed(1)} %/min`}
-            </b>
-          </div>
           <div className="estimate-cell">
-            <div className="label">觸地倒數 TOUCHDOWN</div>
+            <div className="label">TOUCHDOWN</div>
             <b
               className={est.brakingMarginSec !== null && est.brakingMarginSec <= 5 ? 'crit-glow' : undefined}
-              style={est.brakingMarginSec !== null && est.brakingMarginSec > 5 && est.brakingMarginSec <= 15 ? { color: 'var(--amber)' } : undefined}>
+              style={est.brakingMarginSec !== null && est.brakingMarginSec > 5 && est.brakingMarginSec <= 15 ? { color: 'var(--warn)' } : undefined}>
               {est.touchdownSec === null ? '--' : `${est.touchdownSec.toFixed(0)} s`}
             </b>
             <small>
               {est.brakingMarginSec === null
-                ? `煞車距離 ${est.horizontalBrakingDistM === null ? '--' : `${est.horizontalBrakingDistM.toFixed(0)} m`}`
-                : `煞車餘裕 ${est.brakingMarginSec > 60 ? '>60' : est.brakingMarginSec.toFixed(0)} s · 需高 ${est.brakingRequiredAltitudeM?.toFixed(0) ?? '--'} m`}
+                ? `${est.horizontalBrakingDistM === null ? '--' : `${est.horizontalBrakingDistM.toFixed(0)} m`}`
+                : `${est.brakingMarginSec > 60 ? '>60' : est.brakingMarginSec.toFixed(0)} s · ${est.brakingRequiredAltitudeM?.toFixed(0) ?? '--'} m`}
             </small>
           </div>
         </div>
@@ -397,16 +406,10 @@ export function ShipMfdView({ state }: { state: AppState }) {
             <span className={`ann-lamp ${lampCls(v)}`} key={label} title={`${label}: ${v ?? '--'}`}>{label}</span>
           ))}
         </div>
-        <p className="note fit-mt">
-          估算列：{est.brakingShipName ?? '未知船型'}
-          {est.brakingShipSource === 'override' ? '（手動覆寫）' : est.brakingShipSource === 'default' ? '（保守預設減速）' : ''}
-          {est.brakingVerticalIsProxy ? ' · 垂直減速以 retro 保守估算' : ''}
-          {snap.simAttitude ? ' · SIM' : ''}
-        </p>
       </section>
 
       <section className={`panel shield-panel${spot('shield')}`}>
-        <h2><Shield size={15} /> 護盾 / 船體 / 燃料</h2>
+        <h2><Shield size={15} /> SHLD / HULL / H2 / QT / BST</h2>
         <div className={`shield-hull-row${shouldShowQtPanel(s) ? ' is-qt' : ''}`}>
           <div className={`hull-vbar${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}
             aria-label={`船體 HULL ${s.hullPercent === null ? '--' : `${fmtNum(s.hullPercent)}%`}`}>
@@ -432,23 +435,22 @@ export function ShipMfdView({ state }: { state: AppState }) {
                 <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
               </div>
               <div className="qt-destination">{s.quantumTravel?.destinationName ?? '--'}</div>
-              <div className="value-row"><span className="label">Spool</span>
-                <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.spoolPercent)}%` : '--'}</b></div>
-              <Bar value={s.quantumTravel?.spoolPercent ?? null} warnBelow={0} critBelow={0} />
-              <div className="value-row"><span className="label">Calibration</span>
-                <b>{s.quantumTravel ? `${Math.round(s.quantumTravel.calibrationPercent)}%` : '--'}</b></div>
-              <Bar value={s.quantumTravel?.calibrationPercent ?? null} warnBelow={0} critBelow={0} />
+              <div className="qt-dials">
+                <CircleDial label="SPL" value={s.quantumTravel?.spoolPercent ?? null} />
+                <CircleDial label="CAL" value={s.quantumTravel?.calibrationPercent ?? null} />
+              </div>
               <div className="qt-meta-grid">
                 <div><div className="label">ETA</div>
-                  <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}</b></div>
-                <div><div className="label">剩餘距離</div>
+                  <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}
+                    {qtArrivalClock ? ` · ${qtArrivalClock}` : ''}</b></div>
+                <div><div className="label">DIST</div>
                   <b>{formatQtDistance(s.quantumTravel?.remainingDistanceM ?? null)}</b></div>
               </div>
             </div>
           ) : (
             <div className="shield-qt-slot shield-slot" aria-label="SHIELD HEALTH">
               {s.shields.length === 0 && s.shieldLevelPercent === null ? (
-                <p className="note unsupported-cell">護盾資料 N/A {liveMissing && liveNote}</p>
+                <p className="shield-na unsupported-cell">SHLD -- {liveMissing && liveNote}</p>
               ) : (s.shields.length <= 2 || s.shields.length === 4) ? (
                 <ShieldArcGauge
                   shields={s.shields}
@@ -478,22 +480,17 @@ export function ShipMfdView({ state }: { state: AppState }) {
             </div>
           )}
         </div>
-        <div className="fuel-stack">
-          <div className="value-row"><span className="label">H2</span>
-            <b className={s.h2FuelPercent !== null && s.h2FuelPercent < 8 ? 'crit-glow' : undefined}>
-              {s.h2FuelPercent === null ? '--' : `${fmtNum(s.h2FuelPercent)}%`}
-            </b></div>
-          <Bar value={s.h2FuelPercent} warnBelow={t.fuelLowPercent} critBelow={8} />
-          <div className={`value-row${liveMissing && s.qtFuelPercent === null ? ' unsupported-cell' : ''}`}><span className="label">QT</span>
-            <b className={s.qtFuelPercent !== null && s.qtFuelPercent < 8 && !(liveMissing && s.qtFuelPercent === 0) ? 'crit-glow' : undefined}>
-              {s.qtFuelPercent === null && liveMissing ? <>N/A {liveNote}</> : `${fmtNum(s.qtFuelPercent)}%`}
-            </b></div>
-          <Bar value={s.qtFuelPercent} warnBelow={t.qtFuelLowPercent} critBelow={8} />
-          <div className="value-row"><span className="label">Boost</span><b>{s.boostPercent === null ? '--' : `${fmtNum(s.boostPercent)}%`}</b></div>
-          <Bar value={s.boostPercent} />
+        <div className="fuel-dials">
+          <CircleDial label="H2" value={s.h2FuelPercent}
+            warnBelow={t.fuelLowPercent} critBelow={8} />
+          <CircleDial label="QT"
+            value={liveMissing && s.qtFuelPercent === null ? null : s.qtFuelPercent}
+            warnBelow={t.qtFuelLowPercent} critBelow={8}
+            subtext={liveMissing && s.qtFuelPercent === null ? 'N/A' : undefined} />
+          <CircleDial label="BST" value={s.boostPercent} warnBelow={25} critBelow={10} />
         </div>
         {s.missileLock !== null && (
-          <div className="value-row"><span className="label">飛彈鎖定 MISSILE LOCK</span>
+          <div className="value-row"><span className="label">MISSILE LOCK</span>
             <b className={s.missileLock ? 'crit-glow' : undefined} style={s.missileLock ? undefined : { color: 'var(--muted)' }}>
               {s.missileLock ? 'LOCK' : 'CLEAR'}
             </b></div>
@@ -511,18 +508,20 @@ export function ShipMfdView({ state }: { state: AppState }) {
                 ? (s.gearState === 'deploying' ? 'DEPLOYING' : 'RETRACTING')
                 : boolText(s.gearDown, 'DOWN', 'UP'),
               on: !gearTransitional && s.gearDown === true,
+              isActive: s.gearDown,
               na: false, transitioning: gearTransitional, inferred: false,
             },
             {
               slotId: 'vtol',
               label: 'VTOL', value: boolText(s.vtol, 'ENGAGED', 'OFF'),
-              on: s.vtol === true, na: liveMissing && s.vtol === null,
+              on: s.vtol === true, isActive: s.vtol,
+              na: liveMissing && s.vtol === null,
               transitioning: false, inferred: false,
             },
             {
               slotId: 'masterMode',
               label: 'MASTER MODE', value: inferred.masterMode ?? '--',
-              on: !!inferred.masterMode,
+              on: !!inferred.masterMode, isActive: null,
               na: liveMissing && inferred.masterMode === null,
               transitioning: false, inferred: inferred.masterModeInferred,
             },
@@ -535,6 +534,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
                   : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
               on: s.quantumReady === true || s.quantumActive === true
                 || inferred.quantumActive === true,
+              isActive: s.quantumReady,
               na: liveMissing && s.quantumReady === null && !s.quantumActive
                 && inferred.quantumActive !== true,
               transitioning: false, inferred: inferred.quantumInferred,
@@ -544,17 +544,17 @@ export function ShipMfdView({ state }: { state: AppState }) {
             const input = enableInput(resolved?.action ?? null);
             const enabled = isControlButtonEnabled(input) && !actionBusy;
             return (
-              <button type="button"
+              <ActionButton key={tile.label}
+                actionName={resolved?.action?.actionName ?? tile.slotId}
+                label={tile.label}
+                isActive={tile.isActive}
                 className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
-                key={tile.label}
                 disabled={!enabled}
-                title={resolved?.action
-                  ? `${resolved.action.actionName}${controlDisabledReason(input) ? ` · ${controlDisabledReason(input)}` : ''}`
-                  : controlDisabledReason(input)}
-                onClick={() => void triggerSlot(tile.slotId)}>
-                {tile.label}<span className="bb-state">{tile.value}</span>
+                title={controlDisabledReason(input) || undefined}
+                onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)}>
+                <span className="bb-state">{tile.value}</span>
                 {tile.inferred ? inferredBadge : tile.na && liveNote}
-              </button>
+              </ActionButton>
             );
           })}
         </div>
@@ -590,27 +590,20 @@ export function ShipMfdView({ state }: { state: AppState }) {
             {s.weapons.gimbalsLocked === true && <span className="flag-badge flag-on">GIMBAL LOCK</span>}
           </span>
         </div>
-        <div className="cockpit-flags">
-          {snap.character.operatorMode !== null && (
-            <span className="flag-badge flag-on operator-badge">
-              OPERATOR {snap.character.operatorMode.replace(/_/g, ' ').toUpperCase()}
-            </span>
-          )}
-          <span className={s.doorsOpen === null ? 'flag-badge flag-null' : s.doorsOpen ? 'flag-badge flag-warn' : 'flag-badge'}>
-            DOORS {s.doorsOpen === null ? '--' : s.doorsOpen ? 'OPEN' : 'CLOSED'}
-          </span>
-          {s.doorsLocked === true && <span className="flag-badge flag-on">LOCKED</span>}
-          <span className={flagCls(s.lightsEnabled)}>
-            LIGHTS {s.lightsEnabled === null ? '--' : s.lightsEnabled ? 'ON' : 'OFF'}
-          </span>
-          {ifcsFlags.map(([label, v]) => (
-            <span className={flagCls(v)} key={label} title={`${label}: ${v === null ? '--' : v ? 'ON' : 'OFF'}`}>{label}</span>
-          ))}
-        </div>
+        {(snap.character.operatorMode !== null || s.doorsLocked === true) && (
+          <div className="cockpit-flags">
+            {snap.character.operatorMode !== null && (
+              <span className="flag-badge flag-on operator-badge">
+                OPERATOR {snap.character.operatorMode.replace(/_/g, ' ').toUpperCase()}
+              </span>
+            )}
+            {s.doorsLocked === true && <span className="flag-badge flag-on">LOCKED</span>}
+          </div>
+        )}
         <div className="subsystem-list">
-          <div className="label fit-mb">子系統 SUBSYSTEMS（唯讀狀態）</div>
+          <div className="label fit-mb">SUBSYSTEMS</div>
           {s.subsystems.length === 0
-            ? <p className="note">子系統資料 N/A（不假裝電力 pips）</p>
+            ? <p className="subsystem-na">--</p>
             : s.subsystems.map((sub) => (
               <div className="value-row subsystem-row" key={sub.name}>
                 <span>{sub.name}</span>
@@ -618,7 +611,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
               </div>
             ))}
         </div>
-        <div className="value-row"><span className="label">aUEC 餘額</span>
+        <div className="value-row"><span className="label">aUEC</span>
           <b>{snap.walletAuec === null ? '--' : Math.round(snap.walletAuec).toLocaleString('en-US')}</b></div>
       </section>
     </div>

@@ -454,7 +454,7 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(buttons[1]).not.toContain('disabled');
     expect(buttons[2]).toContain('disabled');
     expect(buttons[3]).toContain('disabled');
-    expect(html).toContain('v_toggle_landing_system');
+    expect(html).not.toContain('v_toggle_landing_system'); // friendly label only
   });
 
   it('ShipMfdView：Simulator / 主選單停用，遊戲內暫停選單不阻擋', () => {
@@ -499,10 +499,14 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(html).toContain('Proximity Assist');
     expect(html).toContain('已發現 7 個動作');
     expect(html).toContain('重新掃描');
-    expect(html).toContain('v_custom_safe_thing');
-    expect(html).toContain('v_eject');
-    expect(html).toContain('v_invoke_ping');
-    expect(html).toContain('v_attack1');
+    expect(html).toContain('Custom Safe Thing');
+    expect(html).toContain('Eject');
+    expect(html).toContain('HOLD 2s'); // dangerous hold-confirm
+    expect(html).not.toContain('v_invoke_ping'); // no Radar Ping button
+    expect(html).not.toContain('Invoke Ping');
+    expect(html).toContain('Attack1');
+    expect(html).not.toContain('v_custom_safe_thing');
+    expect(html).not.toContain('v_eject');
   });
 
   it('SettingsView 仍為 8 .panel + 8 aria-expanded=false', () => {

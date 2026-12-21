@@ -125,13 +125,11 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         </div>
         <div className="setting-row">
           <label>
-            啟用駕駛艙控制 TriggerGameAction（opt-in，預設關閉）
+            啟用駕駛艙控制 TriggerGameAction（預設啟用）
             <small>
-              雙重 opt-in：除此開關外，須同時在遊戲內 Options &gt; Comms, FOIP, VR &amp;
-              Head Tracking &gt; Game Telemetry 啟用 Telemetry Actions，控制按鈕才會送出。
-              安全限制：僅限 ListTriggerableActions 實際發現的安全動作；彈射、自毀、拋貨、
-              射擊、鎖定、飛行移動等危險動作永久阻擋；1 press = 1 action，無序列/巨集/自動觸發；
-              Simulator 與遊戲選單開啟時停用。已發現 {actionsState?.actions.length ?? 0} 個安全動作。
+              預設啟用；需在 SC 5.0 遊戲內開啟 Telemetry Actions。
+              危險動作（彈射、自毀、拋貨、緊急離席、Flight Ready）需長按 2 秒確認。
+              已發現 {actionsState?.actions.length ?? 0} 個動作。
             </small>
           </label>
           <input type="checkbox" checked={s.actionsEnabled === true}

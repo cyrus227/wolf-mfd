@@ -83,3 +83,150 @@ export function SimAttitude({ pitch, roll }: { pitch: number; roll: number }) {
     </div>
   );
 }
+
+const finiteOrNull = (v: number | null | undefined): number | null => (
+  typeof v === 'number' && Number.isFinite(v) ? v : null
+);
+
+/** 圓形百分比 dial：短標籤 + 數值在圈內；null/NaN 顯示 -- 且軌道不亮。 */
+export function CircleDial({ label, value, warnBelow, critBelow, subtext, className }: {
+  label: string;
+  value: number | null;
+  warnBelow?: number;
+  critBelow?: number;
+  subtext?: string;
+  className?: string;
+}) {
+  const v = finiteOrNull(value);
+  const pct = v === null ? 0 : Math.max(0, Math.min(100, v));
+  const crit = v !== null && critBelow !== undefined && v < critBelow;
+  const warn = !crit && v !== null && warnBelow !== undefined && v < warnBelow;
+  const color = v === null ? 'var(--text-dim)'
+    : crit ? 'var(--crit)' : warn ? 'var(--warn)' : 'var(--cyan)';
+  const r = 34;
+  const circumference = 2 * Math.PI * r;
+  return (
+    <div className={`circle-dial${className ? ` ${className}` : ''}`}
+      role="img" aria-label={`${label} ${v === null ? '--' : `${Math.round(v)}%`}`}>
+      <svg className="circle-dial-svg" viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r={r} fill="none" stroke="var(--surface-recessed)"
+          strokeWidth="7" />
+        <circle cx="40" cy="40" r={r} fill="none" stroke="var(--hairline)"
+          strokeWidth="1" />
+        {v !== null && pct > 0 && (
+          <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={`${(circumference * pct) / 100} ${circumference}`}
+            transform="rotate(-90 40 40)" />
+        )}
+        <text x="40" y={subtext ? 34 : 38} textAnchor="middle" dominantBaseline="central"
+          className={`circle-dial-value${crit ? ' crit-glow' : ''}`}
+          fill="currentColor" style={crit ? undefined : { color }}>
+          {v === null ? '--' : `${Math.round(v)}%`}
+        </text>
+        <text x="40" y={subtext ? 49 : 54} textAnchor="middle" dominantBaseline="central"
+          className="circle-dial-label" fill="currentColor">
+          {label}
+        </text>
+        {subtext && (
+          <text x="40" y="61" textAnchor="middle" dominantBaseline="central"
+            className="circle-dial-sub" fill="currentColor">
+            {subtext}
+          </text>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+/** 直立溫度計：bulb + 刻度；顏色/ glow 由呼叫端依門檻決定。 */
+export function ThermometerGauge({ label, value, min, max, color, className }: {
+  label: string;
+  value: number | null;
+  min: number;
+  max: number;
+  color?: string;
+  className?: string;
+}) {
+  const v = finiteOrNull(value);
+  const ratio = v === null ? 0
+    : Math.max(0, Math.min(1, (v - min) / Math.max(1, max - min)));
+  const tubeTop = 8;
+  const tubeBottom = 92;
+  const fillHeight = (tubeBottom - tubeTop) * ratio;
+  const fillColor = color
+    ?? (className?.includes('crit-cold-glow') ? 'var(--cold-crit)'
+      : className?.includes('crit-glow') ? 'var(--crit)' : 'var(--cyan)');
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  return (
+    <div className="thermo-gauge" role="img"
+      aria-label={`${label} ${v === null ? '--' : `${v.toFixed(1)}°C`}`}>
+      <svg className="thermo-svg" viewBox="0 0 48 118" aria-hidden="true">
+        {ticks.map((t) => {
+          const y = tubeBottom - (tubeBottom - tubeTop) * t;
+          return (
+            <line key={t} x1="31" x2={t === 0 || t === 1 ? 40 : 37} y1={y} y2={y}
+              stroke="var(--hairline-strong)" strokeWidth="1" />
+          );
+        })}
+        <rect x="19" y={tubeTop} width="9" height={tubeBottom - tubeTop} rx="4.5"
+          fill="var(--surface-recessed)" stroke="var(--hairline-strong)" />
+        {v !== null && fillHeight > 0 && (
+          <rect x="21" y={tubeBottom - fillHeight} width="5" height={fillHeight} rx="2.5"
+            fill={fillColor} />
+        )}
+        <circle cx="23.5" cy="103" r="11" fill="var(--surface-recessed)"
+          stroke="var(--hairline-strong)" />
+        <circle cx="23.5" cy="103" r="7.5"
+          fill={v === null ? 'var(--text-dim)' : fillColor} fillOpacity={v === null ? 0.35 : 1} />
+      </svg>
+      <div className={`thermo-value${className ? ` ${className}` : ''}`}
+        style={color && !className ? { color } : undefined}>
+        {v === null ? '--' : `${v.toFixed(1)}°C`}
+      </div>
+      <div className="thermo-label">{label}</div>
+    </div>
+  );
+}
+
+/** 半圓弧環境儀表：數值 + 單位在弧內；null 顯示 --。 */
+export function EnvArcGauge({ label, value, unit, min, max, decimals = 0, crit = false }: {
+  label: string;
+  value: number | null;
+  unit: string;
+  min: number;
+  max: number;
+  decimals?: number;
+  crit?: boolean;
+}) {
+  const v = finiteOrNull(value);
+  const ratio = v === null ? 0
+    : Math.max(0, Math.min(1, (v - min) / Math.max(1e-9, max - min)));
+  const r = 34;
+  const arcLength = Math.PI * r;
+  const color = v === null ? 'var(--text-dim)' : crit ? 'var(--crit)' : 'var(--cyan)';
+  return (
+    <div className="env-arc-gauge" role="img"
+      aria-label={`${label} ${v === null ? '--' : `${v.toFixed(decimals)} ${unit}`}`}>
+      <svg className="env-arc-svg" viewBox="0 0 84 58" aria-hidden="true">
+        <path d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`} fill="none"
+          stroke="var(--surface-recessed)" strokeWidth="7" strokeLinecap="round" />
+        {v !== null && ratio > 0 && (
+          <path d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`} fill="none"
+            stroke={color} strokeWidth="7" strokeLinecap="round"
+            strokeDasharray={`${arcLength * ratio} ${arcLength}`} />
+        )}
+        <text x="42" y="36" textAnchor="middle" dominantBaseline="central"
+          className={`env-arc-value${crit && v !== null ? ' crit-glow' : ''}`}
+          fill="currentColor" style={crit && v !== null ? undefined : { color }}>
+          {v === null ? '--' : v.toFixed(decimals)}
+        </text>
+        <text x="42" y="50" textAnchor="middle" dominantBaseline="central"
+          className="env-arc-unit" fill="currentColor">
+          {unit}
+        </text>
+      </svg>
+      <div className="env-arc-label">{label}</div>
+    </div>
+  );
+}
