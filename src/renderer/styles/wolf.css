@@ -1656,7 +1656,7 @@ button.bb-btn:disabled { opacity: 0.72; }
   gap: clamp(5px, 0.6vh, 8px);
   min-height: 0;
 }
-.power-core-deck .bb-btn {
+.ship-fit .cockpit-panel .power-core-deck .bb-btn {
   min-height: 0; height: 100%;
   padding: clamp(4px, 0.55vh, 8px) 4px;
   font-size: clamp(11px, 1.05vh, 13.5px); line-height: 1.2;
@@ -1669,7 +1669,7 @@ button.bb-btn:disabled { opacity: 0.72; }
   white-space: normal; overflow-wrap: anywhere;
 }
 @media (max-height: 950px) {
-  .power-core-deck .bb-btn { padding: 3px 3px; font-size: 10.5px; }
+  .ship-fit .cockpit-panel .power-core-deck .bb-btn { padding: 3px 3px; font-size: 10.5px; }
   .power-core-deck .bb-btn .bb-state { font-size: 12.5px; margin-top: 1px; }
 }
 
@@ -1689,10 +1689,10 @@ button.bb-btn:disabled { opacity: 0.72; }
   cursor: pointer; overflow: hidden;
   transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
 }
-.emote-slot-card:hover:not(:disabled) {
+.emote-slot-card:hover:not(:disabled):not(.emote-slot-disabled) {
   color: var(--text-primary); border-color: var(--cyan-line);
 }
-.emote-slot-card:active:not(:disabled) {
+.emote-slot-card:active:not(:disabled):not(.emote-slot-disabled) {
   background: var(--cyan-soft); color: var(--cyan);
 }
 .emote-slot-card:focus-visible {

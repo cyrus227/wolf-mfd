@@ -546,7 +546,11 @@ export class AlertEngine {
         if (qt.destinationName !== this.qtDestination) {
           this.qtTMinusFired.clear();
           this.qtDestination = qt.destinationName;
-          this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+          // 僅航行中途換目的地才重置 ETA 播報時刻；aligning(null) ->
+          // traveling(目的地) 首幀不可抹掉剛播報的 ETA（30 秒跳過失效）。
+          if (this.prevQtState === 'traveling') {
+            this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+          }
         }
         if (qt.etaSeconds !== null) {
           // ETA 剛播報（10 秒內）跳過 30 秒門檻，標記已過不補播；

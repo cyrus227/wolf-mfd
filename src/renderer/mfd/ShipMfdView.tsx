@@ -371,7 +371,7 @@ export function ShipMfdView({ state }: { state: AppState }) {
     const sub = s.subsystems.find(
       (entry) => SUBSYSTEM_SLOT_IDS[entry.name] === slotId,
     );
-    if (sub) return sub.on;
+    if (sub && sub.on !== null) return sub.on;
     return toggleStateForSlot(slotId, snap);
   };
   const controlStrip = (group: string, ariaLabel: string) => (

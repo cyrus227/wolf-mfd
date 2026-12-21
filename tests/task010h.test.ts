@@ -169,6 +169,31 @@ describe('TASK-010H QT ETA speech + 30s skip', () => {
     expect(t10).toHaveLength(1);
     expect(t10[0].speechEnOverride).toBe('10 seconds.');
   });
+
+  it('aligning null destination -> traveling destination keeps 30s skip', () => {
+    const engine = new AlertEngine();
+    const at = (
+      state: string, eta: number | null, dest: string | null, now: number,
+    ) => engine.evaluate(
+      snap((s) => {
+        s.ship.masterMode = 'NAVIGATION';
+        s.ship.quantumTravel = simQuantumTravel(state as never, {
+          etaSeconds: eta, destinationName: dest,
+        });
+      }, now), defaultSettings(), now,
+    );
+    at('aligning', null, null, 0);
+    const traveling = at('traveling', 35, 'Hurston', 1000)
+      .filter((a) => a.key === 'qt_traveling');
+    expect(traveling[0].speechEnOverride).toBe('ETA 35 seconds.');
+    // Destination null -> 'Hurston' on first traveling tick must not wipe
+    // qtEtaAnnouncedAt: eta 29 at t+6s still skips the 30s threshold.
+    expect(keys(at('traveling', 29, 'Hurston', 7000)))
+      .not.toContain('qt_t_minus');
+    const t10 = at('traveling', 10, 'Hurston', 26_000)
+      .filter((a) => a.key === 'qt_t_minus');
+    expect(t10).toHaveLength(1);
+  });
 });
 
 describe('TASK-010H ship_boarding_status fuel threshold', () => {
