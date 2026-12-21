@@ -120,7 +120,7 @@ Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spel
 | `deploy_landing_gear.mp3` | Deploy landing gear. |
 | `proximity_warning.mp3` | Collision alert. |
 | `qt_spool_ready.mp3` | Quantum systems ready. |
-| `eta.mp3` | ETA |
+| `eta.mp3` | Estimated arrival |
 | `engines.mp3` | Engines. |
 | `crimestat_gained.mp3` | Crime stat increased. |
 

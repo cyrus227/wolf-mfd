@@ -224,7 +224,7 @@ describe('voice list sync with code constants', () => {
 
   it('updated/new default-ON entries carry the exact text; traveling.mp3 is gone', () => {
     expect(mainByFile.get('qt_spool_ready.mp3')?.text).toBe('Quantum systems ready.');
-    expect(mainByFile.get('eta.mp3')?.text).toBe('ETA');
+    expect(mainByFile.get('eta.mp3')?.text).toBe('Estimated arrival');
     expect(mainByFile.get('engines.mp3')?.text).toBe('Engines.');
     expect(mainFiles.has('traveling.mp3')).toBe(false);
     expect(optionalFiles.has('traveling.mp3')).toBe(false);

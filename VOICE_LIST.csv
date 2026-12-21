@@ -40,7 +40,7 @@ blueprint_drop_reminder.mp3,phrase,Blueprint drop reminder. This contract can dr
 deploy_landing_gear.mp3,phrase,Deploy landing gear.
 proximity_warning.mp3,phrase,Collision alert.
 qt_spool_ready.mp3,phrase,Quantum systems ready.
-eta.mp3,phrase,ETA
+eta.mp3,phrase,Estimated arrival
 engines.mp3,phrase,Engines.
 crimestat_gained.mp3,phrase,Crime stat increased.
 num_0.mp3,number,zero
