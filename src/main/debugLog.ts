@@ -36,6 +36,8 @@ export interface DebugLogInput {
   consoleMessages: string[];
   bridge: unknown;
   grpc: unknown;
+  /** 控制狀態摘要（僅開關與已發現數量；永不含 passphrase/authorization）。 */
+  actions?: { actionsEnabled: boolean; discoveredActionsCount: number };
   devServerUrl: string | null;
   port5173Note: string;
 }
@@ -53,6 +55,10 @@ export function formatDebugLog(input: DebugLogInput): string {
     section('website console', input.consoleMessages.length ? input.consoleMessages.join('\n') : '(none)'),
     section('bridge', input.bridge),
     section('grpc', input.grpc),
+    section('actions', {
+      actionsEnabled: input.actions?.actionsEnabled === true,
+      discoveredActionsCount: input.actions?.discoveredActionsCount ?? 0,
+    }),
     section('dev server', {
       viteDevServerUrl: input.devServerUrl,
       port5173: input.port5173Note,
@@ -62,7 +68,7 @@ export function formatDebugLog(input: DebugLogInput): string {
 
 export function debugSummary(input: DebugLogInput): string {
   return redactDebugText(
-    `Wolf MFD v${input.version} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)}`,
+    `Wolf MFD v${input.version} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)} | actionsEnabled=${input.actions?.actionsEnabled === true} discoveredActionsCount=${input.actions?.discoveredActionsCount ?? 0}`,
   ).slice(0, 1000);
 }
 

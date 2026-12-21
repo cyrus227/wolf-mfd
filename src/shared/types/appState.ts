@@ -5,6 +5,7 @@ import type { AppSettings } from './settings';
 import type { BlackBoxStateSummary, FlightSession, RunSegment } from './recorder';
 import type { BlueprintReminder, BridgeStatus, ContractStat, LocalizationStatus, PlaystyleStat, WebsiteImportSummary } from './bridge';
 import type { UpdateStatus } from '../updater';
+import type { ActionsState } from './actions';
 
 // ---------- 連線狀態 / IPC 狀態 ----------
 
@@ -72,4 +73,6 @@ export interface AppState {
   blueprintReminder: Nullable<BlueprintReminder>;
   /** Updater 狀態（公開 release repo；啟動檢查失敗靜默）。 */
   updater: UpdateStatus;
+  /** 已發現安全動作（ListTriggerableActions 過濾後）；Simulator/斷線為空。 */
+  actionsState: ActionsState;
 }

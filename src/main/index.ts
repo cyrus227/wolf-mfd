@@ -1,7 +1,10 @@
 import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { BridgeStatus, emptySnapshot } from '../shared/types';
+import {
+  BridgeStatus, EMPTY_ACTIONS_STATE, TriggerActionRequest, emptySnapshot,
+} from '../shared/types';
+import { ActionGate } from './actionGate';
 import { SessionFileStore } from './recorder/sessionStore';
 import { GameLogWatcher, detectGameLogPath } from './telemetry/gameLogWatcher';
 import { GrpcTelemetryClient } from './telemetry/grpcClient';
@@ -19,7 +22,9 @@ import { readRedactedGameLogTail } from './debugLog';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
-// 嚴格唯讀遙測；禁 TriggerAction/序列/自動觸發。
+// 控制（TASK-010D）：TriggerGameAction opt-in 預設關，僅經 ActionGate
+// （雙重 opt-in + denylist + 已發現清單 + 1 press = 1 action）；
+// 禁序列/巨集/自動觸發，Simulator 與選單開啟時一律阻擋。
 
 let windows: WindowHandles | null = null;
 let settingsStore: SettingsStore;
@@ -181,7 +186,18 @@ app.whenReady().then(() => {
   grpc = new GrpcTelemetryClient(
     (snap) => { runtime.onGrpcSnapshot(snap); },
     (status) => { runtime.onGrpcStatus(status); },
+    { onActionsUpdate: (state) => { runtime.onActionsUpdate(state); } },
   );
+  // TriggerGameAction 安全閘門：所有 renderer 控制請求的唯一入口。
+  const actionGate = new ActionGate({
+    getActionsEnabled: () => settingsStore.settings.actionsEnabled === true,
+    getSource: () => (settingsStore.settings.simulatorScenario !== null
+      ? 'simulator'
+      : runtime.lastSnapshot?.source ?? 'none'),
+    getActionsState: () => runtime.actionsState,
+    isMenuOpen: () => runtime.lastSnapshot?.menuOpen === true,
+    triggerRpc: (actionName, holdMs) => grpc.triggerGameAction(actionName, holdMs),
+  });
   gameLog = new GameLogWatcher(
     (event) => runtime.onActivity(event),
     (name) => { runtime.onDetectedShipName(name); },
@@ -223,6 +239,21 @@ app.whenReady().then(() => {
     broadcast,
     syntheticCritical,
     quitApp,
+    triggerAction: (request) => {
+      const req = (request ?? {}) as Partial<TriggerActionRequest>;
+      return actionGate.trigger({
+        actionName: typeof req.actionName === 'string' ? req.actionName.slice(0, 128) : '',
+        holdMs: typeof req.holdMs === 'number' ? req.holdMs : undefined,
+      });
+    },
+    refreshActions: async () => {
+      // Simulator 中不發現、不回傳已發現動作。
+      if (settingsStore.settings.simulatorScenario !== null) {
+        runtime.onActionsUpdate(EMPTY_ACTIONS_STATE);
+        return EMPTY_ACTIONS_STATE;
+      }
+      return grpc.refreshActions();
+    },
     syncMarkMomentShortcut: (accel) => {
       if (!syncMarkMomentShortcut(accel, () => { runtime.markMoment('快捷鍵標記'); })) {
         console.warn(`手動標記快捷鍵註冊失敗（可能被占用）：${accel}`);
@@ -257,7 +288,9 @@ app.whenReady().then(() => {
   // 啟動語音 cue（renderer 依逐條開關決定是否播報）
   runtime.pushAlert({
     id: `boot-${Date.now()}`, key: 'systems_online', level: 'INFO',
-    titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動', detail: '唯讀模式', value: null, timestamp: Date.now(),
+    titleEn: 'SYSTEMS ONLINE', titleZh: '系統啟動',
+    detail: settingsStore.settings.actionsEnabled ? '控制已啟用（opt-in）' : '唯讀模式',
+    value: null, timestamp: Date.now(),
   });
   setTimeout(() => broadcast(true), 800);
 });

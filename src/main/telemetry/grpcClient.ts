@@ -3,10 +3,14 @@ import * as path from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
 import {
-  AnnunciatorState, Annunciators, CountermeasuresState, GameDebugTelemetry, GameState,
+  ActionsState, AnnunciatorState, Annunciators, CountermeasuresState,
+  EMPTY_ACTIONS_STATE, GameDebugTelemetry, GameState,
   GearDeploymentState, IfcsState, LocationTelemetry, OperatorMode, QuantumTravelInfo,
-  QuantumTravelState, TelemetrySnapshot, TrackedContractTelemetry, WeaponsState, emptySnapshot,
+  QuantumTravelState, TelemetrySnapshot, TrackedContractTelemetry,
+  TriggerActionResult, TriggerableActionInfo, WeaponsState, emptySnapshot,
+  normalizeTriggerActionStatus,
 } from '../../shared/types';
+import { filterSafeActions, isDeniedAction } from '../../shared/actionsCatalog';
 import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 
 // gRPC Telemetry client（唯讀，Star Citizen 5.0 LIVE 官方 SDK sc-5.0.0）：
@@ -16,7 +20,9 @@ import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
 //   永不寫 log / 匯出 / 經橋接傳出（debugLog 一律遮蔽）。
 // - 缺 passphrase / 認證失敗 / 連不上 → 明確狀態並降級 Simulator，不假裝連線；
 //   UNAUTHENTICATED 不重連（避免錯誤 passphrase 重試風暴）。
-// - 不呼叫 TriggerGameAction / ListTriggerableActions（嚴格唯讀）。
+// - 控制（TASK-010D）：ListTriggerableActions 於連線後自動發現一次（唯讀），
+//   TriggerGameAction 僅經 main ActionGate（opt-in 預設關 + denylist +
+//   已發現清單驗證）呼叫；本 client 亦對 denied 動作直接拒絕、不送 RPC。
 // - proto3 optional presence：缺欄位 = null，明確 0 保留 0。載入用 defaults: true
 //   補回非 optional scalar 在 wire 上省略的 0/false（speed、power.* 等），
 //   optional 欄位缺席仍為 undefined，不受 defaults 影響。
@@ -893,6 +899,15 @@ export interface GrpcClientDeps {
   createStream?: (address: string, metadata: grpc.Metadata) => any;
   /** 測試注入：覆寫內建 proto 目錄解析。 */
   protoDir?: string | null;
+  /** 測試注入：mock ListTriggerableActions unary（回傳 raw proto 形狀）。 */
+  listTriggerableActions?: (metadata: grpc.Metadata) => Promise<unknown>;
+  /** 測試注入：mock TriggerGameAction unary（回傳 raw proto 形狀）。 */
+  triggerGameAction?: (
+    request: { action_name: string; hold_ms?: number },
+    metadata: grpc.Metadata,
+  ) => Promise<unknown>;
+  /** 已發現安全動作狀態推送（連線發現/手動刷新/斷線清空）。 */
+  onActionsUpdate?: (state: ActionsState) => void;
 }
 
 export class GrpcTelemetryClient {
@@ -906,6 +921,10 @@ export class GrpcTelemetryClient {
   private deduper = new SequenceDeduper();
   private contractCache = new TrackedContractCache();
   private passphrase = '';
+  private actionsState: ActionsState = EMPTY_ACTIONS_STATE;
+  private discoveryStarted = false;
+  private discoveryInFlight = false;
+  private discoveryGeneration = 0;
   status: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   lastSnapshotAt = 0;
 
@@ -991,6 +1010,11 @@ export class GrpcTelemetryClient {
         this.backoffMs = 1000;
         this.setStatus('connected', `已連線 ${host}:${port}（Star Citizen 5.0 Telemetry）`);
       }
+      if (!this.discoveryStarted) {
+        // 連線成立（首幀）後自動發現一次（non-blocking）；重連時 connect() 重置旗標。
+        this.discoveryStarted = true;
+        void this.refreshActions();
+      }
       this.onSnapshot(this.fuelGuard.apply(mapGrpcMessage(msg, now, hz, this.contractCache)));
     });
     call.on('error', (err: Error) => {
@@ -1005,6 +1029,7 @@ export class GrpcTelemetryClient {
 
   private scheduleReconnect(host: string, port: number, err: unknown): void {
     this.contractCache.reset(); // 斷線即清合約快取
+    this.resetActions(); // 斷線即清已發現動作，UI 按鈕全停用
     if (this.stopped) return;
     const code = grpcErrorCode(err);
     const delay = reconnectDelayMs(err, this.backoffMs);
@@ -1039,8 +1064,153 @@ export class GrpcTelemetryClient {
     this.client = null;
   }
 
+  // ---- TriggerGameAction / ListTriggerableActions（TASK-010D）----
+
+  private pushActions(state: ActionsState): void {
+    this.actionsState = state;
+    this.deps.onActionsUpdate?.(state);
+  }
+
+  private resetActions(): void {
+    this.discoveryStarted = false;
+    this.discoveryInFlight = false; // 舊 discovery 已失效，不得擋重連後的新發現
+    this.discoveryGeneration += 1; // 使進行中的 discovery 結果失效
+    if (this.actionsState !== EMPTY_ACTIONS_STATE) {
+      this.pushActions(EMPTY_ACTIONS_STATE);
+    }
+  }
+
+  /** 目前已發現安全動作狀態（唯讀快照）。 */
+  get currentActionsState(): ActionsState { return this.actionsState; }
+
+  private callUnary(method: string, request: unknown): Promise<unknown> {
+    const metadata = buildAuthMetadata(this.passphrase);
+    if (method === 'ListTriggerableActions' && this.deps.listTriggerableActions) {
+      return this.deps.listTriggerableActions(metadata);
+    }
+    if (method === 'TriggerGameAction' && this.deps.triggerGameAction) {
+      return this.deps.triggerGameAction(
+        request as { action_name: string; hold_ms?: number }, metadata);
+    }
+    if (!this.client) {
+      return Promise.reject(new Error('gRPC client 未連線'));
+    }
+    const fn = this.client[method]
+      ?? this.client[method.charAt(0).toLowerCase() + method.slice(1)];
+    if (typeof fn !== 'function') {
+      return Promise.reject(new Error(`${method} 不存在於 Telemetry service`));
+    }
+    return new Promise((resolve, reject) => {
+      fn.call(this.client, request, metadata,
+        { deadline: Date.now() + 5000 },
+        (err: Error | null, res: unknown) => (err ? reject(err) : resolve(res)));
+    });
+  }
+
+  /**
+   * ListTriggerableActions（5s deadline + Bearer metadata）：回傳已過
+   * denylist 過濾的安全動作清單；錯誤訊息一律遮蔽 passphrase。
+   */
+  async listTriggerableActions(): Promise<{
+    ok: boolean; actions: TriggerableActionInfo[]; error?: string;
+  }> {
+    if (!this.passphrase) {
+      return { ok: false, actions: [], error: 'passphrase 未設定，未發現動作' };
+    }
+    try {
+      const raw = await this.callUnary('ListTriggerableActions', {});
+      const list = isObj(raw) && Array.isArray(raw.actions) ? raw.actions : [];
+      const mapped: TriggerableActionInfo[] = list
+        .filter(isObj)
+        .map((a) => ({
+          actionName: asStr(a.action_name ?? a.actionName) ?? '',
+          category: asStr(a.category) ?? '',
+          holdable: a.holdable === true,
+        }));
+      return { ok: true, actions: filterSafeActions(mapped).slice(0, 512) };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, actions: [], error: redactDebugText(msg).slice(0, 300) };
+    }
+  }
+
+  /** 發現/刷新已發現動作並推送 ActionsState（連線自動 + 手動重新掃描共用）。 */
+  async refreshActions(): Promise<ActionsState> {
+    if (this.stopped || !this.passphrase) {
+      this.resetActions();
+      return EMPTY_ACTIONS_STATE;
+    }
+    if (this.discoveryInFlight) return this.actionsState;
+    this.discoveryInFlight = true;
+    const generation = this.discoveryGeneration;
+    try {
+      const r = await this.listTriggerableActions();
+      // 期間已斷線/停止：丟棄結果，不復活已清空的動作清單。
+      if (generation !== this.discoveryGeneration || this.stopped) {
+        return EMPTY_ACTIONS_STATE;
+      }
+      const state: ActionsState = r.ok
+        ? {
+          available: true, actions: r.actions, discoveredAt: Date.now(),
+          error: null, lastResult: this.actionsState.lastResult,
+        }
+        : {
+          available: false, actions: [], discoveredAt: null,
+          error: r.error ?? '動作發現失敗', lastResult: this.actionsState.lastResult,
+        };
+      this.pushActions(state);
+      return state;
+    } finally {
+      // 僅本世代可清旗標：斷線後遲到的舊 discovery 不得清掉新世代的 in-flight。
+      if (generation === this.discoveryGeneration) {
+        this.discoveryInFlight = false;
+      }
+    }
+  }
+
+  /**
+   * TriggerGameAction（5s deadline + Bearer metadata）。
+   * 防禦縱深：denied 動作在此直接拒絕、不送 RPC（ActionGate 為第一道閘門）。
+   * holdMs clamp 0..10000，0/省略為 tap。錯誤/回覆訊息一律遮蔽。
+   */
+  async triggerGameAction(
+    actionName: string, holdMs = 0,
+  ): Promise<TriggerActionResult> {
+    const clamped = Math.max(0, Math.min(10000,
+      Number.isFinite(holdMs) ? Math.floor(holdMs) : 0));
+    if (isDeniedAction(actionName)) {
+      return {
+        ok: false, status: 'BLOCKED', actionName, holdMs: 0,
+        message: '此動作在安全 denylist 中，已永久阻擋',
+      };
+    }
+    const request: { action_name: string; hold_ms?: number } = {
+      action_name: actionName,
+      ...(clamped > 0 ? { hold_ms: clamped } : {}),
+    };
+    try {
+      const raw = await this.callUnary('TriggerGameAction', request);
+      const status = normalizeTriggerActionStatus(isObj(raw) ? raw.status : undefined);
+      const message = isObj(raw) ? asStr(raw.message) : null;
+      return {
+        ok: status === 'OK', status, actionName, holdMs: clamped,
+        message: redactDebugText(message ?? status).slice(0, 300),
+      };
+    } catch (err) {
+      const code = grpcErrorCode(err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        status: code === 8 ? 'RATE_LIMITED' : 'FAILED',
+        actionName, holdMs: clamped,
+        message: redactDebugText(msg).slice(0, 300),
+      };
+    }
+  }
+
   stop(): void {
     this.contractCache.reset();
+    this.resetActions();
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;

@@ -15,12 +15,13 @@ grpc.client.server.port = 2942
 
 # 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。`;
 
-export function ConnectionSection({ settings, connection, localization, snapshot, update, connectionPanel }: {
+export function ConnectionSection({ settings, connection, localization, snapshot, update, actionsState, connectionPanel }: {
   settings: AppSettings;
   connection: AppState['connection'];
   localization: AppState['localization'];
   snapshot: AppState['snapshot'];
   update: (partial: Partial<AppSettings>) => void;
+  actionsState?: AppState['actionsState'];
   connectionPanel: PanelControl;
 }) {
   const s = settings;
@@ -121,6 +122,21 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           <button className="btn" onClick={() => update({ telemetryPassphrase: passphraseDraft.trim() })}>
             儲存並重新連線
           </button>
+        </div>
+        <div className="setting-row">
+          <label>
+            啟用駕駛艙控制 TriggerGameAction（opt-in，預設關閉）
+            <small>
+              雙重 opt-in：除此開關外，須同時在遊戲內 Options &gt; Comms, FOIP, VR &amp;
+              Head Tracking &gt; Game Telemetry 啟用 Telemetry Actions，控制按鈕才會送出。
+              安全限制：僅限 ListTriggerableActions 實際發現的安全動作；彈射、自毀、拋貨、
+              射擊、鎖定、飛行移動等危險動作永久阻擋；1 press = 1 action，無序列/巨集/自動觸發；
+              Simulator 與遊戲選單開啟時停用。已發現 {actionsState?.actions.length ?? 0} 個安全動作。
+            </small>
+          </label>
+          <input type="checkbox" checked={s.actionsEnabled === true}
+            aria-label="啟用駕駛艙控制"
+            onChange={(e) => update({ actionsEnabled: e.target.checked })} />
         </div>
         <div className="setting-row">
           <label>Game.log 路徑<small>{connection.gameLogMessage}</small></label>

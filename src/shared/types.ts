@@ -9,3 +9,4 @@ export * from './types/settings';
 export * from './types/recorder';
 export * from './types/bridge';
 export * from './types/appState';
+export * from './types/actions';
