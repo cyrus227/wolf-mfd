@@ -1817,10 +1817,11 @@ button.bb-btn:disabled { opacity: 0.72; }
   opacity: 1; visibility: visible; pointer-events: auto;
 }
 
-/* 3-column voice / threshold grids (768px friendly), 2 columns compact */
+/* TASK-010J2B dynamic auto-fill voice / threshold grids: 3 columns on
+   768px portrait, scaling to 5-8 on wide desktop; 2 columns compact. */
 @media (min-width: 640px) {
   .cue-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 5px 6px;
   }
 }
@@ -1829,6 +1830,11 @@ button.bb-btn:disabled { opacity: 0.72; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px 6px;
   }
+}
+/* Merged Debug + Simulator panel subheading (TASK-010J2B). */
+.settings-subheading {
+  margin: 14px 0 6px; font-family: var(--font-display);
+  font-size: 13px; letter-spacing: 0.08em; color: var(--text-secondary);
 }
 .settings-page .cue-row, .settings-page .threshold-row {
   padding: 4px 6px; font-size: 12px; min-width: 0; gap: 6px;

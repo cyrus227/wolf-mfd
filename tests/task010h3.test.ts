@@ -42,23 +42,23 @@ const updater = (over: Partial<AppState['updater']> = {}): AppState['updater'] =
   lastCheckedAt: null, backupVersion: null, ...over,
 });
 
-describe('TASK-010H3 Settings 7 panels', () => {
-  it('renders 7 .panel, no 更新 UPDATER, all aria-expanded=false', () => {
+describe('TASK-010J2B Settings 6 panels', () => {
+  it('renders 6 .panel, no 更新 UPDATER, all aria-expanded=false', () => {
     const html = render(React.createElement(SettingsView, {
       state: makeState(), update: () => undefined,
     }));
-    expect(html.match(/class="panel"/g)).toHaveLength(7);
+    expect(html.match(/class="panel"/g)).toHaveLength(6);
     expect(html).not.toContain('更新 UPDATER');
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
     expect(html).not.toContain('aria-expanded="true"');
     for (const h of [
-      '除錯 DEBUG LOG', '模擬器 SIMULATOR', '語音警告 VOICE',
+      '除錯與模擬器 DEBUG / SIMULATOR', '語音警告 VOICE',
       '警報門檻 THRESHOLDS（全域預設）', '艦船資料集 / 煞車模型 SHIP DATA',
       '視窗 / 疊加層 / 系統列', '連線與日誌 CONNECTION',
     ]) expect(html).toContain(h);
   });
 
-  it('simulatorScenario non-null auto-expands Simulator only (1 true, 6 false)', () => {
+  it('simulatorScenario non-null auto-expands merged Debug panel only (1 true, 5 false)', () => {
     const s = makeState();
     s.settings = { ...s.settings, simulatorScenario: 'ship_cruise' };
     const html = render(React.createElement(SettingsView, {
@@ -66,7 +66,7 @@ describe('TASK-010H3 Settings 7 panels', () => {
     }));
     // panel toggles only (expanded Simulator also renders a HelpTip button)
     expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
-    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(5);
   });
 });
 
@@ -179,9 +179,9 @@ describe('TASK-010H3 wolf.css', () => {
   );
   const h3 = css.slice(css.indexOf('TASK-010H3'));
 
-  it('3-column cue-grid >=640px, 2-column <640px, compact rows', () => {
+  it('auto-fill cue-grid >=640px, 2-column <640px, compact rows', () => {
     expect(h3).toContain('@media (min-width: 640px)');
-    expect(h3).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))');
+    expect(h3).toContain('grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))');
     expect(h3).toContain('@media (max-width: 639px)');
     expect(h3).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(h3).toContain('gap: 5px 6px');

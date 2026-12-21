@@ -11,7 +11,7 @@ import { SettingsStore } from './settingsStore';
 import { ShipDataStore } from './shipDataStore';
 import { WindowHandles } from './windows';
 import { cancelSystemTts, speakSystemTts } from './systemTts';
-import { resolveCustomAudioFile } from './customAudio';
+import { resolveCustomAudioFile, syncCustomAudioDocs } from './customAudio';
 import { buildWizardReport, probeTcp } from './telemetry/connectionWizard';
 import { isGameRunning, readUserCfgExternal, writeDisplayInfoToUserCfg } from './userCfg';
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
@@ -173,7 +173,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     speakSystemTts(String(text ?? ''), Number(volume) || 0));
   ipcMain.handle('voice:cancelSystemTts', () => { cancelSystemTts(); });
   ipcMain.handle('voice:openCustomAudioDir', async () => {
-    fs.mkdirSync(getCustomAudioDir(), { recursive: true });
+    syncCustomAudioDocs(getCustomAudioDir());
     await shell.openPath(getCustomAudioDir());
     return getCustomAudioDir();
   });

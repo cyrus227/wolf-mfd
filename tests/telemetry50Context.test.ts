@@ -422,7 +422,7 @@ describe('simulator fixtures + settings invariants', () => {
     expect(isServerDegraded(combat.debugInfo)).toBe(true);
   });
 
-  it('SettingsView 7 個 .panel（TASK-010H3）；cueDefaultsVersion 維持 3；新 cue 預設正確', () => {
+  it('SettingsView 6 個 .panel（TASK-010J2B）；cueDefaultsVersion 維持 3；新 cue 預設正確', () => {
     const state = {
       settings: defaultSettings(),
       snapshot: emptySnapshot(0),
@@ -444,7 +444,7 @@ describe('simulator fixtures + settings invariants', () => {
     const html = renderToStaticMarkup(
       React.createElement(SettingsView, { state, update: () => undefined }),
     );
-    expect(html.match(/class="panel"/g)).toHaveLength(7);
+    expect(html.match(/class="panel"/g)).toHaveLength(6);
     const settings = defaultSettings();
     expect(settings.cueDefaultsVersion).toBe(3);
     expect(settings.cueEnabled['armistice_left']).toBe(false);
