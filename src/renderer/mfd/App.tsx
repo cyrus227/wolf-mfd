@@ -16,7 +16,10 @@ import { SettingsView } from './SettingsView';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
 import { WebsiteView } from './WebsiteView';
 import { ControlsView } from './ControlsView';
-import type { OrientationKey } from '../../shared/gridLayout';
+import {
+  LayoutPageId, OrientationKey, getGridSpec, resetLayoutPages,
+  resolvePageLayout, restoreGridItem, withLayoutPage,
+} from '../../shared/gridLayout';
 import wolfIcon from '../assets/wolf-icon.png';
 
 type Tab = 'auto' | 'ship' | 'suit' | 'controls' | 'recorder' | 'website' | 'settings';
@@ -91,6 +94,51 @@ export function useOrientationProfile(): OrientationKey {
     };
   }, []);
   return orientation;
+}
+
+/**
+ * Standby gating (TASK-010J2A): edit mode pauses the standby overlay so
+ * layouts can be arranged from the main menu / loading screen; leaving
+ * edit mode immediately restores gating.
+ */
+export function resolveMfdStandby(
+  standbyLabel: string | null, effectiveTab: string, editMode: boolean,
+): boolean {
+  return standbyLabel !== null && !editMode
+    && (effectiveTab === 'ship' || effectiveTab === 'suit');
+}
+
+export interface GridEditTopbarControlsProps {
+  hidden: { id: string; label: string; canRestore: boolean }[];
+  onRestore: (id: string) => void;
+  onReset: () => void;
+}
+
+/**
+ * Zero-shift edit controls (TASK-010J2A): compact inline Reset +
+ * hidden outer-widget restore chips inside .topbar, replacing the old
+ * banner bar above the grid canvas (toggling edit mode never shifts
+ * canvas height).
+ */
+export function GridEditTopbarControls({
+  hidden, onRestore, onReset,
+}: GridEditTopbarControlsProps) {
+  return (
+    <span className="grid-edit-controls">
+      {hidden.map((h) => (
+        <button key={h.id} type="button" className="grid-restore-chip"
+          disabled={!h.canRestore}
+          title={h.canRestore ? '還原' : '無可用空間'}
+          onClick={() => onRestore(h.id)}>
+          + {h.label}
+        </button>
+      ))}
+      <button type="button" className="btn grid-reset-btn"
+        title="重設目前方向的版面為預設" onClick={onReset}>
+        重設
+      </button>
+    </span>
+  );
 }
 
 export function App() {
@@ -171,7 +219,16 @@ export function App() {
     if (!layoutEditable) setEditMode(false);
   }, [layoutEditable]);
   const standbyLabel = telemetryStandbyLabel(snap);
-  const mfdStandby = standbyLabel !== null && (effectiveTab === 'ship' || effectiveTab === 'suit');
+  const mfdStandby = resolveMfdStandby(standbyLabel, effectiveTab, editMode);
+  // Topbar edit controls target the active editable page (outer + inner).
+  const editOuterPage: LayoutPageId = effectiveTab === 'suit' ? 'suit' : 'ship';
+  const editInnerPage: LayoutPageId = effectiveTab === 'suit' ? 'suitEmotes' : 'shipDeck';
+  const editLabels: Record<string, string> = effectiveTab === 'suit'
+    ? { vitals: 'SUIT VITALS 生理', env: 'ENVIRONMENT 環境' }
+    : { flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: '座艙狀態' };
+  const editItems = resolvePageLayout(
+    state.settings.layoutProfiles, orientation, editOuterPage,
+  );
   const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
     { id: 'auto', label: 'AUTO', icon: <MonitorSmartphone size={14} /> },
     { id: 'ship', label: 'SHIP MFD', icon: <Crosshair size={14} /> },
@@ -296,6 +353,34 @@ export function App() {
             onClick={() => setEditMode((v) => !v)}>
             {editMode ? <Unlock size={14} /> : <Lock size={14} />}
           </button>
+        )}
+        {editMode && layoutEditable && (
+          <GridEditTopbarControls
+            hidden={editItems.filter((i) => i.hidden).map((i) => ({
+              id: i.id, label: editLabels[i.id] ?? i.id,
+              canRestore: restoreGridItem(
+                editItems, i.id, getGridSpec(orientation, editOuterPage),
+              ).ok,
+            }))}
+            onRestore={(id) => {
+              const result = restoreGridItem(
+                editItems, id, getGridSpec(orientation, editOuterPage),
+              );
+              if (result.ok) {
+                update({
+                  layoutProfiles: withLayoutPage(
+                    state.settings.layoutProfiles, orientation,
+                    editOuterPage, result.items,
+                  ),
+                });
+              }
+            }}
+            onReset={() => update({
+              layoutProfiles: resetLayoutPages(
+                state.settings.layoutProfiles, orientation,
+                [editOuterPage, editInnerPage],
+              ),
+            })} />
         )}
         <span className="window-controls">
           <button type="button" className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>

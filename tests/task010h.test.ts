@@ -301,7 +301,7 @@ describe('TASK-010H debug live state extension', () => {
 });
 
 describe('TASK-010H Ship MFD 4+4 deck render', () => {
-  it('power-4 row above core, no duplicates in subsystems/strip', () => {
+  it('power-4 row above core, no duplicates in subsystems', () => {
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, {
       state: makeState((s) => {
         s.ship.subsystems = [
@@ -317,10 +317,11 @@ describe('TASK-010H Ship MFD 4+4 deck render', () => {
       ]),
     }));
     const deck = html.slice(
-      html.indexOf('power-4-row'), html.indexOf('ship-control-strips'),
+      html.indexOf('power-4-row'), html.indexOf('cm-weapons-strip'),
     );
     expect(html.indexOf('power-4-row')).toBeGreaterThan(-1);
-    expect(html.indexOf('power-4-row')).toBeLessThan(html.indexOf('起落架 GEAR'));
+    expect(html.indexOf('power-4-row')).toBeLessThan(html.indexOf('>GEAR<'));
+    expect(html).not.toContain('ship-control-strips');
     for (const label of ['電力核心', '武器', '引擎', '護盾']) {
       expect(deck).toContain(label);
     }
@@ -401,9 +402,9 @@ describe('TASK-010H wolf.css deck + emote cards', () => {
   );
   const m4 = css.slice(css.indexOf('TASK-010H'));
 
-  it('half-height deck rows, 4x3 emote grid, popup, no clip-path/external', () => {
+  it('4-row deck, 4x3 emote grid, popup, no clip-path/external', () => {
     expect(m4).toContain('.power-core-deck');
-    expect(m4).toContain('grid-template-rows: 1fr 1fr');
+    expect(m4).toContain('grid-template-rows: repeat(4, 1fr)');
     expect(m4).toContain('.power-core-deck .button-box');
     expect(m4).toContain('grid-template-columns: repeat(4, 1fr)');
     expect(m4).toContain('.emote-slot-card');

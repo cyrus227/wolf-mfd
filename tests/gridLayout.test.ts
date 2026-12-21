@@ -63,7 +63,7 @@ describe('gridLayout engine (TASK-010J)', () => {
       { id: 'vitals', x: 0, y: 0, w: 7, h: 10 },
       { id: 'env', x: 7, y: 0, w: 5, h: 10 },
     ]);
-    expect(defaultGridLayout(deck)).toHaveLength(8);
+    expect(defaultGridLayout(deck)).toHaveLength(16);
     expect(defaultGridLayout(getGridSpec('portrait', 'suitEmotes'))).toHaveLength(12);
     for (const orientation of ['portrait', 'landscape'] as const) {
       for (const page of ['ship', 'suit', 'shipDeck', 'suitEmotes'] as const) {
@@ -134,6 +134,8 @@ describe('gridLayout engine (TASK-010J)', () => {
       if (i.id === 'power-core') return { ...i, w: 4 };
       if (i.id === 'gear') return { ...i, w: 4, hidden: true };
       if (i.id === 'vtol') return { ...i, x: 0, w: 4 };
+      if (i.id === 'sys-lights') return { ...i, x: 0, w: 4 };
+      if (i.id === 'ifcs-gsafe') return { ...i, x: 0, w: 4 };
       return { ...i, hidden: true };
     });
     expect(restoreGridItem(packed, 'gear', deck).ok).toBe(false);
@@ -246,14 +248,14 @@ describe('grid layout UI rendering (SSR)', () => {
     expect(topbar).toContain('grid-lock-btn');
   });
 
-  it('ShipMfdView locked: 3 panels + 8 deck buttons, no edit chrome', () => {
+  it('ShipMfdView locked: 3 panels + 16 deck buttons, no edit chrome', () => {
     const html = render(React.createElement(ShipMfdView, { state: makeState() }));
     expect(html).toContain('grid-3 fit-page ship-fit');
     for (const cls of ['panel flight-panel', 'panel shield-panel', 'panel cockpit-panel']) {
       expect(html).toContain(cls);
     }
     expect(html).toContain('power-core-deck');
-    for (const label of ['電力核心', '武器', '引擎', '護盾', '起落架 GEAR', 'VTOL', 'MASTER MODE', '量子 QT']) {
+    for (const label of ['電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Master Mode', '量子 QT', '>PWR<', '>GEAR<', '>LGHT<', '>ATC<']) {
       expect(html).toContain(label);
     }
     expect(html).not.toContain('grid-grip');
@@ -265,15 +267,13 @@ describe('grid layout UI rendering (SSR)', () => {
     expect(html).toContain('grid-row:7 / span 6');
   });
 
-  it('ShipMfdView editMode: edit bar, handles, reset; landscape placement differs', () => {
+  it('ShipMfdView editMode: handles, no banner bar; landscape placement differs', () => {
     const html = render(React.createElement(ShipMfdView, {
       state: makeState(), editMode: true, orientation: 'landscape',
       onUpdateSettings: () => undefined, onExitEdit: () => undefined,
     }));
-    expect(html).toContain('grid-edit-bar');
-    expect(html).toContain('橫式');
-    expect(html).toContain('重設預設');
-    expect(html).toContain('完成');
+    expect(html).not.toContain('grid-edit-bar');
+    expect(html).not.toContain('重設預設');
     expect(html).toContain('grid-grip');
     expect(html).toContain('grid-hide');
     expect(html).toContain('grid-resize');
@@ -285,7 +285,7 @@ describe('grid layout UI rendering (SSR)', () => {
     expect(html).toContain('grid-row:1 / span 12');
   });
 
-  it('ShipMfdView hidden outer widget shows restore chip in edit bar', () => {
+  it('ShipMfdView hidden outer widget: restore chip moved to topbar (not in view)', () => {
     const state = makeState();
     state.settings = {
       ...state.settings,
@@ -306,7 +306,8 @@ describe('grid layout UI rendering (SSR)', () => {
       state, editMode: true, onUpdateSettings: () => undefined,
       onExitEdit: () => undefined,
     }));
-    expect(editing).toContain('+ 座艙狀態');
+    expect(editing).not.toContain('+ 座艙狀態');
+    expect(editing).not.toContain('grid-edit-bar');
   });
 
   it('SuitHudView locked: both panels + 12 emote slots, no edit chrome', () => {
@@ -329,8 +330,8 @@ describe('grid layout UI rendering (SSR)', () => {
       state: makeState(), editMode: true, orientation: 'landscape',
       onUpdateSettings: () => undefined, onExitEdit: () => undefined,
     }));
-    expect(html).toContain('grid-edit-bar');
-    expect(html).toContain('重設預設');
+    expect(html).not.toContain('grid-edit-bar');
+    expect(html).not.toContain('重設預設');
     expect(html).toContain('grid-grip');
     expect(html).toContain('grid-resize');
     expect(html).toContain('grid-column:1 / span 7');

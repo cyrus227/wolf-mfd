@@ -10,9 +10,9 @@ import {
 } from '../../shared/types';
 import {
   GridItemLayout, LayoutPageId, OrientationKey, getGridSpec,
-  resetLayoutPages, resolvePageLayout, restoreGridItem, withLayoutPage,
+  resolvePageLayout, withLayoutPage,
 } from '../../shared/gridLayout';
-import { GridCanvas, GridEditBar } from './GridCanvas';
+import { GridCanvas } from './GridCanvas';
 import {
   formatEmoteLabel, isControlButtonEnabled, isEmoteAction, isGameMenuBlocked,
 } from '../../shared/actionsCatalog';
@@ -260,7 +260,7 @@ export interface SuitHudViewProps {
 }
 
 export function SuitHudView({
-  state, editMode = false, orientation = 'portrait', onUpdateSettings, onExitEdit,
+  state, editMode = false, orientation = 'portrait', onUpdateSettings,
 }: SuitHudViewProps) {
   const snap = state.snapshot;
   const c = snap.character;
@@ -471,7 +471,14 @@ export function SuitHudView({
       <section className={`panel env-panel${spot('env')}`}>
         <h2><Thermometer size={15} /> ENVIRONMENT</h2>
         <div className="env-cluster">
-          <ThermometerGauge label="AMBIENT" value={e.ambientTempC} min={-50} max={60} />
+          <div className={`breathable-lamp${e.breathableAtmosphere === null
+            ? ' lamp-null' : e.breathableAtmosphere ? ' lamp-ok' : ' lamp-toxic'}`}
+            role="status" aria-label={e.breathableAtmosphere === null
+              ? 'Breathable unknown' : e.breathableAtmosphere ? 'O2 OK' : 'TOXIC'}>
+            <span className="lamp-dot" aria-hidden="true" />
+            {e.breathableAtmosphere === null ? '--'
+              : e.breathableAtmosphere ? 'O2 OK' : 'TOXIC'}
+          </div>
           <div className="env-arcs">
             <EnvArcGauge label="GRAVITY" value={e.gravityG} unit="G"
               min={0} max={3} decimals={2} />
@@ -481,14 +488,7 @@ export function SuitHudView({
               value={e.radiation} unit="RAD"
               min={0} max={Math.max(1, t.radiationHigh * 2)} crit={radCrit} />
           </div>
-          <div className={`breathable-lamp${e.breathableAtmosphere === null
-            ? ' lamp-null' : e.breathableAtmosphere ? ' lamp-ok' : ' lamp-toxic'}`}
-            role="status" aria-label={e.breathableAtmosphere === null
-              ? 'Breathable unknown' : e.breathableAtmosphere ? 'O2 OK' : 'TOXIC'}>
-            <span className="lamp-dot" aria-hidden="true" />
-            {e.breathableAtmosphere === null ? '--'
-              : e.breathableAtmosphere ? 'O2 OK' : 'TOXIC'}
-          </div>
+          <ThermometerGauge label="AMBIENT" value={e.ambientTempC} min={-50} max={60} />
         </div>
         <div className="suit-status-strip">
           <span className={c.locomotion === 'eva' ? 'flag-badge flag-on' : c.locomotion ? 'flag-badge' : 'flag-badge flag-null'}>
@@ -508,27 +508,6 @@ export function SuitHudView({
   };
   return (
     <div className="grid-page">
-      {editMode && (
-        <GridEditBar orientation={orientation}
-          hidden={suitItems.filter((i) => i.hidden).map((i) => ({
-            id: i.id, label: suitLabels[i.id] ?? i.id,
-            canRestore: restoreGridItem(
-              suitItems, i.id, getGridSpec(orientation, 'suit'),
-            ).ok,
-          }))}
-          onRestore={(id) => {
-            const result = restoreGridItem(
-              suitItems, id, getGridSpec(orientation, 'suit'),
-            );
-            if (result.ok) commitLayout('suit', result.items);
-          }}
-          onReset={() => onUpdateSettings?.({
-            layoutProfiles: resetLayoutPages(
-              profiles, orientation, ['suit', 'suitEmotes'],
-            ),
-          })}
-          onExit={() => onExitEdit?.()} />
-      )}
       <GridCanvas className="grid-2 fit-page suit-fit"
         spec={getGridSpec(orientation, 'suit')} items={suitItems}
         editMode={editMode} labels={suitLabels}

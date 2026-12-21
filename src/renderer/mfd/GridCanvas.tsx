@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { GripVertical, X } from 'lucide-react';
 import {
-  GridItemLayout, GridSpec, OrientationKey,
+  GridItemLayout, GridSpec,
   hideGridItem, moveGridItem, resizeGridItem, restoreGridItem,
 } from '../../shared/gridLayout';
 
@@ -232,38 +232,3 @@ export function GridCanvas({
   );
 }
 
-export interface GridEditBarProps {
-  orientation: OrientationKey;
-  hidden: { id: string; label: string; canRestore: boolean }[];
-  onRestore: (id: string) => void;
-  onReset: () => void;
-  onExit: () => void;
-}
-
-/** Compact top edit bar for outer pages (orientation, restore, reset, done). */
-export function GridEditBar({
-  orientation, hidden, onRestore, onReset, onExit,
-}: GridEditBarProps) {
-  return (
-    <div className="grid-edit-bar">
-      <span className="grid-edit-orientation">
-        編輯版面 · {orientation === 'portrait' ? '直式' : '橫式'}
-      </span>
-      {hidden.map((h) => (
-        <button key={h.id} type="button" className="grid-restore-chip"
-          disabled={!h.canRestore}
-          title={h.canRestore ? '還原' : '無可用空間'}
-          onClick={() => onRestore(h.id)}>
-          + {h.label}
-        </button>
-      ))}
-      <span className="grid-edit-spacer" />
-      <button type="button" className="btn grid-edit-btn" onClick={onReset}>
-        重設預設
-      </button>
-      <button type="button" className="btn grid-edit-btn grid-edit-done" onClick={onExit}>
-        完成
-      </button>
-    </div>
-  );
-}

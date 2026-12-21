@@ -430,11 +430,11 @@ const stripButtons = (html: string) =>
   [...html.matchAll(/<button[^>]*class="control-strip-btn[^>]*>/g)].map((m) => m[0]);
 
 describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
-  it('ShipMfdView：actionsEnabled false 時 Core 4 與 strips 全停用', () => {
+  it('ShipMfdView：actionsEnabled false 時 16 鍵 deck 全停用', () => {
     const state = makeState();
     state.settings = { ...state.settings, actionsEnabled: false };
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
-    expect(bbButtons(html)).toHaveLength(8); // TASK-010H power 4 + core 4
+    expect(bbButtons(html)).toHaveLength(16); // TASK-010J2A unified 4x4 deck
     expect(bbButtons(html).every((b) => b.includes('disabled'))).toBe(true);
     expect(stripButtons(html).length).toBeGreaterThan(0);
     expect(stripButtons(html).every((b) => b.includes('disabled'))).toBe(true);

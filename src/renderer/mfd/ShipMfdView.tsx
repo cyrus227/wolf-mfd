@@ -6,9 +6,9 @@ import {
 } from '../../shared/types';
 import {
   GridItemLayout, LayoutPageId, OrientationKey, getGridSpec,
-  resetLayoutPages, resolvePageLayout, restoreGridItem, withLayoutPage,
+  resolvePageLayout, withLayoutPage,
 } from '../../shared/gridLayout';
-import { GridCanvas, GridEditBar } from './GridCanvas';
+import { GridCanvas } from './GridCanvas';
 import {
   SHIP_MFD_CONTROL_SLOTS, SUBSYSTEM_SLOT_IDS, controlDisabledReason,
   isControlButtonEnabled, isGameMenuBlocked, resolveControlSlots,
@@ -54,14 +54,35 @@ export function formatQtArrivalClock(
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-/** QT 剩餘距離格式：null -> --；Mkm / km / m。 */
+/** QT 剩餘距離格式：null -> --；m / km / Mm（<=999）/ Gm。 */
 export function formatQtDistance(m: number | null): string {
   if (m === null || !Number.isFinite(m)) return '--';
   const abs = Math.abs(m);
-  if (abs >= 1_000_000) return `${(m / 1_000_000).toFixed(2)} Mkm`;
-  if (abs >= 1000) return `${(m / 1000).toFixed(1)} km`;
-  return `${Math.round(m)} m`;
+  if (abs < 1_000) return `${Math.round(m)} m`;
+  if (abs < 1_000_000) return `${(m / 1_000).toFixed(1)} km`;
+  if (abs <= 999_000_000) return `${(m / 1_000_000).toFixed(2)} Mm`;
+  return `${(m / 1_000_000_000).toFixed(2)} Gm`;
 }
+
+/**
+ * Master-mode deck label (TASK-010J2A): only the active mode, never
+ * "MASTER MODE". NAVIGATION normalizes to NAV; other non-empty modes
+ * uppercase as-is; empty/null is --.
+ */
+export function masterModeLabel(mode: string | null | undefined): string {
+  const normalized = mode?.trim().toUpperCase() ?? '';
+  if (!normalized) return '--';
+  return normalized === 'NAVIGATION' ? 'NAV' : normalized;
+}
+
+/** Clickable subsystem short labels (<=5 chars) + hover original names. */
+export const SUBSYSTEM_SHORT_LABELS: Record<string, { label: string; original: string }> = {
+  subCoolers: { label: 'COOL', original: '冷卻' },
+  subLifeSupport: { label: 'LIFE', original: '維生' },
+  subSensors: { label: 'SENS', original: '感測器' },
+  subShieldEmitters: { label: 'EMIT', original: '護盾發射器' },
+  subGravity: { label: 'GRAV', original: '重力產生器' },
+};
 
 const ARC_CX = 90;
 const ARC_CY = 90;
@@ -333,7 +354,7 @@ export interface ShipMfdViewProps {
 }
 
 export function ShipMfdView({
-  state, editMode = false, orientation = 'portrait', onUpdateSettings, onExitEdit,
+  state, editMode = false, orientation = 'portrait', onUpdateSettings,
 }: ShipMfdViewProps) {
   const snap = state.snapshot;
   const s = snap.ship;
@@ -346,7 +367,6 @@ export function ShipMfdView({
       ? { cls: 'gpws caution', text: 'SINK RATE' }
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };
   const est = snap.estimates;
-  const boolText = (v: boolean | null, on: string, off: string) => (v === null ? '--' : v ? on : off);
   // 5.0 schema 已提供護盾/船體/Master Mode/QT：不再標 4.10.3 不支援，缺值只顯示 --/N/A。
   const liveMissing = snap.source === 'grpc' && snap.schemaVersion !== 'sc-5.0.0';
   const liveNote = <span className="unsupported-badge">4.10.3 不支援</span>;
@@ -372,7 +392,6 @@ export function ShipMfdView({
     state.settings.flightSpotlight, phase, panel, shipPanels,
   );
   const gearTransitional = s.gearState === 'deploying' || s.gearState === 'retracting';
-  const inferredBadge = <span className="inferred-badge">推斷</span>;
   // 控制（TASK-010E）：預設開；僅已發現動作、live gRPC、非主選單/載入中
   // 時啟用（遊戲內暫停選單不阻擋）。1 press = 1 action，ActionGate 把關。
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
@@ -401,15 +420,6 @@ export function ShipMfdView({
       setActionBusy(false);
     }
   };
-  // 子系統去重：telemetry subsystems 已對應到的 slot 改在 SUBSYSTEMS
-  // 區渲染為按鈕，systems/ifcs strip 不再重複顯示同一控制（如電力）。
-  // 僅當對應 trigger action 已發現時才去重：未發現時子系統是資訊列，
-  // strip 按鈕（如電力）必須保留顯示，不可兩邊都消失。
-  const subsystemSlotIds = new Set(
-    s.subsystems
-      .map((sub) => SUBSYSTEM_SLOT_IDS[sub.name])
-      .filter((id): id is string => !!id && Boolean(slotById.get(id)?.action)),
-  );
   const slotButton = (
     { slot, action }: (typeof resolvedSlots)[number],
     label: string,
@@ -429,15 +439,6 @@ export function ShipMfdView({
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
     );
   };
-  // 4+4 電力/Core deck：電力四鍵固定在 Core 4 上方，systems strip 與
-  // SUBSYSTEMS 清單嚴格去重（永不重複顯示）。
-  const powerDeck = [
-    { slotId: 'power', label: '電力核心' },
-    { slotId: 'subWeapons', label: '武器' },
-    { slotId: 'subEngines', label: '引擎' },
-    { slotId: 'subShieldGenerators', label: '護盾' },
-  ];
-  const powerDeckIds = new Set(powerDeck.map((d) => d.slotId));
   const powerDeckState = (slotId: string): boolean | null => {
     const sub = s.subsystems.find(
       (entry) => SUBSYSTEM_SLOT_IDS[entry.name] === slotId,
@@ -445,15 +446,9 @@ export function ShipMfdView({
     if (sub && sub.on !== null) return sub.on;
     return toggleStateForSlot(slotId, snap);
   };
-  const controlStrip = (group: string, ariaLabel: string) => (
-    <div className="control-strip" aria-label={ariaLabel}>
-      {resolvedSlots
-        .filter((r) => r.slot.group === group
-          && !subsystemSlotIds.has(r.slot.id) && !powerDeckIds.has(r.slot.id))
-        .map((r) => slotButton(
-          r, r.slot.labelZh, 'control-strip-btn', toggleStateForSlot(r.slot.id, snap),
-        ))}
-    </div>
+  /** Hover title: original name, plus disabled reason when present. */
+  const deckTitle = (original: string, reason: string) => (
+    reason ? `${original} — ${reason}` : original
   );
   // 砲塔緊湊卡：TUR | 1 | 2 | 3，置於 DECOY 左邊同一列。
   const turretCard = (
@@ -477,75 +472,54 @@ export function ShipMfdView({
   const shipLabels: Record<string, string> = {
     flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: '座艙狀態',
   };
-  const deckLabels: Record<string, string> = {
-    'power-core': '電力核心', 'power-weapons': '武器',
-    'power-thrusters': '引擎', 'power-shields': '護盾',
-    gear: '起落架 GEAR', vtol: 'VTOL', 'master-mode': 'MASTER MODE', qt: '量子 QT',
-  };
-  const powerGrid = [
-    { gridId: 'power-core', slotId: 'power', label: '電力核心' },
-    { gridId: 'power-weapons', slotId: 'subWeapons', label: '武器' },
-    { gridId: 'power-thrusters', slotId: 'subEngines', label: '引擎' },
-    { gridId: 'power-shields', slotId: 'subShieldGenerators', label: '護盾' },
-  ];
-  const coreTiles = [
+  // Unified 4x4 cockpit deck (TASK-010J2A): power 4 + core 4 + systems
+  // 3 + ifcs 5, concise <=5-char English labels, original name on hover,
+  // LED indicates state (no ON/OFF/DOWN/UP/READY text).
+  const deckTiles = [
+    { gridId: 'power-core', slotId: 'power', label: 'PWR', original: '電力核心', isActive: powerDeckState('power'), on: false, na: false, transitioning: false },
+    { gridId: 'power-weapons', slotId: 'subWeapons', label: 'WPN', original: '武器', isActive: powerDeckState('subWeapons'), on: false, na: false, transitioning: false },
+    { gridId: 'power-thrusters', slotId: 'subEngines', label: 'THR', original: '引擎', isActive: powerDeckState('subEngines'), on: false, na: false, transitioning: false },
+    { gridId: 'power-shields', slotId: 'subShieldGenerators', label: 'SHLD', original: '護盾', isActive: powerDeckState('subShieldGenerators'), on: false, na: false, transitioning: false },
     {
-      gridId: 'gear', slotId: 'gear', label: '起落架 GEAR',
-      value: gearTransitional
-        ? (s.gearState === 'deploying' ? 'DEPLOYING' : 'RETRACTING')
-        : boolText(s.gearDown, 'DOWN', 'UP'),
-      on: !gearTransitional && s.gearDown === true,
-      isActive: s.gearDown, na: false, transitioning: gearTransitional, inferred: false,
+      gridId: 'gear', slotId: 'gear', label: 'GEAR', original: '起落架',
+      isActive: s.gearDown, on: !gearTransitional && s.gearDown === true,
+      na: false, transitioning: gearTransitional,
     },
     {
-      gridId: 'vtol', slotId: 'vtol', label: 'VTOL',
-      value: boolText(s.vtol, 'ENGAGED', 'OFF'),
-      on: s.vtol === true, isActive: s.vtol,
-      na: liveMissing && s.vtol === null,
-      transitioning: false, inferred: false,
+      gridId: 'vtol', slotId: 'vtol', label: 'VTOL', original: 'VTOL',
+      isActive: s.vtol, on: s.vtol === true,
+      na: liveMissing && s.vtol === null, transitioning: false,
     },
     {
-      gridId: 'master-mode', slotId: 'masterMode', label: 'MASTER MODE',
-      value: inferred.masterMode ?? '--',
-      on: !!inferred.masterMode, isActive: null,
-      na: liveMissing && inferred.masterMode === null,
-      transitioning: false, inferred: inferred.masterModeInferred,
+      gridId: 'master-mode', slotId: 'masterMode',
+      label: masterModeLabel(inferred.masterMode), original: 'Master Mode',
+      isActive: null, on: !!inferred.masterMode,
+      na: liveMissing && inferred.masterMode === null, transitioning: false,
     },
     {
-      gridId: 'qt', slotId: 'qt', label: '量子 QT',
-      value: s.quantumTravel && s.quantumTravel.state !== 'idle' && s.quantumTravel.state !== 'off'
-        ? s.quantumTravel.state.toUpperCase()
-        : inferred.quantumActive === true ? 'ACTIVE'
-          : s.quantumActive ? 'ACTIVE' : boolText(s.quantumReady, 'READY', 'NOT READY'),
+      gridId: 'qt', slotId: 'qt', label: 'QT', original: '量子 QT',
+      isActive: s.quantumReady,
       on: s.quantumReady === true || s.quantumActive === true
         || inferred.quantumActive === true,
-      isActive: s.quantumReady,
       na: liveMissing && s.quantumReady === null && !s.quantumActive
         && inferred.quantumActive !== true,
-      transitioning: false, inferred: inferred.quantumInferred,
+      transitioning: false,
     },
+    { gridId: 'sys-lights', slotId: 'lights', label: 'LGHT', original: '燈光', isActive: toggleStateForSlot('lights', snap), on: false, na: false, transitioning: false },
+    { gridId: 'sys-doors', slotId: 'doors', label: 'DOOR', original: '艙門/門鎖', isActive: toggleStateForSlot('doors', snap), on: false, na: false, transitioning: false },
+    { gridId: 'sys-mode', slotId: 'operatorMode', label: 'MODE', original: '模式', isActive: toggleStateForSlot('operatorMode', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-coupled', slotId: 'coupled', label: 'CPLD', original: 'Coupled', isActive: toggleStateForSlot('coupled', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-gsafe', slotId: 'gSafe', label: 'GSAFE', original: 'G-Safe', isActive: toggleStateForSlot('gSafe', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-limiter', slotId: 'speedLimiter', label: 'LIM', original: 'Speed Limiter', isActive: toggleStateForSlot('speedLimiter', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-lamp', slotId: 'nightVision', label: 'LAMP', original: '夜視', isActive: toggleStateForSlot('nightVision', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-atc', slotId: 'atc', label: 'ATC', original: '呼叫塔台', isActive: toggleStateForSlot('atc', snap), on: false, na: false, transitioning: false },
   ];
+  const deckLabels: Record<string, string> = Object.fromEntries(
+    deckTiles.map((d) => [d.gridId, d.original]),
+  );
+  const deckSlotIds = new Set(deckTiles.map((d) => d.slotId));
   const deckNode = (gridId: string): React.ReactNode => {
-    const power = powerGrid.find((d) => d.gridId === gridId);
-    if (power) {
-      const resolved = slotById.get(power.slotId);
-      const input = enableInput(resolved?.action ?? null);
-      const enabled = isControlButtonEnabled(input) && !actionBusy;
-      const on = powerDeckState(power.slotId);
-      return (
-        <ActionButton
-          actionName={resolved?.action?.actionName ?? power.slotId}
-          label={power.label}
-          isActive={on}
-          className={`bb-btn${on === true ? ' on' : ''}`}
-          disabled={!enabled}
-          title={controlDisabledReason(input) || undefined}
-          onTrigger={(_name, confirmedHoldMs) => void triggerSlot(power.slotId, confirmedHoldMs)}>
-          <span className="bb-state">{on === null ? '--' : on ? 'ON' : 'OFF'}</span>
-        </ActionButton>
-      );
-    }
-    const tile = coreTiles.find((d) => d.gridId === gridId);
+    const tile = deckTiles.find((d) => d.gridId === gridId);
     if (!tile) return null;
     const resolved = slotById.get(tile.slotId);
     const input = enableInput(resolved?.action ?? null);
@@ -555,13 +529,10 @@ export function ShipMfdView({
         actionName={resolved?.action?.actionName ?? tile.slotId}
         label={tile.label}
         isActive={tile.isActive}
-        className={`bb-btn ${tile.on ? 'on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+        className={`bb-btn${tile.on || (tile.isActive === true && !tile.transitioning) ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
         disabled={!enabled}
-        title={controlDisabledReason(input) || undefined}
-        onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)}>
-        <span className="bb-state">{tile.value}</span>
-        {tile.inferred ? inferredBadge : tile.na && liveNote}
-      </ActionButton>
+        title={deckTitle(tile.original, controlDisabledReason(input))}
+        onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)} />
     );
   };
   const panels: Record<string, React.ReactNode> = {
@@ -700,12 +671,6 @@ export function ShipMfdView({
             subtext={liveMissing && s.qtFuelPercent === null ? 'N/A' : undefined} />
           <CircleDial label="BST" value={s.boostPercent} warnBelow={25} critBelow={10} />
         </div>
-        {s.missileLock !== null && (
-          <div className="value-row"><span className="label">MISSILE LOCK</span>
-            <b className={s.missileLock ? 'crit-glow' : undefined} style={s.missileLock ? undefined : { color: 'var(--muted)' }}>
-              {s.missileLock ? 'LOCK' : 'CLEAR'}
-            </b></div>
-        )}
       </section>
     ),
     cockpit: (
@@ -716,10 +681,6 @@ export function ShipMfdView({
           editMode={editMode} labels={deckLabels}
           onChange={(items) => commitLayout('shipDeck', items)}
           renderItem={(item) => deckNode(item.id)} />
-        <div className="ship-control-strips">
-          {controlStrip('systems', 'Ship systems')}
-          {controlStrip('ifcs', 'Flight assist')}
-        </div>
         <div className="cm-weapons-strip">
           {turretCard}
           <span className="cm-cell">
@@ -754,11 +715,11 @@ export function ShipMfdView({
         <div className="subsystem-list">
           <div className="label fit-mb">SUBSYSTEMS</div>
           {s.subsystems.filter(
-            (sub) => !powerDeckIds.has(SUBSYSTEM_SLOT_IDS[sub.name] ?? ''),
+            (sub) => !deckSlotIds.has(SUBSYSTEM_SLOT_IDS[sub.name] ?? ''),
           ).length === 0
             ? <p className="subsystem-na">--</p>
             : s.subsystems
-              .filter((sub) => !powerDeckIds.has(SUBSYSTEM_SLOT_IDS[sub.name] ?? ''))
+              .filter((sub) => !deckSlotIds.has(SUBSYSTEM_SLOT_IDS[sub.name] ?? ''))
               .map((sub) => {
               const slotId = SUBSYSTEM_SLOT_IDS[sub.name];
               const resolved = slotId ? slotById.get(slotId) : undefined;
@@ -768,17 +729,18 @@ export function ShipMfdView({
               if (resolved?.action) {
                 const input = enableInput(resolved.action);
                 const enabled = isControlButtonEnabled(input) && !actionBusy;
+                const short = slotId ? SUBSYSTEM_SHORT_LABELS[slotId] : undefined;
                 return (
                   <ActionButton key={sub.name}
                     actionName={resolved.action.actionName}
-                    label={sub.name}
+                    label={short?.label ?? sub.name}
                     isActive={sub.on}
                     className="subsystem-btn"
                     disabled={!enabled}
-                    title={controlDisabledReason(input) || undefined}
-                    onTrigger={(_name, confirmedHoldMs) => void triggerSlot(resolved.slot.id, confirmedHoldMs)}>
-                    <span className="subsystem-state">{stateText}</span>
-                  </ActionButton>
+                    title={deckTitle(
+                      short?.original ?? sub.name, controlDisabledReason(input),
+                    )}
+                    onTrigger={(_name, confirmedHoldMs) => void triggerSlot(resolved.slot.id, confirmedHoldMs)} />
                 );
               }
               return (
@@ -796,27 +758,6 @@ export function ShipMfdView({
   };
   return (
     <div className="grid-page">
-      {editMode && (
-        <GridEditBar orientation={orientation}
-          hidden={shipItems.filter((i) => i.hidden).map((i) => ({
-            id: i.id, label: shipLabels[i.id] ?? i.id,
-            canRestore: restoreGridItem(
-              shipItems, i.id, getGridSpec(orientation, 'ship'),
-            ).ok,
-          }))}
-          onRestore={(id) => {
-            const result = restoreGridItem(
-              shipItems, id, getGridSpec(orientation, 'ship'),
-            );
-            if (result.ok) commitLayout('ship', result.items);
-          }}
-          onReset={() => onUpdateSettings?.({
-            layoutProfiles: resetLayoutPages(
-              profiles, orientation, ['ship', 'shipDeck'],
-            ),
-          })}
-          onExit={() => onExitEdit?.()} />
-      )}
       <GridCanvas className="grid-3 fit-page ship-fit"
         spec={getGridSpec(orientation, 'ship')} items={shipItems}
         editMode={editMode} labels={shipLabels}
