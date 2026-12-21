@@ -1,4 +1,6 @@
-import { AlertEvent, AppSettings, VOICE_CUES, VoiceCueKey } from '../../shared/types';
+import {
+  AlertEvent, AppSettings, VOICE_CUES, VoiceCueKey, formatEtaDurationSpeech,
+} from '../../shared/types';
 
 // Wolf MFD 離線語音引擎：
 // - 不產生/不下載語音檔，不使用未授權 TTS endpoint。
@@ -234,6 +236,31 @@ interface QueueItem {
   force: boolean;
 }
 
+/**
+ * 兩段式 QT ETA 播報：先播 "ETA"（自訂 eta 片段優先，缺檔且 TTS fallback
+ * 開啟時唸 'ETA'），播完才讀即時 etaSeconds（live provider 優先，缺席用
+ * alert.value）再唸時長。generation 過期（被 CRITICAL 中斷）不唸時長。
+ * 自訂 eta 與 TTS fallback 皆無時不播任何聲音（不落回 legacy 片段）。
+ */
+export async function playQtEtaTwoStep(opts: {
+  playEtaClip: () => Promise<boolean>;
+  speak: (text: string) => Promise<void>;
+  speechSynthesisFallback: boolean;
+  etaProvider?: (() => number | null) | null;
+  fallbackEta: number | null;
+  isCurrent?: () => boolean;
+}): Promise<void> {
+  const playedEtaClip = await opts.playEtaClip();
+  if (!playedEtaClip && opts.speechSynthesisFallback) {
+    await opts.speak('ETA');
+  }
+  if (opts.isCurrent && !opts.isCurrent()) return;
+  const liveEta = opts.etaProvider?.() ?? opts.fallbackEta;
+  if (liveEta !== null && liveEta > 0 && opts.speechSynthesisFallback) {
+    await opts.speak(formatEtaDurationSpeech(liveEta));
+  }
+}
+
 export class WolfVoiceEngine {
   private ctx: AudioContext | null = null;
   private queue: QueueItem[] = [];
@@ -245,6 +272,7 @@ export class WolfVoiceEngine {
   private generation = 0; // CRITICAL 中斷時遞增，避免舊播報續播數字片段
   private speechQueue = new SerialQueue(); // speakText single-flight：試聽/警報不重疊
   private deduper = new SpeechTextDeduper(2000);
+  private qtEtaProvider: (() => number | null) | null = null;
 
   constructor() {
     // 預先觸發 voice 載入並快取；getVoices() 首次常為空，需等 voiceschanged。
@@ -253,6 +281,11 @@ export class WolfVoiceEngine {
       window.speechSynthesis.addEventListener('voiceschanged', update);
       update();
     }
+  }
+
+  /** 登記即時 QT etaSeconds 來源（App 以 ref 更新），兩段式 ETA 第二段讀取。 */
+  setQtEtaProvider(fn: () => number | null): void {
+    this.qtEtaProvider = fn;
   }
 
   /** 等待系統 voice 清單載入（最多 1.5 秒），避免落到中文預設聲。 */
@@ -465,14 +498,23 @@ export class WolfVoiceEngine {
     }
     if (gen !== this.generation) return;
 
-    // QT ETA 播報台詞含動態時長，自訂片段（quantum+traveling / legacy 單檔）
-    // 唸不出 ETA；TTS fallback 開啟時直走 speechEnOverride，關閉時保留片段。
-    const etaSpeech = alert.key === 'qt_traveling' && !!alert.speechEnOverride
-      && settings.speechSynthesisFallback;
+    // qt_traveling 兩段式 ETA：先播 "ETA"，再讀即時 etaSeconds 唸時長；
+    // 不落回 quantum+traveling 模組片段 / legacy 單檔。
+    if (alert.key === 'qt_traveling') {
+      await playQtEtaTwoStep({
+        playEtaClip: () => this.playCustomKey(ctx, input, 'eta'),
+        speak: (text) => this.speakText(text, settings, { gen, bypassDedupe: true }),
+        speechSynthesisFallback: settings.speechSynthesisFallback,
+        etaProvider: this.qtEtaProvider,
+        fallbackEta: alert.value,
+        isCurrent: () => gen === this.generation,
+      });
+      return;
+    }
 
     // 1) 組合式片段（登船回報/死亡語音）：segment label 齊全才播；
     //    計畫為空 → 繼續往下（模組化/legacy/TTS speechEnOverride）。
-    if (!etaSpeech && alert.voiceClips?.length) {
+    if (alert.voiceClips?.length) {
       const available = new Set<string>();
       for (const clip of new Set(alert.voiceClips)) {
         const custom = await window.mfdApi?.getCustomAudio(clip).catch(() => null);
@@ -490,7 +532,7 @@ export class WolfVoiceEngine {
     if (gen !== this.generation) return;
 
     // 2) 模組化詞片段（subject + state）：全部存在才依序播放 + 數值片段。
-    const modular = etaSpeech ? null : resolveModularClips(alert);
+    const modular = resolveModularClips(alert);
     if (modular) {
       let allAvailable = true;
       for (const clip of modular) {
@@ -508,7 +550,7 @@ export class WolfVoiceEngine {
     if (gen !== this.generation) return;
 
     // 3) Legacy 單檔 fallback（<key>.mp3）：播完後拼接數值片段。
-    if (!etaSpeech && await this.playCustomKey(ctx, input, alert.key)) {
+    if (await this.playCustomKey(ctx, input, alert.key)) {
       for (const fragmentKey of valueFragmentKeys(alert.key, alert.value)) {
         if (gen !== this.generation) return; // 已被 CRITICAL 中斷
         await this.playCustomKey(ctx, input, fragmentKey); // 缺失則略過，不用 TTS 補

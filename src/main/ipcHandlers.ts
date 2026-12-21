@@ -226,7 +226,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
       actionsEnabled: settingsStore.settings.actionsEnabled === true,
       discoveredActionsCount: runtime.actionsState.actions.length,
     },
-    // 即時狀態（安全非 PII）：gameState/menuOpen/masterMode/vtol/powerOff
+    // 即時狀態（安全非 PII）：gameState/menuOpen/masterMode/vtol/powerOff/isLanded
     // + combatFocus/QT 狀態/子系統摘要（normalizeLiveState 白名單再過濾）。
     liveState: (() => {
       const snap = runtime.lastSnapshot;
@@ -238,6 +238,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
         masterMode: snap.ship.masterMode,
         vtol: snap.ship.vtol,
         powerOff: isShipPowerOff(snap.ship),
+        isLanded: snap.ship.isLanded,
         combatFocus: settingsStore.settings.combatFocus === true,
         qt: qt ? {
           state: qt.state,

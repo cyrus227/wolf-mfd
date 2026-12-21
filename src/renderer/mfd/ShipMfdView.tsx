@@ -262,6 +262,63 @@ function ShieldArcGauge({
   );
 }
 
+const QT_ARC_R = 52;
+// Each opposing half-arc spans 156 degrees (12-degree gap at top/bottom
+// centre so the round caps never merge); fill runs bottom-to-top.
+const QT_ARC_LEN = (QT_ARC_R * 156 * Math.PI) / 180;
+const QT_CAL_PATH = 'M 99.19 114.86 A 52 52 0 0 1 99.19 13.14';
+const QT_SPL_PATH = 'M 120.81 114.86 A 52 52 0 0 0 120.81 13.14';
+
+function qtArcAria(label: string, value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return `${label} --`;
+  return `${label} ${Math.round(value * 10) / 10}%`;
+}
+
+function qtArcDash(value: number | null): string {
+  const pct = value === null || !Number.isFinite(value)
+    ? 0 : Math.max(0, Math.min(100, value));
+  return `${((QT_ARC_LEN * pct) / 100).toFixed(2)} ${QT_ARC_LEN.toFixed(2)}`;
+}
+
+/**
+ * QT CAL/SPL opposing vertical half-circle arcs: CAL is the left
+ * half-circle "(", SPL the right half-circle ")". No percent numbers
+ * are rendered; exact values live in the aria-label only.
+ */
+export function QtHalfArcs({ calibrationPercent, spoolPercent }: {
+  calibrationPercent: number | null;
+  spoolPercent: number | null;
+}) {
+  const calReady = calibrationPercent !== null
+    && Number.isFinite(calibrationPercent) && calibrationPercent >= 99.5;
+  const splReady = spoolPercent !== null
+    && Number.isFinite(spoolPercent) && spoolPercent >= 99.5;
+  return (
+    <div className="qt-arcs" role="img"
+      aria-label={`${qtArcAria('CAL', calibrationPercent)}, ${qtArcAria('SPL', spoolPercent)}`}>
+      <svg className="qt-arcs-svg" viewBox="0 0 220 128"
+        preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <path className="qt-arc-track" d={QT_CAL_PATH} />
+        <path className="qt-arc-track" d={QT_SPL_PATH} />
+        {calibrationPercent !== null && Number.isFinite(calibrationPercent)
+          && calibrationPercent > 0 && (
+          <path className={`qt-arc-value qt-arc-cal${calReady ? ' is-ready' : ''}`}
+            d={QT_CAL_PATH} strokeDasharray={qtArcDash(calibrationPercent)} />
+        )}
+        {spoolPercent !== null && Number.isFinite(spoolPercent)
+          && spoolPercent > 0 && (
+          <path className={`qt-arc-value qt-arc-spl${splReady ? ' is-ready' : ''}`}
+            d={QT_SPL_PATH} strokeDasharray={qtArcDash(spoolPercent)} />
+        )}
+        <text x="82" y="64" textAnchor="middle" dominantBaseline="central"
+          className="qt-arc-label" fill="currentColor">CAL</text>
+        <text x="138" y="64" textAnchor="middle" dominantBaseline="central"
+          className="qt-arc-label" fill="currentColor">SPL</text>
+      </svg>
+    </div>
+  );
+}
+
 export function ShipMfdView({ state }: { state: AppState }) {
   const snap = state.snapshot;
   const s = snap.ship;
@@ -274,7 +331,6 @@ export function ShipMfdView({ state }: { state: AppState }) {
       ? { cls: 'gpws caution', text: 'SINK RATE' }
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };
   const est = snap.estimates;
-  const qtArrivalClock = formatQtArrivalClock(s.quantumTravel?.etaSeconds ?? null);
   const boolText = (v: boolean | null, on: string, off: string) => (v === null ? '--' : v ? on : off);
   // 5.0 schema 已提供護盾/船體/Master Mode/QT：不再標 4.10.3 不支援，缺值只顯示 --/N/A。
   const liveMissing = snap.source === 'grpc' && snap.schemaVersion !== 'sc-5.0.0';
@@ -471,14 +527,12 @@ export function ShipMfdView({ state }: { state: AppState }) {
                 <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
               </div>
               <div className="qt-destination">{s.quantumTravel?.destinationName ?? '--'}</div>
-              <div className="qt-dials">
-                <CircleDial label="SPL" value={s.quantumTravel?.spoolPercent ?? null} />
-                <CircleDial label="CAL" value={s.quantumTravel?.calibrationPercent ?? null} />
-              </div>
+              <QtHalfArcs
+                calibrationPercent={s.quantumTravel?.calibrationPercent ?? null}
+                spoolPercent={s.quantumTravel?.spoolPercent ?? null} />
               <div className="qt-meta-grid">
                 <div><div className="label">ETA</div>
-                  <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}
-                    {qtArrivalClock ? ` · ${qtArrivalClock}` : ''}</b></div>
+                  <b>{formatQtEta(s.quantumTravel?.etaSeconds ?? null)}</b></div>
                 <div><div className="label">DIST</div>
                   <b>{formatQtDistance(s.quantumTravel?.remainingDistanceM ?? null)}</b></div>
               </div>

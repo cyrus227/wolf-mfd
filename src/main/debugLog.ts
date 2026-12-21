@@ -48,6 +48,7 @@ export interface DebugLogInput {
     masterMode: string | null;
     vtol: boolean | null;
     powerOff: boolean | null;
+    isLanded: boolean | null;
     combatFocus: boolean | null;
     qt: {
       state: string | null;
@@ -87,6 +88,7 @@ export function normalizeLiveState(
     masterMode: str(s.masterMode),
     vtol: bool(s.vtol),
     powerOff: bool(s.powerOff),
+    isLanded: bool(s.isLanded),
     combatFocus: bool(s.combatFocus),
     qt: qtRaw ? {
       state: str(qtRaw.state),

@@ -283,7 +283,7 @@ describe('Ship MFD M2', () => {
     expect(html).toContain('led-on');
   });
 
-  it('QT SPL/CAL dials + 到達牆鐘時間', () => {
+  it('QT CAL/SPL arcs + ETA 只顯示時長（無牆鐘時間，TASK-010H2）', () => {
     const state = makeState((s) => {
       s.ship.masterMode = 'NAVIGATION';
       s.ship.quantumTravel = simQuantumTravel('traveling', {
@@ -292,9 +292,11 @@ describe('Ship MFD M2', () => {
       });
     });
     const html = render(React.createElement(ShipMfdView, { state }));
-    expect(html).toContain('>SPL<');
     expect(html).toContain('>CAL<');
-    expect(html).toMatch(/42s · \d{2}:\d{2}:\d{2}/);
+    expect(html).toContain('>SPL<');
+    expect(html.indexOf('>CAL<')).toBeLessThan(html.indexOf('>SPL<'));
+    expect(html).toContain('<b>42s</b>');
+    expect(html).not.toMatch(/42s · \d{2}:\d{2}:\d{2}/);
     expect(formatQtArrivalClock(null)).toBeNull();
     expect(formatQtArrivalClock(0)).toBeNull();
     const base = new Date(2026, 0, 1, 21, 4, 36).getTime();

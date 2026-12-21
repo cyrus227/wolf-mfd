@@ -33,7 +33,27 @@ export const DEFAULT_OFF_CUES: ReadonlySet<VoiceCueKey> = new Set([
   'qt_aligning', 'qt_cooldown',
   // 離開停火區預設關（進出頻繁易吵）；合約逾時與 CrimeStat 上升預設開。
   'armistice_left',
+  // 船門未關預設關（TASK-010H2 實機回饋）；設定頁可手動開啟。
+  'doors_open',
 ]);
+
+/** QT ETA 時長台詞（不含 ETA 前綴）：125 -> '2 minutes 5 seconds.'。 */
+export function formatEtaDurationSpeech(etaSeconds: number): string {
+  const total = Math.max(1, Math.round(etaSeconds));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  const parts: string[] = [];
+  if (minutes > 0) parts.push(`${minutes} minute${minutes === 1 ? '' : 's'}`);
+  if (seconds > 0 || minutes === 0) {
+    parts.push(`${seconds} second${seconds === 1 ? '' : 's'}`);
+  }
+  return `${parts.join(' ')}.`;
+}
+
+/** QT 跳躍開始 ETA 播報台詞：125 -> 'ETA 2 minutes 5 seconds.'。 */
+export function formatEtaSpeech(etaSeconds: number): string {
+  return `ETA ${formatEtaDurationSpeech(etaSeconds)}`;
+}
 
 export interface VoiceCueMeta {
   key: VoiceCueKey;

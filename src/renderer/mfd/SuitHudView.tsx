@@ -224,6 +224,28 @@ export function resolveEmoteSlot(
     ?? null;
 }
 
+/**
+ * Emote popup candidates: exclude any emote already assigned to one of
+ * the 12 slot cards, matched by resolved actionName or by
+ * case-insensitive emote label.
+ */
+export function availablePopupEmotes(
+  emotes: TriggerableActionInfo[],
+  emoteSlots: (string | null)[],
+): TriggerableActionInfo[] {
+  const slots = emoteSlots.slice(0, 12);
+  const assignedNames = new Set<string>();
+  const assignedLabels = new Set<string>();
+  for (const slotValue of slots) {
+    if (!slotValue) continue;
+    const resolved = resolveEmoteSlot(slotValue, emotes);
+    if (resolved) assignedNames.add(resolved.actionName);
+    assignedLabels.add(formatEmoteLabel(slotValue).toLowerCase());
+  }
+  return emotes.filter((a) => !assignedNames.has(a.actionName)
+    && !assignedLabels.has(formatEmoteLabel(a.actionName).toLowerCase()));
+}
+
 export function SuitHudView({ state }: { state: AppState }) {
   const snap = state.snapshot;
   const c = snap.character;
@@ -274,6 +296,7 @@ export function SuitHudView({ state }: { state: AppState }) {
       document.removeEventListener('pointerdown', onPointer);
     };
   }, [popupSlot]);
+  const popupEmotes = availablePopupEmotes(emotes, emoteSlots);
   const assignEmoteSlot = (slotIndex: number, value: string | null) => {
     const next = Array.from({ length: 12 }, (_, i) => emoteSlots[i] ?? null);
     next[slotIndex] = value;
@@ -362,7 +385,7 @@ export function SuitHudView({ state }: { state: AppState }) {
             {popupSlot !== null && (
               <div className="emote-popup" role="menu"
                 aria-label={`槽位 ${popupSlot + 1} Emote 選單`}>
-                {emotes.map((a) => {
+                {popupEmotes.map((a) => {
                   const label = formatEmoteLabel(a.actionName);
                   const enabled = isControlButtonEnabled({
                     actionsEnabled: state.settings.actionsEnabled === true,
@@ -386,7 +409,7 @@ export function SuitHudView({ state }: { state: AppState }) {
                     </button>
                   );
                 })}
-                {emotes.length === 0 && (
+                {popupEmotes.length === 0 && (
                   <div className="emote-popup-empty">--</div>
                 )}
                 {(emoteSlots[popupSlot] ?? null) !== null && (
