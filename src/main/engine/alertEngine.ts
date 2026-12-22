@@ -1106,8 +1106,33 @@ export class AlertEngine {
         }
       }
     }
-    // engines_still_on：船上快取落地/引擎狀態；落地且引擎未關時下船提醒。
-    if (snapshot.inShip === true) {
+    // engines_still_on: evaluated BEFORE cache updates so a
+    // leave-seat frame with defaulted fields cannot overwrite the
+    // pre-exit cache. TASK-010S2: native ACTOR_LEAVE_SEAT replaces the
+    // inShip true->false heuristic. Turret (gunner) and copilot
+    // (crew) seats never trigger; combatFocus filtering below is
+    // unchanged (INFO filtered out in combat focus).
+    if (snapshot.actorLeftSeat === true) {
+      const role = c.crewRole ?? this.lastCrewRoleInShip;
+      const landed = this.lastLandedInShip === true
+        || now - this.lastLandedTrueAt <= 5000;
+      const enginesOn = this.lastEnginesOnInShip === true
+        || now - this.lastEnginesOnTrueAt <= 5000;
+      if (role !== 'gunner' && role !== 'crew' && landed && enginesOn
+        && now - this.enginesStillOnLastFired >= 15_000) {
+        this.enginesStillOnLastFired = now;
+        const alert = makeAlert('engines_still_on', 'INFO', '引擎未關', null, now);
+        alert.speechEnOverride = 'Engines.';
+        alert.voiceClips = ['engines'];
+        out.push(alert);
+      }
+      this.lastLandedInShip = null;
+      this.lastEnginesOnInShip = null;
+      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastCrewRoleInShip = null;
+    } else if (snapshot.inShip === true) {
+      // 船上快取落地/引擎狀態供離座判定。
       // 離座過渡幀欄位常變 null：只以非 null 值更新快取，永不以 null
       // 覆寫（否則下船邊緣判定失效）。清除只發生在 reset/換船/gated/
       // 下船邊緣處理後。
@@ -1131,33 +1156,7 @@ export class AlertEngine {
           this.lastEnginesOnInShip = false;
         }
       }
-    }
-    if (snapshot.inShip === true && c.crewRole !== null) {
-      this.lastCrewRoleInShip = c.crewRole;
-    }
-    // TASK-010S2: native ACTOR_LEAVE_SEAT event replaces the
-    // inShip true->false heuristic. Turret (gunner) and copilot
-    // (crew) seats never trigger; combatFocus filtering below is
-    // unchanged (INFO filtered out in combat focus).
-    if (snapshot.actorLeftSeat === true) {
-      const role = c.crewRole ?? this.lastCrewRoleInShip;
-      const landed = this.lastLandedInShip === true
-        || now - this.lastLandedTrueAt <= 5000;
-      const enginesOn = this.lastEnginesOnInShip === true
-        || now - this.lastEnginesOnTrueAt <= 5000;
-      if (role !== 'gunner' && role !== 'crew' && landed && enginesOn
-        && now - this.enginesStillOnLastFired >= 15_000) {
-        this.enginesStillOnLastFired = now;
-        const alert = makeAlert('engines_still_on', 'INFO', '引擎未關', null, now);
-        alert.speechEnOverride = 'Engines.';
-        alert.voiceClips = ['engines'];
-        out.push(alert);
-      }
-      this.lastLandedInShip = null;
-      this.lastEnginesOnInShip = null;
-      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
-      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
-      this.lastCrewRoleInShip = null;
+      if (c.crewRole !== null) this.lastCrewRoleInShip = c.crewRole;
     }
     if (snapshot.inShip !== null) this.prevInShip = snapshot.inShip;
 

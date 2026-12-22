@@ -271,11 +271,14 @@ export class WolfRuntime {
 
   onGrpcSnapshot(snap: TelemetrySnapshot): void {
     this.latestGrpc = snap;
-    if (snap.actorDead === true) {
+    // Gated (FRONT_END/LOADING) frames never latch events: a bogus
+    // ACTOR_DEAD / LEAVE_SEAT there is not a real in-game event. An
+    // event latched in-game still survives a later LOADING frame.
+    if (snap.actorDead === true && !isTelemetryGated(snap)) {
       this.pendingActorDead = true;
       this.pendingActorDeadInShip = snap.inShip;
     }
-    if (snap.actorLeftSeat === true) {
+    if (snap.actorLeftSeat === true && !isTelemetryGated(snap)) {
       this.pendingActorLeftSeat = true;
       this.pendingActorLeftSeatRole = snap.character.crewRole;
     }
@@ -607,8 +610,12 @@ export class WolfRuntime {
     // followed immediately by LOADING must still reach overlay/voice
     // this tick. Game.log <Actor Death> arrives via onActivity.
     const pendingBefore = this.pendingNewAlerts.length;
-    if ((this.pendingActorDead || snap.actorDead)
-      && snap.source !== 'simulator') {
+    // Latched death consumes unconditionally (survives LOADING /
+    // disconnect); an unlatched actorDead on this tick's snapshot
+    // only counts from a live, ungated gRPC frame.
+    if (snap.source !== 'simulator'
+      && (this.pendingActorDead
+        || (snap.source === 'grpc' && !gated && snap.actorDead))) {
       const deathInShip = this.pendingActorDead
         ? this.pendingActorDeadInShip : snap.inShip;
       this.pendingActorDead = false;
@@ -618,7 +625,8 @@ export class WolfRuntime {
     // TASK-010S2: replay latched leave-seat into this tick's snapshot
     // so alertEngine sees the event exactly once. Gunner/crew seats
     // are excluded here and again in alertEngine (last-role cache).
-    if (this.pendingActorLeftSeat) {
+    if (this.pendingActorLeftSeat
+      && snap.source === 'grpc' && !gated) {
       const role = this.pendingActorLeftSeatRole
         ?? snap.character.crewRole;
       if (role !== 'gunner' && role !== 'crew') {
