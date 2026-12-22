@@ -255,14 +255,15 @@ describe('item 6: M.<state> MODE label', () => {
     expect(operatorModeLabel(undefined)).toBe('MODE');
   });
 
-  it('ShipMfdView renders M.GUN in combat, MODE when null', () => {
+  // TASK-010M2A: header MODE button shows the full operator mode text.
+  it('ShipMfdView renders Combat in combat, Mode when null', () => {
     const combat = render(React.createElement(ShipMfdView, {
       state: makeState((s) => { s.snapshot.character.operatorMode = 'combat'; }),
     }));
-    expect(combat).toContain('M.GUN');
+    expect(combat).toContain('>Combat<');
     const idle = render(React.createElement(ShipMfdView, { state: makeState() }));
-    expect(idle).toContain('>MODE<');
-    expect(idle).not.toContain('M.GUN');
+    expect(idle).toContain('>Mode<');
+    expect(idle).not.toContain('>Combat<');
   });
 });
 

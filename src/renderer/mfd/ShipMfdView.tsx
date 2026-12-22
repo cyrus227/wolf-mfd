@@ -87,6 +87,24 @@ export function operatorModeLabel(
   }
 }
 
+/** Cockpit header MODE button full label (TASK-010M2A, non-grid). */
+export function operatorModeFullLabel(
+  mode: OperatorMode | null | undefined,
+): string {
+  switch (mode) {
+    case 'combat': return 'Combat';
+    case 'missile': return 'Missile';
+    case 'scanning': return 'Scanning';
+    case 'mining': return 'Mining';
+    case 'salvage': return 'Salvage';
+    case 'quantum_navigation': return 'Quantum';
+    case 'turret': return 'Turret';
+    case 'flight': return 'Flight';
+    case 'refuel': return 'Refuel';
+    default: return 'Mode';
+  }
+}
+
 export function masterModeLabel(mode: string | null | undefined): string {
   const normalized = mode?.trim().toUpperCase() ?? '';
   if (!normalized) return '--';
@@ -337,6 +355,23 @@ export function QtHalfArcs({ calibrationPercent, spoolPercent }: {
     && Number.isFinite(calibrationPercent) && calibrationPercent >= 99.5;
   const splReady = spoolPercent !== null
     && Number.isFinite(spoolPercent) && spoolPercent >= 99.5;
+  // White radial tip bars (TASK-010M2A): CAL fills bottom->top along
+  // the left half (102deg -> 258deg), SPL along the right (78 -> -78).
+  const ratioOf = (v: number | null) => (v === null || !Number.isFinite(v)
+    ? 0 : Math.max(0, Math.min(1, v / 100)));
+  const calRatio = ratioOf(calibrationPercent);
+  const splRatio = ratioOf(spoolPercent);
+  const tipLine = (angleDeg: number) => {
+    const rad = (angleDeg * Math.PI) / 180;
+    const ux = Math.cos(rad);
+    const uy = Math.sin(rad);
+    return (
+      <line className="meter-tip"
+        x1={110 + (QT_ARC_R - 5) * ux} y1={64 + (QT_ARC_R - 5) * uy}
+        x2={110 + (QT_ARC_R + 5) * ux} y2={64 + (QT_ARC_R + 5) * uy}
+        stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+    );
+  };
   return (
     <div className="qt-arcs" role="img"
       aria-label={`${qtArcAria('CAL', calibrationPercent)}, ${qtArcAria('SPL', spoolPercent)}`}>
@@ -354,6 +389,8 @@ export function QtHalfArcs({ calibrationPercent, spoolPercent }: {
           <path className={`qt-arc-value qt-arc-spl${splReady ? ' is-ready' : ''}`}
             d={QT_SPL_PATH} strokeDasharray={qtArcDash(spoolPercent)} />
         )}
+        {calRatio > 0 && tipLine(102 + 156 * calRatio)}
+        {splRatio > 0 && tipLine(78 - 156 * splRatio)}
         <text x="82" y="64" textAnchor="middle" dominantBaseline="central"
           className="qt-arc-label" fill="currentColor">CAL</text>
         <text x="138" y="64" textAnchor="middle" dominantBaseline="central"
@@ -488,7 +525,7 @@ export function ShipMfdView({
     });
   };
   const shipLabels: Record<string, string> = {
-    flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: '座艙狀態',
+    flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: 'Cockpit',
   };
   // Unified 4x4 cockpit deck (TASK-010J2A): power 4 + core 4 + systems
   // 3 + ifcs 5, concise <=5-char English labels, original name on hover,
@@ -506,37 +543,46 @@ export function ShipMfdView({
     {
       gridId: 'vtol', slotId: 'vtol', label: 'VTOL', original: 'VTOL',
       isActive: s.vtol, on: s.vtol === true,
-      na: liveMissing && s.vtol === null, transitioning: false,
+      na: liveMissing && s.vtol === null,
+      transitioning: s.vtolState === 'deploying'
+        || s.vtolState === 'retracting',
     },
     {
       gridId: 'master-mode', slotId: 'masterMode',
       label: masterModeLabel(inferred.masterMode), original: 'Master Mode',
-      isActive: null, on: !!inferred.masterMode,
-      na: liveMissing && inferred.masterMode === null, transitioning: false,
+      isActive: s.masterMode !== null && s.masterModeSpooled !== false
+        ? true : null,
+      on: !!inferred.masterMode,
+      na: liveMissing && inferred.masterMode === null,
+      transitioning: s.masterModeSpooled === false,
     },
     {
       gridId: 'qt', slotId: 'qt', label: 'QT', original: '量子 QT',
-      isActive: s.quantumReady,
+      isActive: s.quantumReady === true || s.quantumActive === true
+        || s.quantumTravel?.state === 'traveling'
+        ? true : s.quantumReady,
       on: s.quantumReady === true || s.quantumActive === true
+        || s.quantumTravel?.state === 'traveling'
         || inferred.quantumActive === true,
       na: liveMissing && s.quantumReady === null && !s.quantumActive
         && inferred.quantumActive !== true,
-      transitioning: false,
+      transitioning: s.quantumTravel?.state === 'aligning'
+        || s.quantumTravel?.state === 'cooldown',
     },
     { gridId: 'sys-lights', slotId: 'lights', label: 'LGHT', original: '燈光', isActive: toggleStateForSlot('lights', snap), on: false, na: false, transitioning: false },
-    { gridId: 'sys-doors', slotId: 'doors', label: 'DOOR', original: '艙門/門鎖', isActive: toggleStateForSlot('doors', snap), on: false, na: false, transitioning: false },
+    { gridId: 'sys-doors', slotId: 'doors', label: 'DOOR', original: '艙門/門鎖', isActive: toggleStateForSlot('doors', snap, slotById.get('doors')?.action?.actionName), on: false, na: false, transitioning: false },
     {
-      gridId: 'sys-mode', slotId: 'operatorMode',
-      label: operatorModeLabel(snap.character.operatorMode),
-      original: snap.character.operatorMode
-        && snap.character.operatorMode !== 'inactive'
-        ? `模式 (${snap.character.operatorMode.replace(/_/g, ' ')})` : '模式',
-      isActive: toggleStateForSlot('operatorMode', snap),
-      on: false, na: false, transitioning: false,
+      gridId: 'sys-transform', slotId: 'transform',
+      label: 'XFORM', original: 'Transform',
+      isActive: s.transformation === 'deployed' ? true
+        : s.transformation === 'retracted' ? false : null,
+      on: false, na: false,
+      transitioning: s.transformation === 'deploying'
+        || s.transformation === 'retracting',
     },
     { gridId: 'ifcs-coupled', slotId: 'coupled', label: 'CPLD', original: 'Coupled', isActive: toggleStateForSlot('coupled', snap), on: false, na: false, transitioning: false },
     { gridId: 'ifcs-gsafe', slotId: 'gSafe', label: 'GSAFE', original: 'G-Safe', isActive: toggleStateForSlot('gSafe', snap), on: false, na: false, transitioning: false },
-    { gridId: 'ifcs-limiter', slotId: 'speedLimiter', label: 'LIM', original: 'Speed Limiter', isActive: toggleStateForSlot('speedLimiter', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-limiter', slotId: 'speedLimiter', label: 'SPED', original: 'Speed Limiter', isActive: toggleStateForSlot('speedLimiter', snap), on: false, na: false, transitioning: false },
     { gridId: 'ifcs-lamp', slotId: 'nightVision', label: 'LAMP', original: '夜視', isActive: toggleStateForSlot('nightVision', snap), on: false, na: false, transitioning: false },
     { gridId: 'ifcs-atc', slotId: 'atc', label: 'ATC', original: '呼叫塔台', isActive: toggleStateForSlot('atc', snap), on: false, na: false, transitioning: false },
   ];
@@ -555,7 +601,8 @@ export function ShipMfdView({
         actionName={resolved?.action?.actionName ?? tile.slotId}
         label={tile.label}
         isActive={tile.isActive}
-        className={`bb-btn${tile.on || (tile.isActive === true && !tile.transitioning) ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+        transitioning={tile.transitioning}
+        className={`bb-btn${(tile.on || tile.isActive === true) && !tile.transitioning ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
         disabled={!enabled}
         title={deckTitle(tile.original, controlDisabledReason(input))}
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)} />
@@ -627,7 +674,11 @@ export function ShipMfdView({
                   : s.hullPercent < t.hullCriticalPercent
                     ? 'var(--crit)'
                     : s.hullPercent < 50 ? 'var(--warn)' : 'var(--cyan)',
-              }} />
+              }}>
+                {s.hullPercent !== null && s.hullPercent > 0 && (
+                  <span className="hull-vbar-tip" aria-hidden="true" />
+                )}
+              </div>
             </div>
             <b className={s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent ? 'crit-glow' : undefined}>
               {s.hullPercent === null ? '--%' : `${fmtNum(s.hullPercent)}%`}
@@ -656,7 +707,7 @@ export function ShipMfdView({
                 <p className="shield-na unsupported-cell">SHLD -- {liveMissing && liveNote}</p>
               ) : s.shields.length === 1 ? (
                 <div className="shield-bubble-dial">
-                  <CircleDial label="SHLD" value={s.shields[0]}
+                  <CircleDial label="SHLD" value={s.shields[0]} hideTip
                     warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
                 </div>
               ) : (s.shields.length <= 2 || s.shields.length === 4) ? (
@@ -679,7 +730,7 @@ export function ShipMfdView({
                             : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
                           {Math.round(v)}%
                         </div>
-                        <Bar value={v} warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                        <Bar value={v} hideTip warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
                       </div>
                     );
                   })}
@@ -701,7 +752,15 @@ export function ShipMfdView({
     ),
     cockpit: (
       <section className={`panel cockpit-panel${spot('cockpit')}`}>
-        <h2><SlidersHorizontal size={15} /> 座艙狀態</h2>
+        <div className="cockpit-header">
+          <h2><SlidersHorizontal size={15} /> Cockpit</h2>
+          {slotById.get('operatorMode') && slotButton(
+            slotById.get('operatorMode')!,
+            operatorModeFullLabel(snap.character.operatorMode),
+            'cockpit-mode-btn',
+            null,
+          )}
+        </div>
         <GridCanvas compact className="power-core-deck power-4-row" ariaLabel="Ship power and core deck"
           spec={getGridSpec(orientation, 'shipDeck')} items={deckItems}
           editMode={editMode} labels={deckLabels}

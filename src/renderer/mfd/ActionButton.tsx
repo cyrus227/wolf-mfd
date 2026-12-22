@@ -83,14 +83,23 @@ export function createHoldConfirm(opts: {
 
 /** Telemetry toggle state for a control slot id; null = momentary/unknown. */
 export function toggleStateForSlot(
-  slotId: string, snap: TelemetrySnapshot,
+  slotId: string, snap: TelemetrySnapshot, actionName?: string | null,
 ): boolean | null {
   const s = snap.ship;
   switch (slotId) {
     case 'gear': return s.gearDown;
     case 'vtol': return s.vtol;
     case 'lights': return s.lightsEnabled;
-    case 'doors': return s.doorsOpen;
+    case 'doors':
+      // Resolved lock action shows lock state; open/close shows open.
+      return actionName && /lock/i.test(actionName)
+        ? s.doorsLocked : s.doorsOpen;
+    case 'transform':
+      return s.transformation === 'deployed' ? true
+        : s.transformation === 'retracted' ? false : null;
+    case 'staggered': return s.weapons.staggeredFire ?? null;
+    case 'precision': return s.weapons.precisionLines ?? null;
+    case 'pip': return s.weapons.useLagPips ?? null;
     case 'power':
       return s.annunciators.pwr === null ? null : s.annunciators.pwr !== 'off';
     case 'coupled': return s.ifcs.coupled;
@@ -110,6 +119,39 @@ export function toggleStateForAction(
 ): boolean | null {
   const n = actionName.toLowerCase();
   const s = snap.ship;
+  // Specific patterns before generic ones (TASK-010M2A ordering):
+  // proximity landing before proximity, doors lock before doors,
+  // g-safe-by-boost before g-safe, advanced HUD before generic HUD.
+  if (/proximity.*landing/.test(n)) return s.ifcs.proximityAssistLanding ?? null;
+  if (/doors.*lock|lock.*doors/.test(n)) return s.doorsLocked;
+  if (/advanced_hud.*scm/.test(n)) return s.ifcs.advancedHudScm ?? null;
+  if (/advanced_hud.*nav/.test(n)) return s.ifcs.advancedHudNav ?? null;
+  if (/hud_labels/.test(n)) return s.ifcs.advancedHudLabels ?? null;
+  if (/g_?safe.*boost/.test(n)) return s.ifcs.gSafeDisabledByBoost ?? null;
+  if (/spacebr(?:eak|ake).*boost/.test(n)) return s.ifcs.spacebrakeEnablesBoost ?? null;
+  if (/staggered/.test(n)) return s.weapons.staggeredFire ?? null;
+  if (/precision/.test(n)) return s.weapons.precisionLines ?? null;
+  if (/lag_?pip/.test(n)) return s.weapons.useLagPips ?? null;
+  if (/single_?pip/.test(n)) return s.weapons.useSinglePips ?? null;
+  if (/fading_?pip/.test(n)) return s.weapons.useFadingPips ?? null;
+  if (/convergence/.test(n)) return s.weapons.fallbackConvergenceDistance ?? null;
+  if (/magnified/.test(n)) return s.weapons.magnifiedUi ?? null;
+  if (/gravity_compensation/.test(n)) return s.ifcs.gravityCompensation ?? null;
+  if (/stability/.test(n)) return s.ifcs.stability ?? null;
+  if (/ifcs_core/.test(n)) return s.ifcs.core ?? null;
+  if (/wind_compensation/.test(n)) return s.ifcs.windCompensation ?? null;
+  if (/command_behaviou?r/.test(n)) return s.ifcs.commandBehaviour ?? null;
+  if (/course_prediction/.test(n)) return s.ifcs.coursePrediction ?? null;
+  if (/cruise/.test(n)) return s.ifcs.cruise;
+  if (/transform|configuration|wing_fold/.test(n)) {
+    return s.transformation === 'deployed' ? true
+      : s.transformation === 'retracted' ? false : null;
+  }
+  if (/master_mode_set_scm/.test(n)) return s.masterMode === 'SCM';
+  if (/master_mode_set_nav/.test(n)) return s.masterMode === 'NAVIGATION';
+  if (/master_mode_set_stealth/.test(n)) return s.masterMode === 'STEALTH';
+  const operatorSet = n.match(/operator_mode_set_(\w+)/);
+  if (operatorSet) return snap.character.operatorMode === operatorSet[1];
   if (/landing_system|gear/.test(n)) return s.gearDown;
   if (/vtol/.test(n)) return s.vtol;
   if (/lights/.test(n)) return s.lightsEnabled;
@@ -130,6 +172,8 @@ export interface ActionButtonProps {
   label?: string;
   /** true/false = toggle LED; null/undefined = momentary flash. */
   isActive?: boolean | null;
+  /** Middle/transitioning state: orange strip LED, never green/on. */
+  transitioning?: boolean;
   disabled?: boolean;
   className?: string;
   title?: string;
@@ -138,7 +182,7 @@ export interface ActionButtonProps {
 }
 
 export function ActionButton({
-  actionName, label, isActive, disabled = false,
+  actionName, label, isActive, transitioning = false, disabled = false,
   className = '', title, onTrigger, children,
 }: ActionButtonProps) {
   const dangerous = isDangerousAction(actionName);
@@ -183,7 +227,7 @@ export function ActionButton({
       type="button"
       className={`${className} action-btn${dangerous ? ' action-dangerous' : ''}`
         + `${flash ? ' action-flash' : ''}${holding ? ' action-holding' : ''}`
-        + `${isActive === true ? ' action-on' : ''}`}
+        + `${isActive === true && !transitioning ? ' action-on' : ''}`}
       disabled={disabled}
       title={title}
       aria-pressed={isActive === null || isActive === undefined ? undefined : isActive}
@@ -225,7 +269,9 @@ export function ActionButton({
       <span className="action-btn-main">
         <span className="action-btn-label">{label ?? formatActionLabel(actionName)}</span>
         {dangerous && <span className="action-hold-hint">HOLD 2s</span>}
-        {isActive !== null && isActive !== undefined && (
+        {transitioning ? (
+          <span className="action-led led-mid" aria-hidden="true" />
+        ) : isActive !== null && isActive !== undefined && (
           <span className={`action-led${isActive ? ' led-on' : ''}`} aria-hidden="true" />
         )}
       </span>

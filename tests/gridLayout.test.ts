@@ -309,7 +309,7 @@ describe('grid layout UI rendering (SSR)', () => {
       state, editMode: true, onUpdateSettings: () => undefined,
       onExitEdit: () => undefined,
     }));
-    expect(editing).not.toContain('+ 座艙狀態');
+    expect(editing).not.toContain('+ Cockpit');
     expect(editing).not.toContain('grid-edit-bar');
   });
 

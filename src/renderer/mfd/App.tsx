@@ -264,7 +264,7 @@ export function App() {
     : effectiveTab === 'controls' ? CONTROLS_GRID_LABELS
     : effectiveTab === 'recorder' ? RECORDER_GRID_LABELS
     : effectiveTab === 'website' ? WEBSITE_GRID_LABELS
-    : { flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: '座艙狀態' };
+    : { flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: 'Cockpit' };
   const editItems = resolvePageLayout(
     state.settings.layoutProfiles, orientation, editOuterPage,
   );
