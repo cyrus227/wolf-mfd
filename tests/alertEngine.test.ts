@@ -48,7 +48,7 @@ describe('alertEngine', () => {
 
   it('低護盾 debounce：持續 1 秒後才觸發 shields_low', () => {
     const engine = new AlertEngine();
-    const mk = (now: number) => shipSnap((s) => { s.ship.shields = [20, 90, 90, 90]; }, now);
+    const mk = (now: number) => shipSnap((s) => { s.ship.shields = [20]; }, now); // 1-face overall
     expect(engine.evaluate(mk(0), defaultSettings(), 0)
       .some((a) => a.key === 'shields_low')).toBe(false);
     expect(engine.evaluate(mk(1500), defaultSettings(), 1500)
@@ -57,7 +57,7 @@ describe('alertEngine', () => {
 
   it('護盾危急升級為 CRITICAL 且不與 shields_low 同時觸發', () => {
     const engine = new AlertEngine();
-    const mk = (now: number) => shipSnap((s) => { s.ship.shields = [5, 90, 90, 90]; }, now);
+    const mk = (now: number) => shipSnap((s) => { s.ship.shields = [5]; }, now); // 1-face overall
     engine.evaluate(mk(0), defaultSettings(), 0);
     const alerts = engine.evaluate(mk(2000), defaultSettings(), 2000);
     expect(alerts.some((a) => a.key === 'shields_critical' && a.level === 'CRITICAL')).toBe(true);
@@ -123,7 +123,7 @@ describe('alertEngine', () => {
     const settings = defaultSettings();
     settings.shipProfiles = { 'Cutlass Black': { shieldLowPercent: 50 } };
     const engine = new AlertEngine();
-    const mk = (now: number) => shipSnap((s) => { s.ship.shields = [40, 90, 90, 90]; }, now);
+    const mk = (now: number) => shipSnap((s) => { s.ship.shields = [40]; }, now); // 1-face overall
     engine.evaluate(mk(0), settings, 0);
     const alerts = engine.evaluate(mk(2000), settings, 2000);
     // 全域門檻 25% 不會觸發；per-ship 50% 會
@@ -655,7 +655,7 @@ describe('TASK-007B 警報修訂', () => {
   it('Zero-Mute：由正值跌至 0% 只播最後一次，停在 0% 靜音', () => {
     const engine = new AlertEngine();
     const mk = (shield: number, now: number) => shipSnap((x) => {
-      x.ship.shields = [shield, 100, 100, 100];
+      x.ship.shields = [shield];
     }, now);
     engine.evaluate(mk(50, 0), defaultSettings(), 0); // 見正值
     engine.evaluate(mk(0, 1000), defaultSettings(), 1000); // debounce 起
@@ -669,7 +669,7 @@ describe('TASK-007B 警報修訂', () => {
   it('Zero-Mute：回到 >0% 持續 5 秒才解除；中斷重新計時', () => {
     const engine = new AlertEngine();
     const mk = (shield: number, now: number) => shipSnap((x) => {
-      x.ship.shields = [shield, 100, 100, 100];
+      x.ship.shields = [shield];
     }, now);
     engine.evaluate(mk(0, 0), defaultSettings(), 0); // 開機 0% 靜音
     engine.evaluate(mk(5, 1000), defaultSettings(), 1000); // >0 開始計時（仍危急值）
@@ -765,7 +765,7 @@ describe('CRITICAL cooldown 同步抑制對應 CAUTION', () => {
 
   it('shields_critical 冷卻 20s 內抑制 shields_low，期滿後才可觸發', () => {
     const engine = new AlertEngine();
-    const mk = (v: number, now: number) => shipSnap((s) => { s.ship.shields = [v, 100, 100, 100]; }, now);
+    const mk = (v: number, now: number) => shipSnap((s) => { s.ship.shields = [v]; }, now); // 1-face overall
     engine.evaluate(mk(5, 0), defaultSettings(), 0);
     expect(keys(engine.evaluate(mk(5, 1000), defaultSettings(), 1000))).toContain('shields_critical');
     // 回到 CAUTION 帶（15%），critical 冷卻至 21000 前不觸發

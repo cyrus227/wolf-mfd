@@ -1,14 +1,14 @@
 file,category,text
 low.mp3,modular_state,low
 critical.mp3,modular_state,critical
-warning.mp3,modular_state,warning
 restored.mp3,modular_state,restored
 damaged.mp3,modular_state,damaged
 engaged.mp3,modular_state,engaged
 disengaged.mp3,modular_state,disengaged
-down.mp3,modular_state,down
 shields.mp3,modular_subject,Shields
+shields_critical.mp3,modular_subject,Shields critical!
 hull.mp3,modular_subject,Hull
+hull_critical.mp3,modular_subject,Hull critical!
 hydrogen.mp3,modular_subject,Hydrogen
 quantum.mp3,modular_subject,Quantum
 oxygen.mp3,modular_subject,Oxygen
@@ -36,7 +36,7 @@ pull_up.mp3,phrase,Pull up. Pull up.
 terrain.mp3,phrase,Terrain. Terrain.
 sink_rate.mp3,phrase,Sink rate.
 brake_now.mp3,phrase,Brake now.
-blueprint_drop_reminder.mp3,phrase,Blueprint drop reminder. This contract can drop a blueprint you do not have.
+blueprint_drop_reminder.mp3,phrase,Blueprint available.
 deploy_landing_gear.mp3,phrase,Deploy landing gear.
 proximity_warning.mp3,phrase,Collision alert.
 qt_spool_ready.mp3,phrase,Ready.

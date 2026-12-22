@@ -238,21 +238,21 @@ describe('planAlertVoiceClips（TASK-010I2 模組化單句）', () => {
 
 describe('resolveModularClips（TASK-007C）', () => {
   it('subject + state 組合', () => {
-    expect(resolveModularClips({ key: 'shields_low', level: 'CAUTION' })).toEqual(['shields', 'low']);
+    expect(resolveModularClips({ key: 'shields_low', level: 'CAUTION' })).toEqual(['shields']);
     expect(resolveModularClips({ key: 'fuel_low', level: 'CAUTION' })).toEqual(['hydrogen', 'low']);
     expect(resolveModularClips({ key: 'intoxication_warning', level: 'CAUTION' }))
-      .toEqual(['blood_drug_level', 'critical']);
+      .toEqual(['blood_drug_level']);
     expect(resolveModularClips({ key: 'vtol_engaged', level: 'INFO' })).toEqual(['vtol', 'engaged']);
     expect(resolveModularClips({ key: 'braking_margin_low', level: 'CAUTION' }))
       .toEqual(['braking_margin', 'low']);
   });
-  it('overheat/hypothermia 依 level 切換 warning/critical', () => {
+  it('overheat/hypothermia 依 level 切換 shortened/critical', () => {
     expect(resolveModularClips({ key: 'overheat_warning', level: 'CAUTION' }))
-      .toEqual(['overheat', 'warning']);
+      .toEqual(['overheat']);
     expect(resolveModularClips({ key: 'overheat_warning', level: 'CRITICAL' }))
       .toEqual(['overheat', 'critical']);
     expect(resolveModularClips({ key: 'hypothermia_warning', level: 'CAUTION' }))
-      .toEqual(['hypothermia', 'warning']);
+      .toEqual(['hypothermia']);
     expect(resolveModularClips({ key: 'hypothermia_warning', level: 'CRITICAL' }))
       .toEqual(['hypothermia', 'critical']);
   });
@@ -338,13 +338,13 @@ describe('模組化播放與 legacy fallback（TASK-007C）', () => {
     }
   }
 
-  it('模組化片段齊全 → shields + low + 數字', async () => {
-    const played = await playWithAvailable(new Set(['shields', 'low', 'num_20', 'percent']));
-    expect(played).toEqual(['shields', 'low', 'num_20', 'percent']);
+  it('模組化片段齊全 → shields（無數字百分比）', async () => {
+    const played = await playWithAvailable(new Set(['shields', 'num_20', 'percent']));
+    expect(played).toEqual(['shields']);
   });
 
-  it('模組化缺失 → legacy 單檔 shields_low + 數字', async () => {
+  it('模組化缺失 → legacy 單檔 shields_low（無數字百分比）', async () => {
     const played = await playWithAvailable(new Set(['shields_low', 'num_20', 'percent']));
-    expect(played).toEqual(['shields_low', 'num_20', 'percent']);
+    expect(played).toEqual(['shields_low']);
   });
 });

@@ -70,7 +70,7 @@ describe('QA Simulator 五情境', () => {
 
   it('戰鬥：護盾警報觸發，受損速率為正', () => {
     const { keys, lastEstimates } = runScenario('ship_combat', 60);
-    expect(keys.some((k) => k.startsWith('shields_'))).toBe(true);
+    expect(keys.some((k) => k.startsWith('shields_') || k === 'shield_face_down')).toBe(true); // TASK-010O directional
     expect(Number(lastEstimates?.hullDamagePerMin)).toBeGreaterThan(0);
   });
 

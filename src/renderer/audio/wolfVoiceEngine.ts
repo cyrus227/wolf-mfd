@@ -64,8 +64,7 @@ export function percentFragmentKeys(value: number | null): string[] {
 
 /** 帶百分比值的 cue（其餘帶值警報不可唸 percent）。 */
 export const PERCENT_VALUE_CUES = new Set([
-  'shields_low', 'shields_critical', 'hull_critical', 'fuel_low', 'quantum_fuel_low',
-  'oxygen_critical', 'oxygen_low', 'hydration_low', 'nutrition_low', 'health_low',
+  'hull_critical', 'fuel_low', 'quantum_fuel_low', 'health_low',
 ]);
 
 /** 警報數值語音片段：percent cue 拼接 percent；high_g 只唸數字（G 值）；其他不唸值。 */
@@ -96,31 +95,31 @@ export function resolveModularClips(
   alert: Pick<AlertEvent, 'key' | 'level'>,
 ): string[] | null {
   switch (alert.key) {
-    case 'shields_low': return ['shields', 'low'];
-    case 'shields_critical': return ['shields', 'critical'];
+    case 'shields_low': return ['shields'];
+    case 'shields_critical': return ['shields_critical'];
     case 'shields_restored': return ['shields', 'restored'];
-    case 'hull_critical': return ['hull', 'critical'];
+    case 'hull_critical': return ['hull_critical'];
     case 'fuel_low': return ['hydrogen', 'low'];
     case 'quantum_fuel_low': return ['quantum', 'low'];
-    case 'oxygen_low': return ['oxygen', 'low'];
+    case 'oxygen_low': return ['oxygen'];
     case 'oxygen_critical': return ['oxygen', 'critical'];
-    case 'hydration_low': return ['hydration', 'low'];
-    case 'nutrition_low': return ['nutrition', 'low'];
+    case 'hydration_low': return ['hydration'];
+    case 'nutrition_low': return ['nutrition'];
     case 'health_low': return ['health', 'low'];
     case 'countermeasures_low': return ['countermeasures', 'low'];
     case 'qt_aligning': return ['quantum', 'aligning'];
     case 'qt_traveling': return ['quantum', 'traveling'];
     case 'qt_cooldown': return ['quantum', 'cooldown'];
     case 'braking_margin_low': return ['braking_margin', 'low'];
-    case 'radiation_warning': return ['radiation', 'warning'];
+    case 'radiation_warning': return ['radiation'];
     case 'high_g': return ['high_g', 'warning'];
-    case 'intoxication_warning': return ['blood_drug_level', 'critical'];
+    case 'intoxication_warning': return ['blood_drug_level'];
     case 'vtol_engaged': return ['vtol', 'engaged'];
     case 'vtol_disengaged': return ['vtol', 'disengaged'];
     case 'overheat_warning':
-      return alert.level === 'CRITICAL' ? ['overheat', 'critical'] : ['overheat', 'warning'];
+      return alert.level === 'CRITICAL' ? ['overheat', 'critical'] : ['overheat'];
     case 'hypothermia_warning':
-      return alert.level === 'CRITICAL' ? ['hypothermia', 'critical'] : ['hypothermia', 'warning'];
+      return alert.level === 'CRITICAL' ? ['hypothermia', 'critical'] : ['hypothermia'];
     // armistice_left / crimestat_gained 走 legacy 單檔（<key>.mp3）或 TTS；
     // contract_timeout_low 由 alert.voiceClips 帶模組化片段（contract_timeout + num_5/num_2 + minutes）。
     default: return null;
@@ -175,7 +174,7 @@ export function previewClipsForCue(key: VoiceCueKey): string[] | null {
     case 'engines_still_on': return ['engines'];
     case 'contract_timeout_low': return ['contract_timeout', 'num_5', 'minutes'];
     case 'player_death': return ['death_onfoot_1'];
-    case 'shield_face_down': return ['front', 'shields', 'down'];
+    case 'shield_face_down': return ['front', 'shields_critical'];
     case 'qt_t_minus': return ['quantum', 'arrival', 'num_30', 'seconds'];
     // Playback intercepts qt_traveling into the ETA two-step; the eta
     // clip is its real first-step .mp3.

@@ -71,8 +71,7 @@ describe('TASK-010G shield grace 10s + damage bypass', () => {
     at(engine, 'NAVIGATION', 100, 0);
     expect(shieldKeys(at(engine, 'SCM', 0, 1000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 9000))).toEqual([]); // t+8s
-    at(engine, 'SCM', 0, 11_500);
-    expect(shieldKeys(at(engine, 'SCM', 0, 12_200))).toContain('shields_critical');
+    expect(shieldKeys(at(engine, 'SCM', 0, 11_500))).toContain('shield_face_down'); // TASK-010O directional
   });
 
   it('damage during grace cancels it immediately', () => {
@@ -82,8 +81,7 @@ describe('TASK-010G shield grace 10s + damage bypass', () => {
     // t+2s: 100 -> 80 = taking a hit, grace cancelled.
     expect(shieldKeys(at(engine, 'SCM', 80, 3000))).toEqual([]);
     // Subsequent drop below critical alerts without waiting for 10s.
-    at(engine, 'SCM', 5, 4000);
-    expect(shieldKeys(at(engine, 'SCM', 5, 4700))).toContain('shields_critical');
+    expect(shieldKeys(at(engine, 'SCM', 5, 4000))).toContain('shield_face_down'); // TASK-010O directional
   });
 
   it('small jitter (<=0.5) below critical during grace does not cancel', () => {

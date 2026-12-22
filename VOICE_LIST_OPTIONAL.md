@@ -1,6 +1,6 @@
 # VOICE_LIST_OPTIONAL — Wolf MFD optional custom voice pack spec (default-OFF cues)
 
-Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 19 files (3 modular word clips = 2 state + 1 subject, 16 unique phrase clips), covering all 14 default-OFF voice cues. These cues are off by default in the app — the game already announces or sounds some of them itself, and the rest are opt-in — so this pack is only needed if the user enables those cues in settings. The default-ON pack is `VOICE_LIST.md`; no file appears in both lists. Modular optional cues reuse shared clips from `VOICE_LIST.md` (`quantum.mp3`, `warning.mp3`, and the `num_*.mp3` number fragments) and do not duplicate them here. `VOICE_LIST_OPTIONAL.csv` is the machine-readable mirror of the tables below (same rows, same order).
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 20 files (4 modular word clips = 3 state + 1 subject, 16 unique phrase clips), covering all 14 default-OFF voice cues. These cues are off by default in the app — the game already announces or sounds some of them itself, and the rest are opt-in — so this pack is only needed if the user enables those cues in settings. The default-ON pack is `VOICE_LIST.md`; no file appears in both lists. Modular optional cues reuse shared clips from `VOICE_LIST.md` (`quantum.mp3` and the `num_*.mp3` number fragments) and do not duplicate them here. `VOICE_LIST_OPTIONAL.csv` is the machine-readable mirror of the tables below (same rows, same order).
 
 ## Output rules
 
@@ -20,7 +20,7 @@ All 14 default-OFF cues and how they play. Clips marked (shared) come from `VOIC
 | cue | playback |
 |---|---|
 | `doors_open` | `doors_open` phrase clip |
-| `high_g` | `high_g` + `warning` (shared) modular clips, followed by number fragments (shared) for the G value |
+| `high_g` | `high_g` + `warning` modular clips, followed by number fragments (shared) for the G value |
 | `player_death` | one of `death_onfoot_1`..`death_onfoot_3` (on foot) or `death_onship_1`..`death_onship_3` (in ship), picked at random |
 | `qt_aligning` | `quantum` (shared) + `aligning` modular clips |
 | `qt_cooldown` | `quantum` (shared) + `cooldown` modular clips |
@@ -34,14 +34,15 @@ All 14 default-OFF cues and how they play. Clips marked (shared) come from `VOIC
 | `quantum_ready` | `quantum_ready` phrase clip (game-duplicated) |
 | `quantum_active` | `quantum_active` phrase clip (game-duplicated) |
 
-## Modular word clips (3)
+## Modular word clips (4)
 
-State words (2):
+State words (3):
 
 | file | text |
 |---|---|
 | `aligning.mp3` | aligning |
 | `cooldown.mp3` | cooldown |
+| `warning.mp3` | warning |
 
 Subject words (1):
 

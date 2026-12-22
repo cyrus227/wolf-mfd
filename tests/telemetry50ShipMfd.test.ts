@@ -334,7 +334,7 @@ describe('shield_face_down / QT voice cues', () => {
     expect(resolveModularClips({ key: 'qt_aligning', level: 'INFO' })).toEqual(['quantum', 'aligning']);
   });
 
-  it('shield_face_down：>0 -> 0 方向播報；開機已 0 不播；逐面 cooldown', () => {
+  it('shield_face_down 2-level：開機已 0 不播；方向 critical；逐面 cooldown', () => {
     const engine = new AlertEngine();
     const at = (faces: number[], now: number) => engine.evaluate(
       snap((s) => { s.ship.shields = faces; s.ship.shieldLevelPercent = 50; }, now), settings(), now,
@@ -342,8 +342,10 @@ describe('shield_face_down / QT voice cues', () => {
     expect(keys(at([0, 80, 80, 80], 0))).not.toContain('shield_face_down'); // 開機已 0
     const down = at([0, 0, 80, 80], 1000).filter((a) => a.key === 'shield_face_down');
     expect(down).toHaveLength(1);
-    expect(down[0].speechEnOverride).toBe('Rear shield down.');
-    expect(down[0].voiceClips).toEqual(['rear', 'shields', 'down']);
+    expect(down[0].level).toBe('CRITICAL');
+    expect(down[0].speechEnOverride).toBe('Rear shields critical!');
+    expect(down[0].voiceClips).toEqual(['rear', 'shields_critical']);
+    expect(down[0].titleZh).toBe('後護盾危急');
     // 回復後 20 秒內再掉：cooldown 抑制
     at([0, 50, 80, 80], 2000);
     expect(keys(at([0, 0, 80, 80], 3000))).not.toContain('shield_face_down');
@@ -352,7 +354,7 @@ describe('shield_face_down / QT voice cues', () => {
     expect(keys(at([0, 0, 80, 80], 22000))).toContain('shield_face_down');
   });
 
-  it('shield_face_down：1 面 Shields down；gated 不播且解除後不補播；combatFocus 保留', () => {
+  it('1 面 overall shields_critical；gated 不播；combatFocus 方向保留', () => {
     const engine = new AlertEngine();
     const bubble = (v: number, now: number, gated = false) => engine.evaluate(
       snap((s) => {
@@ -364,29 +366,30 @@ describe('shield_face_down / QT voice cues', () => {
     expect(keys(bubble(0, 1000, true))).not.toContain('shield_face_down');
     expect(keys(bubble(0, 2000))).not.toContain('shield_face_down'); // 不補播 stale 邊緣
     bubble(50, 3000);
-    const down = bubble(0, 4000).filter((a) => a.key === 'shield_face_down');
-    expect(down[0].speechEnOverride).toBe('Shields down.');
-    expect(down[0].voiceClips).toEqual(['shields', 'down']);
+    bubble(0, 4000);
+    const down = bubble(0, 4600).filter((a) => a.key === 'shields_critical');
+    expect(down).toHaveLength(1);
+    expect(keys(bubble(0, 5000))).not.toContain('shield_face_down');
 
     const combat = new AlertEngine();
     const cs = { ...settings(), combatFocus: true };
     combat.evaluate(snap((s) => { s.ship.shields = [50, 50]; }, 0), cs, 0);
     const out = combat.evaluate(snap((s) => { s.ship.shields = [0, 50]; }, 1000), cs, 1000);
     expect(keys(out)).toContain('shield_face_down');
-    expect(out.find((a) => a.key === 'shield_face_down')?.speechEnOverride).toBe('Front shield down.');
+    expect(out.find((a) => a.key === 'shield_face_down')?.speechEnOverride).toBe('Front shields critical!');
     expect(out.find((a) => a.key === 'shield_face_down')?.voiceClips)
-      .toEqual(['front', 'shields', 'down']);
+      .toEqual(['front', 'shields_critical']);
 
-    // 未知面數（字母面）：不帶 voiceClips，TTS 精確唸 "Shield A down."。
+    // 未知面數：overall shields_critical，不發方向 face_down。
     const unknown = new AlertEngine();
     const at3 = (faces: number[], now: number) => unknown.evaluate(
       snap((s) => { s.ship.shields = faces; }, now), settings(), now,
     );
     at3([50, 50, 50], 0);
-    const letter = at3([0, 50, 50], 1000).filter((a) => a.key === 'shield_face_down');
-    expect(letter).toHaveLength(1);
-    expect(letter[0].speechEnOverride).toBe('Shield A down.');
-    expect(letter[0].voiceClips).toBeUndefined();
+    at3([0, 50, 50], 1000);
+    const letter = at3([0, 50, 50], 1600);
+    expect(keys(letter)).toContain('shields_critical');
+    expect(keys(letter)).not.toContain('shield_face_down');
   });
 
   it('qt_t_minus：30/10 秒各一次，離開 traveling 重置；qt 轉換 cue 邊緣觸發', () => {
