@@ -51,34 +51,23 @@ const item = (
   minW: number, minH: number,
 ): GridItemSpec => ({ id, x, y, w, h, minW, minH });
 
-// Unified 4x4 cockpit deck (TASK-010J2A): power/core rows plus the
-// former systems + ifcs strips, all 1x1 with 1x1 minimums.
+// Unified cockpit deck (TASK-010J2A rows; TASK-010L 8x8 subdivision):
+// 16 buttons at w2/h2 keep the visual 4x4 layout, min 1x1 allows
+// half/quarter-size buttons in edit mode.
 const shipDeckSpec: GridSpec = {
-  cols: 4, rows: 4, fixedRows: 4,
+  cols: 8, rows: 8, fixedRows: 8,
   defaults: [
-    item('power-core', 0, 0, 1, 1, 1, 1),
-    item('power-weapons', 1, 0, 1, 1, 1, 1),
-    item('power-thrusters', 2, 0, 1, 1, 1, 1),
-    item('power-shields', 3, 0, 1, 1, 1, 1),
-    item('gear', 0, 1, 1, 1, 1, 1),
-    item('vtol', 1, 1, 1, 1, 1, 1),
-    item('master-mode', 2, 1, 1, 1, 1, 1),
-    item('qt', 3, 1, 1, 1, 1, 1),
-    item('sys-lights', 0, 2, 1, 1, 1, 1),
-    item('sys-doors', 1, 2, 1, 1, 1, 1),
-    item('sys-mode', 2, 2, 1, 1, 1, 1),
-    item('ifcs-coupled', 3, 2, 1, 1, 1, 1),
-    item('ifcs-gsafe', 0, 3, 1, 1, 1, 1),
-    item('ifcs-limiter', 1, 3, 1, 1, 1, 1),
-    item('ifcs-lamp', 2, 3, 1, 1, 1, 1),
-    item('ifcs-atc', 3, 3, 1, 1, 1, 1),
-  ],
+    'power-core', 'power-weapons', 'power-thrusters', 'power-shields',
+    'gear', 'vtol', 'master-mode', 'qt',
+    'sys-lights', 'sys-doors', 'sys-mode', 'ifcs-coupled',
+    'ifcs-gsafe', 'ifcs-limiter', 'ifcs-lamp', 'ifcs-atc',
+  ].map((id, i) => item(id, (i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1)),
 };
 
 const suitEmotesSpec: GridSpec = {
-  cols: 4, rows: 3, fixedRows: 3,
+  cols: 8, rows: 6, fixedRows: 6,
   defaults: Array.from({ length: 12 }, (_, i) => item(
-    `slot-${i}`, i % 4, Math.floor(i / 4), 1, 1, 1, 1,
+    `slot-${i}`, (i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1,
   )),
 };
 
@@ -467,6 +456,19 @@ export function sanitizeGridLayout(raw: unknown, spec: GridSpec): GridItemLayout
       }
     }
     kept.push(rect);
+  }
+  // TASK-010L legacy migration: a persisted pre-subdivision profile
+  // (every item exactly at its old 4-wide 1x1 default) scales x2 so
+  // buttons keep their visual size on the 8-wide grid.
+  if (spec.cols === 8 && kept.length === spec.defaults.length
+    && kept.every((rect) => {
+      const def = specOf(spec, rect.id);
+      return def !== undefined && rect.w === 1 && rect.h === 1
+        && rect.x === def.x / 2 && rect.y === def.y / 2;
+    })) {
+    for (const rect of kept) {
+      rect.x *= 2; rect.y *= 2; rect.w = 2; rect.h = 2;
+    }
   }
   if (!isValidGridLayout(kept, spec)) return defaultGridLayout(spec);
   const out = clone(kept);

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Gauge, Shield, SlidersHorizontal } from 'lucide-react';
 import {
-  AppSettings, AppState, EMPTY_ACTIONS_STATE, fmtNum,
+  AppSettings, AppState, EMPTY_ACTIONS_STATE, OperatorMode, fmtNum,
   resolveThresholds, shouldShowQtPanel,
 } from '../../shared/types';
 import {
@@ -69,6 +69,24 @@ export function formatQtDistance(m: number | null): string {
  * "MASTER MODE". NAVIGATION normalizes to NAV; other non-empty modes
  * uppercase as-is; empty/null is --.
  */
+/** MODE deck button label (TASK-010L): M.<state>, plain MODE when inactive. */
+export function operatorModeLabel(
+  mode: OperatorMode | null | undefined,
+): string {
+  switch (mode) {
+    case 'combat': return 'M.GUN';
+    case 'missile': return 'M.MSL';
+    case 'scanning': return 'M.SCN';
+    case 'mining': return 'M.MIN';
+    case 'salvage': return 'M.SLV';
+    case 'quantum_navigation': return 'M.QTM';
+    case 'turret': return 'M.TUR';
+    case 'flight': return 'M.FLT';
+    case 'refuel': return 'M.RFL';
+    default: return 'MODE';
+  }
+}
+
 export function masterModeLabel(mode: string | null | undefined): string {
   const normalized = mode?.trim().toUpperCase() ?? '';
   if (!normalized) return '--';
@@ -507,7 +525,15 @@ export function ShipMfdView({
     },
     { gridId: 'sys-lights', slotId: 'lights', label: 'LGHT', original: '燈光', isActive: toggleStateForSlot('lights', snap), on: false, na: false, transitioning: false },
     { gridId: 'sys-doors', slotId: 'doors', label: 'DOOR', original: '艙門/門鎖', isActive: toggleStateForSlot('doors', snap), on: false, na: false, transitioning: false },
-    { gridId: 'sys-mode', slotId: 'operatorMode', label: 'MODE', original: '模式', isActive: toggleStateForSlot('operatorMode', snap), on: false, na: false, transitioning: false },
+    {
+      gridId: 'sys-mode', slotId: 'operatorMode',
+      label: operatorModeLabel(snap.character.operatorMode),
+      original: snap.character.operatorMode
+        && snap.character.operatorMode !== 'inactive'
+        ? `模式 (${snap.character.operatorMode.replace(/_/g, ' ')})` : '模式',
+      isActive: toggleStateForSlot('operatorMode', snap),
+      on: false, na: false, transitioning: false,
+    },
     { gridId: 'ifcs-coupled', slotId: 'coupled', label: 'CPLD', original: 'Coupled', isActive: toggleStateForSlot('coupled', snap), on: false, na: false, transitioning: false },
     { gridId: 'ifcs-gsafe', slotId: 'gSafe', label: 'GSAFE', original: 'G-Safe', isActive: toggleStateForSlot('gSafe', snap), on: false, na: false, transitioning: false },
     { gridId: 'ifcs-limiter', slotId: 'speedLimiter', label: 'LIM', original: 'Speed Limiter', isActive: toggleStateForSlot('speedLimiter', snap), on: false, na: false, transitioning: false },
@@ -751,8 +777,6 @@ export function ShipMfdView({
               );
             })}
         </div>
-        <div className="value-row auec-row"><span className="label">aUEC</span>
-          <b>{snap.walletAuec === null ? '--' : Math.round(snap.walletAuec).toLocaleString('en-US')}</b></div>
       </section>
     ),
   };

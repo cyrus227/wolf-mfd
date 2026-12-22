@@ -23,6 +23,22 @@ import {
   SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
 } from '../../shared/flightInference';
 
+/** Compact aUEC (TASK-010L): toward-zero 2-decimal truncation. */
+export function formatCompactAuec(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '--';
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) {
+    return `${(Math.trunc((value / 1e9) * 100) / 100).toFixed(2)}B`;
+  }
+  if (abs >= 1_000_000) {
+    return `${(Math.trunc((value / 1e6) * 100) / 100).toFixed(2)}M`;
+  }
+  if (abs >= 1_000) {
+    return `${(Math.trunc((value / 1e3) * 100) / 100).toFixed(2)}K`;
+  }
+  return String(Math.trunc(value));
+}
+
 export function bodyTempState(
   tempC: number | null,
   t: Pick<Thresholds, 'bodyTempCriticalLowC' | 'bodyTempLowC' | 'bodyTempHighC' | 'bodyTempCriticalHighC'>,
@@ -386,7 +402,15 @@ export function SuitHudView({
   const panels: Record<string, React.ReactNode> = {
     vitals: (
       <section className={`panel vitals-panel${spot('vitals')}`}>
-        <h2><Activity size={15} /> SUIT VITALS</h2>
+        <h2 className="vitals-header">
+          <span><Activity size={15} /> SUIT VITALS</span>
+          <span className="vitals-auec"
+            title={state.snapshot.walletAuec === null
+              ? 'aUEC --'
+              : `aUEC ${Math.round(state.snapshot.walletAuec).toLocaleString('en-US')}`}>
+            aUEC {formatCompactAuec(state.snapshot.walletAuec)}
+          </span>
+        </h2>
         <div className="ecg-row">
           <EcgCanvas bpm={c.heartRateBpm} />
           <div className="ecg-bpm">

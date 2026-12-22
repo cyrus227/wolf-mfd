@@ -64,7 +64,10 @@ describe('gridLayout engine (TASK-010J)', () => {
       { id: 'env', x: 7, y: 0, w: 5, h: 10 },
     ]);
     expect(defaultGridLayout(deck)).toHaveLength(16);
-    expect(defaultGridLayout(getGridSpec('portrait', 'suitEmotes'))).toHaveLength(12);
+    expect([deck.cols, deck.rows, deck.fixedRows]).toEqual([8, 8, 8]);
+    const emotes = getGridSpec('portrait', 'suitEmotes');
+    expect(defaultGridLayout(emotes)).toHaveLength(12);
+    expect([emotes.cols, emotes.rows, emotes.fixedRows]).toEqual([8, 6, 6]);
     for (const orientation of ['portrait', 'landscape'] as const) {
       for (const page of ['ship', 'suit', 'shipDeck', 'suitEmotes'] as const) {
         const spec = getGridSpec(orientation, page);
@@ -89,12 +92,12 @@ describe('gridLayout engine (TASK-010J)', () => {
     expect(isValidGridLayout(result.items, ship)).toBe(true);
   });
 
-  it('push on resize: deck power-core w=2 ok, w=3 blocked rejects unchanged', () => {
+  it('push on resize: deck power-core w=4 ok, w=6 blocked rejects unchanged (8x8)', () => {
     const hidden = hideGridItem(defaultGridLayout(deck), 'power-weapons').items;
-    const grown = resizeGridItem(hidden, 'power-core', 2, 1, deck);
+    const grown = resizeGridItem(hidden, 'power-core', 4, 2, deck);
     expect(grown.ok).toBe(true);
-    expect(byId(grown.items, 'power-core')).toMatchObject({ x: 0, y: 0, w: 2, h: 1 });
-    const blocked = resizeGridItem(grown.items, 'power-core', 3, 1, deck);
+    expect(byId(grown.items, 'power-core')).toMatchObject({ x: 0, y: 0, w: 4, h: 2 });
+    const blocked = resizeGridItem(grown.items, 'power-core', 6, 2, deck);
     expect(blocked.ok).toBe(false);
     expect(blocked.items).toEqual(grown.items);
   });
@@ -110,18 +113,18 @@ describe('gridLayout engine (TASK-010J)', () => {
     expect(moveGridItem(base, 'nope', 0, 0, ship).ok).toBe(false);
   });
 
-  it('hide and restore: gear returns to (0,1,1,1); full deck restore rejects', () => {
+  it('hide and restore: gear returns to (0,2,2,2); full deck restore rejects (8x8)', () => {
     const hidden = hideGridItem(defaultGridLayout(deck), 'gear').items;
     expect(byId(hidden, 'gear').hidden).toBe(true);
     const restored = restoreGridItem(hidden, 'gear', deck);
     expect(restored.ok).toBe(true);
-    expect(byId(restored.items, 'gear')).toMatchObject({ x: 0, y: 1, w: 1, h: 1 });
+    expect(byId(restored.items, 'gear')).toMatchObject({ x: 0, y: 2, w: 2, h: 2 });
     expect(byId(restored.items, 'gear').hidden).toBeUndefined();
     // Every cell occupied by resized items: even 1x1 cannot fit.
     const full = [
-      { id: 'power-core', x: 0, y: 0, w: 4, h: 1 },
-      { id: 'gear', x: 0, y: 1, w: 1, h: 1, hidden: true },
-      { id: 'vtol', x: 0, y: 1, w: 4, h: 1 },
+      { id: 'power-core', x: 0, y: 0, w: 8, h: 2 },
+      { id: 'gear', x: 0, y: 2, w: 2, h: 2, hidden: true },
+      { id: 'vtol', x: 0, y: 2, w: 8, h: 2 },
     ];
     const merged = sanitizeGridLayout(full, deck);
     const noRoom = restoreGridItem(
@@ -131,11 +134,11 @@ describe('gridLayout engine (TASK-010J)', () => {
     // Sanitized fill may hide the rest; restore must never overlap.
     if (noRoom.ok) expect(isValidGridLayout(noRoom.items, deck)).toBe(true);
     const packed = defaultGridLayout(deck).map((i) => {
-      if (i.id === 'power-core') return { ...i, w: 4 };
-      if (i.id === 'gear') return { ...i, w: 4, hidden: true };
-      if (i.id === 'vtol') return { ...i, x: 0, w: 4 };
-      if (i.id === 'sys-lights') return { ...i, x: 0, w: 4 };
-      if (i.id === 'ifcs-gsafe') return { ...i, x: 0, w: 4 };
+      if (i.id === 'power-core') return { ...i, w: 8 };
+      if (i.id === 'gear') return { ...i, w: 8, hidden: true };
+      if (i.id === 'vtol') return { ...i, x: 0, w: 8 };
+      if (i.id === 'sys-lights') return { ...i, x: 0, w: 8 };
+      if (i.id === 'ifcs-gsafe') return { ...i, x: 0, w: 8 };
       return { ...i, hidden: true };
     });
     expect(restoreGridItem(packed, 'gear', deck).ok).toBe(false);

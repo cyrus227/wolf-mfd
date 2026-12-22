@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_TITLE, APP_VERSION } from '../../shared/version';
 import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
-import { Bookmark, Crosshair, Globe, History, Lock, MapPin, Minus, MonitorSmartphone, Settings as SettingsIcon, SlidersHorizontal, Square, Unlock, Volume2, VolumeX, X } from 'lucide-react';
+import { Bookmark, Globe, History, Lock, MapPin, Minus, Rocket, Settings as SettingsIcon, SlidersHorizontal, Square, Unlock, User, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState, EMPTY_ACTIONS_STATE,
   defaultSettings, emptySnapshot, isServerDegraded, isTelemetryGated, telemetryStandbyLabel,
@@ -23,6 +23,35 @@ import {
 import wolfIcon from '../assets/wolf-icon.png';
 
 type Tab = 'auto' | 'ship' | 'suit' | 'controls' | 'recorder' | 'website' | 'settings';
+
+/** AUTO tab icon (TASK-010L): letter A with two curved cycle arrows. */
+export function AutoTabIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <path d="M20.5 12a8.5 8.5 0 0 1-14.2 6.3" />
+      <path d="M3.5 12a8.5 8.5 0 0 1 14.2-6.3" />
+      <path d="M18.6 2.8v3.4h-3.4" />
+      <path d="M5.4 21.2v-3.4h3.4" />
+      <path d="M9.2 15.2 12 8.8l2.8 6.4" />
+      <path d="M10.1 13.2h3.8" />
+    </svg>
+  );
+}
+
+/** Combat Focus gun icon (TASK-010L): pistol silhouette, currentColor. */
+export function GunIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 7h13l1 4h-6l-1.2 6.2a1.6 1.6 0 0 1-1.6 1.3H6.4a1.6 1.6 0 0 1-1.6-2L6 11H3z" />
+      <path d="M17 7l3.5 1.2L19.6 11H17" />
+      <path d="M10.5 11c.2 1.6 1 2.6 2.4 3" />
+    </svg>
+  );
+}
 
 // TASK-010H3: clickable title-bar version badge; amber + arrow when an
 // update is available / awaiting dependency confirmation. Opens the
@@ -240,13 +269,13 @@ export function App() {
     state.settings.layoutProfiles, orientation, editOuterPage,
   );
   const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
-    { id: 'auto', label: 'AUTO', icon: <MonitorSmartphone size={14} /> },
-    { id: 'ship', label: 'SHIP MFD', icon: <Crosshair size={14} /> },
-    { id: 'suit', label: 'SUIT HUD', icon: <MonitorSmartphone size={14} /> },
-    { id: 'controls', label: '控制', icon: <SlidersHorizontal size={14} /> },
-    { id: 'recorder', label: '飛行紀錄', icon: <History size={14} /> },
-    { id: 'website', label: '網站', icon: <Globe size={14} /> },
-    { id: 'settings', label: '設定', icon: <SettingsIcon size={14} /> },
+    { id: 'auto', label: 'AUTO', icon: <AutoTabIcon /> },
+    { id: 'ship', label: 'SHIP MFD', icon: <Rocket size={16} /> },
+    { id: 'suit', label: 'SUIT HUD', icon: <User size={16} /> },
+    { id: 'controls', label: '控制', icon: <SlidersHorizontal size={16} /> },
+    { id: 'recorder', label: '飛行紀錄', icon: <History size={16} /> },
+    { id: 'website', label: '網站', icon: <Globe size={16} /> },
+    { id: 'settings', label: '設定', icon: <SettingsIcon size={16} /> },
   ], []);
 
   const switchTab = (id: Tab) => setTab(id);
@@ -345,10 +374,12 @@ export function App() {
           <Bookmark size={14} /> {markFeedback
             || (state.blackboxSummary.capturing ? '擷取中' : '標記')}
         </button>
-        <button type="button" className="btn" title="戰鬥專注模式 Ctrl+Shift+F"
+        <button type="button" className="btn combat-focus-btn"
+          title="戰鬥專注" aria-label="戰鬥專注"
+          aria-pressed={state.settings.combatFocus}
           style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
           onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
-          <Crosshair size={14} /> 戰鬥專注{state.settings.combatFocus ? ' ON' : ''}
+          <GunIcon />
         </button>
         <button type="button" className="btn" title="靜音 Ctrl+Shift+M"
           onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
@@ -399,9 +430,11 @@ export function App() {
         </span>
         <nav className="tabs">
           {tabs.map((t) => (
-            <button key={t.id} className={`tab-btn ${tab === t.id ? 'active' : ''}`}
+            <button key={t.id} type="button"
+              className={`tab-btn tab ${tab === t.id ? 'active' : ''}`}
+              title={t.label} aria-label={t.label}
               onClick={() => switchTab(t.id)}>
-              {t.icon} {t.label}
+              {t.icon}
             </button>
           ))}
         </nav>
