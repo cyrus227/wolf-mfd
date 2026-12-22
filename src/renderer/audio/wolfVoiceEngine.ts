@@ -120,8 +120,8 @@ export function resolveModularClips(
       return alert.level === 'CRITICAL' ? ['overheat', 'critical'] : ['overheat'];
     case 'hypothermia_warning':
       return alert.level === 'CRITICAL' ? ['hypothermia', 'critical'] : ['hypothermia'];
-    // armistice_left / crimestat_gained 走 legacy 單檔（<key>.mp3）或 TTS；
-    // contract_timeout_low 由 alert.voiceClips 帶模組化片段（contract_timeout + num_5/num_2 + minutes）。
+    // armistice_left / crimestat_gained 走單檔（customClipKeyForCue 改名後檔名）或 TTS；
+    // contract_timeout_low 由 alert.voiceClips 帶模組化片段（contract_timeout_in + num_5/num_2 + minutes）。
     default: return null;
   }
 }
@@ -163,6 +163,32 @@ export function planAlertVoiceClips(
 }
 
 /**
+ * Single-clip phrase cues whose .mp3 filename reflects the spoken line
+ * rather than the cue key (TASK-010P): cue key -> clip stem.
+ * contract_timeout_low is modular (contract_timeout_in + num + minutes
+ * via alert.voiceClips / previewClipsForCue), not a single clip, so it
+ * is deliberately not in this map.
+ */
+const CUSTOM_CLIP_KEY_BY_CUE: Partial<Record<VoiceCueKey, string>> = {
+  proximity_warning: 'collision_alert',
+  blueprint_drop_reminder: 'blueprint_available',
+  qt_spool_ready: 'ready',
+  qt_traveling: 'estimated_arrival',
+  crimestat_gained: 'crime_stat_increased',
+  telemetry_connected: 'welcome_back_telemetry_connected',
+  doors_open: 'ship_doors_open',
+  armistice_left: 'leaving_armistice_zone',
+  mode_scm: 'scm_mode',
+  mode_nav: 'nav_mode',
+  quantum_active: 'quantum_jump_active',
+};
+
+/** Custom-audio clip stem for a single-clip phrase cue (TASK-010P). */
+export function customClipKeyForCue(key: VoiceCueKey): string {
+  return CUSTOM_CLIP_KEY_BY_CUE[key] ?? key;
+}
+
+/**
  * Settings preview clips (TASK-010L): every cue resolves to real .mp3
  * clip keys from VOICE_LIST.csv / VOICE_LIST_OPTIONAL.csv so preview
  * plays the custom pack instead of TTS. Modular cues reuse
@@ -172,21 +198,20 @@ export function planAlertVoiceClips(
 export function previewClipsForCue(key: VoiceCueKey): string[] | null {
   switch (key) {
     case 'engines_still_on': return ['engines'];
-    case 'contract_timeout_low': return ['contract_timeout', 'num_5', 'minutes'];
+    case 'contract_timeout_low': return ['contract_timeout_in', 'num_5', 'minutes'];
     case 'player_death': return ['death_onfoot_1'];
     case 'shield_face_down': return ['front', 'shields_critical'];
     case 'qt_t_minus': return ['quantum', 'arrival', 'num_30', 'seconds'];
-    // Playback intercepts qt_traveling into the ETA two-step; the eta
-    // clip is its real first-step .mp3.
-    case 'qt_traveling': return ['eta'];
+    // Playback intercepts qt_traveling into the ETA two-step; the
+    // estimated_arrival clip is its real first-step .mp3.
+    case 'qt_traveling': return [customClipKeyForCue(key)];
     case 'ship_boarding_status':
       return ['hydrogen', 'num_70', 'num_6', 'percent'];
-    case 'qt_spool_ready': return ['qt_spool_ready'];
     default: break;
   }
   const modular = resolveModularClips({ key, level: 'INFO' });
   if (modular) return modular;
-  return [key];
+  return [customClipKeyForCue(key)];
 }
 
 export interface VoiceLike { name: string; lang: string; default?: boolean }
@@ -302,12 +327,12 @@ export function etaDurationClipKeys(etaSeconds: number | null): string[] {
 }
 
 /**
- * 兩段式 QT ETA 播報：先播 "ETA"（自訂 eta 片段優先，缺檔且 TTS fallback
+ * 兩段式 QT ETA 播報：先播 estimated_arrival 片段（缺檔且 TTS fallback
  * 開啟時唸 'ETA'），播完才讀即時 etaSeconds（live provider 優先，缺席用
  * alert.value）再唸時長。時長優先播模組化 .mp3 片段（playDurationClips，
  * 與 TTS fallback 開關無關）；片段缺失才落回 TTS（fallback 開啟時）。
  * generation 過期（被 CRITICAL 中斷）不唸時長。
- * 自訂 eta 與 TTS fallback 皆無時不播任何聲音（不落回 legacy 片段）。
+ * 自訂片段與 TTS fallback 皆無時不播任何聲音（不落回 legacy 片段）。
  */
 export async function playQtEtaTwoStep(opts: {
   playEtaClip: () => Promise<boolean>;
@@ -578,7 +603,7 @@ export class WolfVoiceEngine {
     // 不落回 quantum+traveling 模組片段 / legacy 單檔。
     if (alert.key === 'qt_traveling') {
       await playQtEtaTwoStep({
-        playEtaClip: () => this.playCustomKey(ctx, input, 'eta'),
+        playEtaClip: () => this.playCustomKey(ctx, input, 'estimated_arrival'),
         // Duration .mp3 clips: all-or-nothing (pre-check availability so
         // a missing clip falls back to TTS without a partial duration),
         // played sequentially; stale generation stops early.
@@ -641,8 +666,8 @@ export class WolfVoiceEngine {
     }
     if (gen !== this.generation) return;
 
-    // 3) Legacy 單檔 fallback（<key>.mp3）：播完後拼接數值片段。
-    if (await this.playCustomKey(ctx, input, alert.key)) {
+    // 3) 單檔 fallback（customClipKeyForCue 改名後檔名，TASK-010P）：播完後拼接數值片段。
+    if (await this.playCustomKey(ctx, input, customClipKeyForCue(alert.key))) {
       for (const fragmentKey of valueFragmentKeys(alert.key, alert.value)) {
         if (gen !== this.generation) return; // 已被 CRITICAL 中斷
         await this.playCustomKey(ctx, input, fragmentKey); // 缺失則略過，不用 TTS 補

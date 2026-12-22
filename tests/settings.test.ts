@@ -9,7 +9,7 @@ describe('game-duplicated voice cues', () => {
     const s = defaultSettings();
     for (const key of GAME_DUPLICATED_CUES) expect(s.cueEnabled[key]).toBe(false);
     expect(s.cueEnabled['shields_low']).toBe(true);
-    expect(s.cueEnabled['pull_up']).toBe(true);
+    expect(s.cueEnabled['pull_up']).toBe(false);
     expect(s.cueEnabled['oxygen_low']).toBe(true);
   });
 
@@ -17,7 +17,7 @@ describe('game-duplicated voice cues', () => {
     const s = mergeSettings({ cueEnabled: { missile_lock: true, shields_low: false } });
     expect(s.cueEnabled['missile_lock']).toBe(false);
     expect(s.cueEnabled['shields_low']).toBe(false);
-    expect(s.cueDefaultsVersion).toBe(3);
+    expect(s.cueDefaultsVersion).toBe(4);
   });
 
   it('user re-enabling after migration is preserved', () => {
@@ -29,7 +29,7 @@ describe('game-duplicated voice cues', () => {
     expect(defaultSettings().cueEnabled['high_g']).toBe(false);
     const migrated = mergeSettings({ cueDefaultsVersion: 1, cueEnabled: { high_g: true } });
     expect(migrated.cueEnabled['high_g']).toBe(false);
-    expect(migrated.cueDefaultsVersion).toBe(3);
+    expect(migrated.cueDefaultsVersion).toBe(4);
   });
 
   it('user re-enabling high_g after v2 migration is preserved', () => {
@@ -127,7 +127,7 @@ describe('TASK-007B VTOL 預設開與 H2 續航移除', () => {
     expect(s.cueEnabled['vtol_disengaged']).toBe(true);
     expect(GAME_DUPLICATED_CUES.has('vtol_engaged')).toBe(false);
     expect(GAME_DUPLICATED_CUES.has('vtol_disengaged')).toBe(false);
-    expect(s.cueDefaultsVersion).toBe(3);
+    expect(s.cueDefaultsVersion).toBe(4);
   });
 
   it('v2 設定遷移：VTOL 強制開一次；v3 後手動關保留', () => {

@@ -379,7 +379,7 @@ export class AlertEngine {
       const alert = makeAlert('contract_timeout_low', 'CAUTION',
         `${title} 剩餘約 5 分鐘`, Math.round(ct.remainingSec), now);
       alert.speechEnOverride = 'Contract timeout in five minutes.';
-      alert.voiceClips = ['contract_timeout', 'num_5', 'minutes'];
+      alert.voiceClips = ['contract_timeout_in', 'num_5', 'minutes'];
       out.push(alert);
     }
     if (ct.remainingSec <= 120 && !state.fired2m) {
@@ -387,7 +387,7 @@ export class AlertEngine {
       const alert = makeAlert('contract_timeout_low', 'CAUTION',
         `${title} 剩餘約 2 分鐘`, Math.round(ct.remainingSec), now);
       alert.speechEnOverride = 'Contract timeout in two minutes.';
-      alert.voiceClips = ['contract_timeout', 'num_2', 'minutes'];
+      alert.voiceClips = ['contract_timeout_in', 'num_2', 'minutes'];
       out.push(alert);
     }
   }
@@ -799,7 +799,7 @@ export class AlertEngine {
       if (spoolReady && this.qtSpoolReadyPrev === false) {
         const alert = makeAlert('qt_spool_ready', 'INFO', '', null, now);
         alert.speechEnOverride = 'Ready.';
-        alert.voiceClips = ['qt_spool_ready'];
+        alert.voiceClips = ['ready'];
         out.push(alert);
       }
       this.qtSpoolReadyPrev = spoolReady;

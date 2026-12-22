@@ -178,9 +178,9 @@ describe('TASK-010M2B unified MFD tooltip', () => {
 describe('TASK-010M2B qt_spool_ready "Ready."', () => {
   it('VOICE_LIST, cue table and engine all use Ready.', () => {
     const csv = read('VOICE_LIST.csv');
-    expect(csv).toContain('qt_spool_ready.mp3,phrase,Ready.');
-    expect(csv.trim().split('\n')).toHaveLength(75); // header + 74
-    expect(read('VOICE_LIST.md')).toContain('| `qt_spool_ready.mp3` | Ready. |');
+    expect(csv).toContain('ready.mp3,phrase,Ready.');
+    expect(csv.trim().split('\n')).toHaveLength(69); // header + 68 (TASK-010P)
+    expect(read('VOICE_LIST.md')).toContain('| `ready.mp3` | Ready. |');
     expect(VOICE_CUES.find((c) => c.key === 'qt_spool_ready')?.speechEn)
       .toBe('Ready.');
     expect(read('src/main/engine/alertEngine.ts'))

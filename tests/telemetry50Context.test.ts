@@ -216,12 +216,12 @@ describe('contract_timeout_low', () => {
     const five = evalAt(engine, contractSnap(300))
       .filter((a) => a.key === 'contract_timeout_low');
     expect(five).toHaveLength(1);
-    expect(five[0].voiceClips).toEqual(['contract_timeout', 'num_5', 'minutes']);
+    expect(five[0].voiceClips).toEqual(['contract_timeout_in', 'num_5', 'minutes']);
     expect(contractKeys(engine, contractSnap(250))).not.toContain('contract_timeout_low');
     const two = evalAt(engine, contractSnap(120))
       .filter((a) => a.key === 'contract_timeout_low');
     expect(two).toHaveLength(1);
-    expect(two[0].voiceClips).toEqual(['contract_timeout', 'num_2', 'minutes']);
+    expect(two[0].voiceClips).toEqual(['contract_timeout_in', 'num_2', 'minutes']);
     expect(contractKeys(engine, contractSnap(60))).not.toContain('contract_timeout_low');
   });
 
@@ -230,7 +230,7 @@ describe('contract_timeout_low', () => {
     const first = evalAt(engine, contractSnap(100))
       .filter((a) => a.key === 'contract_timeout_low');
     expect(first).toHaveLength(1);
-    expect(first[0].voiceClips).toEqual(['contract_timeout', 'num_2', 'minutes']);
+    expect(first[0].voiceClips).toEqual(['contract_timeout_in', 'num_2', 'minutes']);
     expect(contractKeys(engine, contractSnap(90))).not.toContain('contract_timeout_low');
 
     const expired = new AlertEngine();
@@ -422,7 +422,7 @@ describe('simulator fixtures + settings invariants', () => {
     expect(isServerDegraded(combat.debugInfo)).toBe(true);
   });
 
-  it('SettingsView 6 個 .panel（TASK-010J2B）；cueDefaultsVersion 維持 3；新 cue 預設正確', () => {
+  it('SettingsView 6 個 .panel（TASK-010J2B）；cueDefaultsVersion 為 4（TASK-010P）；新 cue 預設正確', () => {
     const state = {
       settings: defaultSettings(),
       snapshot: emptySnapshot(0),
@@ -446,7 +446,7 @@ describe('simulator fixtures + settings invariants', () => {
     );
     expect(html.match(/class="panel"/g)).toHaveLength(6);
     const settings = defaultSettings();
-    expect(settings.cueDefaultsVersion).toBe(3);
+    expect(settings.cueDefaultsVersion).toBe(4);
     expect(settings.cueEnabled['armistice_left']).toBe(false);
     expect(settings.cueEnabled['contract_timeout_low']).toBe(true);
     expect(settings.cueEnabled['crimestat_gained']).toBe(true);

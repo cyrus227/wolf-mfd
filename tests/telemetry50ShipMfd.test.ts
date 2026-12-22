@@ -315,7 +315,7 @@ describe('shield_face_down / QT voice cues', () => {
   const settings = () => defaultSettings();
   const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
 
-  it('cue 預設：shield_face_down/qt_t_minus/qt_traveling ON，qt_aligning/cooldown OFF，cueDefaultsVersion 維持 3', () => {
+  it('cue 預設：shield_face_down/qt_t_minus/qt_traveling ON，qt_aligning/cooldown OFF，cueDefaultsVersion 為 4（TASK-010P）', () => {
     expect(DEFAULT_OFF_CUES.has('shield_face_down')).toBe(false);
     expect(DEFAULT_OFF_CUES.has('qt_t_minus')).toBe(false);
     expect(DEFAULT_OFF_CUES.has('qt_aligning')).toBe(true);
@@ -326,7 +326,7 @@ describe('shield_face_down / QT voice cues', () => {
       expect(VOICE_CUES.some((c) => c.key === k)).toBe(true);
       expect(defaultSettings().cueEnabled[k]).toBe(!DEFAULT_OFF_CUES.has(k as never));
     }
-    expect(defaultSettings().cueDefaultsVersion).toBe(3);
+    expect(defaultSettings().cueDefaultsVersion).toBe(4);
     // 舊設定缺新 key 時 mergeSettings 由 base 補齊
     const merged = mergeSettings({ cueEnabled: {}, cueDefaultsVersion: 3 });
     expect(merged.cueEnabled.shield_face_down).toBe(true);

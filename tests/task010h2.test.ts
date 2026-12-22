@@ -53,10 +53,10 @@ const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
 const settings = () => defaultSettings();
 
 describe('TASK-010H2 doors_open default off', () => {
-  it('in DEFAULT_OFF_CUES, default settings off, version stays 3', () => {
+  it('in DEFAULT_OFF_CUES, default settings off, version 4 (TASK-010P)', () => {
     expect(DEFAULT_OFF_CUES.has('doors_open')).toBe(true);
     expect(defaultSettings().cueEnabled.doors_open).toBe(false);
-    expect(defaultSettings().cueDefaultsVersion).toBe(3);
+    expect(defaultSettings().cueDefaultsVersion).toBe(4);
   });
 });
 

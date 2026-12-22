@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { FolderOpen, Play } from 'lucide-react';
-import { AppSettings, VOICE_CUES } from '../../../shared/types';
+import { AppSettings, EXPERIMENTAL_CUES, VOICE_CUES } from '../../../shared/types';
 import { voiceEngine } from '../../audio/wolfVoiceEngine';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
@@ -85,16 +85,21 @@ export function VoiceSection({ settings, customAudioDir, update, voicePanel }: {
           <div key={cat} className="cue-category">
             <div className="label cue-category-label">{cat}</div>
             <div className="cue-grid">
-              {VOICE_CUES.filter((c) => c.categoryZh === cat).map((cue) => (
-                <div className="setting-row cue-row" key={cue.key} title={cue.key}>
-                  <label title={cue.key}>{cue.labelZh}</label>
-                  <button type="button" className="btn cue-play-btn" title={`試聽 ${cue.key}`} onClick={() => voiceEngine.preview(cue.key, s)}>
-                    <Play size={13} />
-                  </button>
-                  <input type="checkbox" checked={s.cueEnabled[cue.key] !== false}
-                    onChange={(e) => update({ cueEnabled: { ...s.cueEnabled, [cue.key]: e.target.checked } })} />
-                </div>
-              ))}
+              {VOICE_CUES.filter((c) => c.categoryZh === cat).map((cue) => {
+                const cueTitle = EXPERIMENTAL_CUES.has(cue.key)
+                  ? `${cue.key} — Experimental（實驗性功能，可能誤報）`
+                  : cue.key;
+                return (
+                  <div className="setting-row cue-row" key={cue.key} title={cueTitle}>
+                    <label title={cueTitle}>{cue.labelZh}</label>
+                    <button type="button" className="btn cue-play-btn" title={`試聽 ${cue.key}`} onClick={() => voiceEngine.preview(cue.key, s)}>
+                      <Play size={13} />
+                    </button>
+                    <input type="checkbox" checked={s.cueEnabled[cue.key] !== false}
+                      onChange={(e) => update({ cueEnabled: { ...s.cueEnabled, [cue.key]: e.target.checked } })} />
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}

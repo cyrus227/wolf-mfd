@@ -16,7 +16,6 @@ hydration.mp3,modular_subject,Hydration
 nutrition.mp3,modular_subject,Nutrition
 health.mp3,modular_subject,Health
 countermeasures.mp3,modular_subject,Countermeasures
-braking_margin.mp3,modular_subject,Braking margin
 radiation.mp3,modular_subject,Radiation
 overheat.mp3,modular_subject,Overheat
 hypothermia.mp3,modular_subject,Hypothermia
@@ -28,21 +27,16 @@ left.mp3,modular_subject,Left
 right.mp3,modular_subject,Right
 arrival.mp3,modular_subject,arrival
 seconds.mp3,modular_subject,seconds
-contract_timeout.mp3,modular_subject,Contract timeout in
+contract_timeout_in.mp3,modular_subject,Contract timeout in
 minutes.mp3,modular_subject,minutes
-telemetry_connected.mp3,phrase,Welcome back. Telemetry connected.
+welcome_back_telemetry_connected.mp3,phrase,Welcome back. Telemetry connected.
 telemetry_lost.mp3,phrase,Telemetry lost.
-pull_up.mp3,phrase,Pull up. Pull up.
-terrain.mp3,phrase,Terrain. Terrain.
-sink_rate.mp3,phrase,Sink rate.
-brake_now.mp3,phrase,Brake now.
-blueprint_drop_reminder.mp3,phrase,Blueprint available.
-deploy_landing_gear.mp3,phrase,Deploy landing gear.
-proximity_warning.mp3,phrase,Collision alert.
-qt_spool_ready.mp3,phrase,Ready.
-eta.mp3,phrase,Estimated arrival
+blueprint_available.mp3,phrase,Blueprint available.
+collision_alert.mp3,phrase,Collision alert.
+ready.mp3,phrase,Ready.
+estimated_arrival.mp3,phrase,Estimated arrival
 engines.mp3,phrase,Engines.
-crimestat_gained.mp3,phrase,Crime stat increased.
+crime_stat_increased.mp3,phrase,Crime stat increased.
 num_0.mp3,number,zero
 num_1.mp3,number,one
 num_2.mp3,number,two

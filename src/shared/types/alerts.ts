@@ -25,9 +25,15 @@ export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
   'mode_scm', 'mode_nav', 'quantum_ready', 'quantum_active',
 ]);
 
-/** 預設關閉的 cue：遊戲已播報者 + high_g + player_death（設定頁可手動開啟）。 */
+/** 下降／進場啟發式 cue（TASK-010P）：推斷可能誤報，預設關閉，設定頁標示 Experimental。 */
+export const EXPERIMENTAL_CUES: ReadonlySet<VoiceCueKey> = new Set([
+  'pull_up', 'terrain', 'sink_rate',
+  'braking_margin_low', 'brake_now', 'deploy_landing_gear',
+]);
+
+/** 預設關閉的 cue：遊戲已播報者 + high_g + player_death + EXPERIMENTAL_CUES（設定頁可手動開啟）。 */
 export const DEFAULT_OFF_CUES: ReadonlySet<VoiceCueKey> = new Set([
-  ...GAME_DUPLICATED_CUES, 'high_g', 'player_death',
+  ...GAME_DUPLICATED_CUES, ...EXPERIMENTAL_CUES, 'high_g', 'player_death',
   // 5.0 QT 狀態轉換 cue 預設關（遊戲已有 QT 音效）；qt_t_minus 倒數預設開。
   // qt_traveling 預設開：跳躍開始播報預估航行時間（ETA）。
   'qt_aligning', 'qt_cooldown',

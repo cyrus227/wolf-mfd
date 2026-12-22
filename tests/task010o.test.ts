@@ -200,8 +200,8 @@ describe('TASK-010O voice list sync', () => {
       .map((line) => line.split(',')[0]);
     const optional = read('VOICE_LIST_OPTIONAL.csv').trim().split('\n')
       .slice(1).map((line) => line.split(',')[0]);
-    expect(main).toHaveLength(74);
-    expect(optional).toHaveLength(20);
+    expect(main).toHaveLength(68);
+    expect(optional).toHaveLength(26);
     expect(main).toContain('shields_critical.mp3');
     expect(main).toContain('hull_critical.mp3');
     expect(main).not.toContain('down.mp3');
@@ -210,7 +210,7 @@ describe('TASK-010O voice list sync', () => {
     // hull.mp3 kept: ship_boarding_status hull+damaged segment uses it.
     expect(main).toContain('hull.mp3');
     expect(read('VOICE_LIST.csv'))
-      .toContain('blueprint_drop_reminder.mp3,phrase,Blueprint available.');
+      .toContain('blueprint_available.mp3,phrase,Blueprint available.');
 
     const available = new Set([...main, ...optional]
       .map((file) => file.replace(/\.mp3$/, '')));

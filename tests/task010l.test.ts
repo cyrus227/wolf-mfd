@@ -302,15 +302,15 @@ describe('item 7: voice preview .mp3 coverage', () => {
 
   it('aliased cues resolve to their real compositions', () => {
     expect(previewClipsForCue('engines_still_on')).toEqual(['engines']);
-    expect(previewClipsForCue('qt_spool_ready')).toEqual(['qt_spool_ready']);
+    expect(previewClipsForCue('qt_spool_ready')).toEqual(['ready']);
     expect(previewClipsForCue('player_death')).toEqual(['death_onfoot_1']);
     expect(previewClipsForCue('contract_timeout_low'))
-      .toEqual(['contract_timeout', 'num_5', 'minutes']);
+      .toEqual(['contract_timeout_in', 'num_5', 'minutes']);
     expect(previewClipsForCue('shield_face_down'))
       .toEqual(['front', 'shields_critical']);
     expect(previewClipsForCue('qt_t_minus'))
       .toEqual(['quantum', 'arrival', 'num_30', 'seconds']);
-    expect(previewClipsForCue('qt_traveling')).toEqual(['eta']);
+    expect(previewClipsForCue('qt_traveling')).toEqual(['estimated_arrival']);
     expect(previewClipsForCue('ship_boarding_status')!.length)
       .toBeGreaterThan(0);
   });
