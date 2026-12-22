@@ -268,6 +268,8 @@ export interface TelemetrySnapshot {
   debugInfo: Nullable<GameDebugTelemetry>;
   /** gRPC events 含 ACTOR_DEAD 時 true（死亡語音觸發來源之一）。 */
   actorDead: boolean;
+  /** gRPC events 含 GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT 時 true（離座事件幀）。 */
+  actorLeftSeat: boolean;
   ship: ShipState;
   character: CharacterState;
   environment: EnvironmentState;
@@ -315,6 +317,7 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     crimeStat: null,
     debugInfo: null,
     actorDead: false,
+    actorLeftSeat: false,
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,
       speedMps: null, gForce: null, shields: [], shieldLevelPercent: null, hullPercent: null, h2FuelPercent: null,

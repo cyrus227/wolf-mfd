@@ -843,13 +843,18 @@ export function mapGrpcMessage(
       ?? pct(pickNumber(actor ?? msg, ['intoxication_level', 'intoxicationLevel', 'intoxication'])),
     operatorMode: operatorModeFrom(getPath(actor, 'state.operator_mode')),
   };
-  // events.events 含 ACTOR_DEAD（type 2 或字串含 ACTOR_DEAD）→ 死亡語音觸發。
+  // events.events discrete game events (proto GameEventType):
+  // ACTOR_DEAD = 2 -> death voice; ACTOR_LEAVE_SEAT = 4 -> engines
+  // reminder trigger (TASK-010S2, replaces inShip edge heuristic).
   const eventList = getPath(msg, 'events.events');
-  snap.actorDead = Array.isArray(eventList) && eventList.some((ev) => {
-    if (!isObj(ev)) return false;
-    const type = unwrapAvailability(ev.type);
-    return type === 2 || String(type).toUpperCase().includes('ACTOR_DEAD');
-  });
+  const hasEvent = (code: number, name: string) =>
+    Array.isArray(eventList) && eventList.some((ev) => {
+      if (!isObj(ev)) return false;
+      const type = unwrapAvailability(ev.type);
+      return type === code || String(type).toUpperCase().includes(name);
+    });
+  snap.actorDead = hasEvent(2, 'ACTOR_DEAD');
+  snap.actorLeftSeat = hasEvent(4, 'ACTOR_LEAVE_SEAT');
   snap.environment = {
     gravityG: asNum(getPath(vitals, 'gravity')) ?? pickNumber(actor ?? msg, ['gravity', 'gravity_g', 'gravityG']),
     pressureKpa: asNum(getPath(vitals, 'pressure')) ?? pickNumber(actor ?? msg, ['pressure', 'pressure_kpa', 'atmospheric_pressure']),

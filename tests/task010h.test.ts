@@ -238,6 +238,7 @@ describe('TASK-010H engines_still_on', () => {
     const engine = new AlertEngine();
     const at = (inShip: boolean, now: number) => engine.evaluate(snap((s) => {
       s.inShip = inShip;
+      s.actorLeftSeat = !inShip; // TASK-010S2 leave-seat event
       s.ship.isLanded = landed;
       s.ship.annunciators.thr = enginesOn ? 'nominal' : 'off';
       s.ship.subsystems = [{ name: '引擎', on: enginesOn }];

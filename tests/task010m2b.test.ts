@@ -202,7 +202,9 @@ describe('TASK-010M2B engines_still_on 5-second latch', () => {
     s.ship.annunciators.thr = 'off';
     s.ship.subsystems = [{ name: '引擎', on: false }];
   }, now);
-  const onFoot = (now: number) => snap((s) => { s.inShip = false; }, now);
+  const onFoot = (now: number) => snap((s) => {
+    s.inShip = false; s.actorLeftSeat = true; // TASK-010S2 leave-seat event
+  }, now);
 
   it('false transition frame within 5s still emits on exit', () => {
     const engine = new AlertEngine();

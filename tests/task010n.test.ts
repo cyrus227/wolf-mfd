@@ -190,7 +190,8 @@ describe('TASK-010N engines_still_on landed fallback', () => {
       s.ship.subsystems = [{ name: '引擎', on: true }];
     }, 0), settings(), 0);
     const out = engine.evaluate(
-      snap((s) => { s.inShip = false; }, 1000), settings(), 1000,
+      snap((s) => { s.inShip = false; s.actorLeftSeat = true; }, 1000),
+      settings(), 1000,
     );
     expect(keys(out)).toContain('engines_still_on');
 
@@ -203,7 +204,8 @@ describe('TASK-010N engines_still_on landed fallback', () => {
       s.ship.subsystems = [{ name: '引擎', on: true }];
     }, 0), settings(), 0);
     expect(keys(moving.evaluate(
-      snap((s) => { s.inShip = false; }, 1000), settings(), 1000,
+      snap((s) => { s.inShip = false; s.actorLeftSeat = true; }, 1000),
+      settings(), 1000,
     ))).not.toContain('engines_still_on');
   });
 });

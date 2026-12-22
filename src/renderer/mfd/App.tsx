@@ -231,7 +231,13 @@ export function App() {
         qtEtaRef.current = next.snapshot.ship.quantumTravel?.etaSeconds ?? null;
         setSettingsHydrated(true);
         setState(next);
-        if (next.newAlerts.length && !isTelemetryGated(next.snapshot)) voiceEngine.enqueueAlerts(next.newAlerts, next.settings);
+        // TASK-010S2: player_death voice is delivered even when the
+        // death frame lands in LOADING/gated state; other alerts
+        // keep the gated suppression.
+        const voiceAlerts = isTelemetryGated(next.snapshot)
+          ? next.newAlerts.filter((a) => a.key === 'player_death')
+          : next.newAlerts;
+        if (voiceAlerts.length) voiceEngine.enqueueAlerts(voiceAlerts, next.settings);
       });
       void window.mfdApi.notifyReady(); // 語音引擎已訂閱，main 可補送連線問候
       return off;

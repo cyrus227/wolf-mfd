@@ -166,7 +166,9 @@ describe('TASK-010H2 engines_still_on null-frame resilience', () => {
     s.ship.annunciators.thr = null;
     s.ship.subsystems = [];
   });
-  const onFoot = (now: number) => frame(now, (s) => { s.inShip = false; });
+  const onFoot = (now: number) => frame(now, (s) => {
+    s.inShip = false; s.actorLeftSeat = true; // TASK-010S2 leave-seat event
+  });
 
   it('sparse seat-exit frame does not erase landed/engines cache', () => {
     const engine = new AlertEngine();
