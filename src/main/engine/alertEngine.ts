@@ -173,9 +173,12 @@ export class AlertEngine {
   // annunciator/subsystem toggle detected in evaluate).
   private lastPowerActionAt = Number.NEGATIVE_INFINITY;
   private prevPwrAnnunciator: string | null = null;
+  private prevThrAnnunciator: string | null = null;
+  private prevPowerplantOn: boolean | null = null;
   private prevThrusterOn: boolean | null = null;
-  // TASK-010M1: last detected hit (annunciator / shield / hull drop);
-  // proximity_warning suppressed for 3 minutes after a hit.
+  // TASK-010M1/N: last detected hit (annunciator / shield / hull
+  // drop); for 3 minutes after a hit proximity_warning ignores the
+  // low-speed suppression (combat: warn no matter how slow).
   private lastHitAt = Number.NEGATIVE_INFINITY;
   private prevShieldLevelPercent: number | null = null;
   private prevHullPercent: number | null = null;
@@ -193,22 +196,32 @@ export class AlertEngine {
     this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
   }
 
-  /** Telemetry-side PWR/THR toggle detection (keyboard in-game). */
+  /**
+   * Telemetry-side power/engine toggle detection (TASK-010N): ANY of
+   * pwr/thr annunciators, powerplant subsystem, engine/thruster
+   * subsystem changing opens the 500ms VTOL suppression window.
+   */
   private trackPowerToggles(s: TelemetrySnapshot['ship'], now: number): void {
-    const pwr = s.annunciators.pwr;
-    if (pwr !== null && this.prevPwrAnnunciator !== null
-      && pwr !== this.prevPwrAnnunciator) {
-      this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
-    }
-    if (pwr !== null) this.prevPwrAnnunciator = pwr;
+    const track = <T,>(
+      value: T | null, prev: T | null, store: (v: T) => void,
+    ) => {
+      if (value !== null && prev !== null && value !== prev) {
+        this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
+      }
+      if (value !== null) store(value);
+    };
+    track(s.annunciators.pwr, this.prevPwrAnnunciator,
+      (v) => { this.prevPwrAnnunciator = v; });
+    track(s.annunciators.thr, this.prevThrAnnunciator,
+      (v) => { this.prevThrAnnunciator = v; });
+    const powerplant = s.subsystems.find((sub) =>
+      sub.name === '電力核心' || /powerplant|power.*core/i.test(sub.name ?? ''));
+    track(powerplant?.on ?? null, this.prevPowerplantOn,
+      (v) => { this.prevPowerplantOn = v; });
     const thruster = s.subsystems.find((sub) =>
       /thrusters?|engines?|引擎/i.test(sub.name ?? ''));
-    const thrusterOn = thruster?.on ?? null;
-    if (thrusterOn !== null && this.prevThrusterOn !== null
-      && thrusterOn !== this.prevThrusterOn) {
-      this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
-    }
-    if (thrusterOn !== null) this.prevThrusterOn = thrusterOn;
+    track(thruster?.on ?? null, this.prevThrusterOn,
+      (v) => { this.prevThrusterOn = v; });
   }
 
   reset(): void {
@@ -247,6 +260,8 @@ export class AlertEngine {
     this.enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
     this.lastPowerActionAt = Number.NEGATIVE_INFINITY;
     this.prevPwrAnnunciator = null;
+    this.prevThrAnnunciator = null;
+    this.prevPowerplantOn = null;
     this.prevThrusterOn = null;
     this.lastHitAt = Number.NEGATIVE_INFINITY;
     this.prevShieldLevelPercent = null;
@@ -423,6 +438,12 @@ export class AlertEngine {
       // Sync power trackers only; gated toggles open no suppression window.
       this.prevPwrAnnunciator = snapshot.ship.annunciators.pwr
         ?? this.prevPwrAnnunciator;
+      this.prevThrAnnunciator = snapshot.ship.annunciators.thr
+        ?? this.prevThrAnnunciator;
+      this.prevPowerplantOn = snapshot.ship.subsystems.find((sub) =>
+        sub.name === '電力核心'
+        || /powerplant|power.*core/i.test(sub.name ?? ''))?.on
+        ?? this.prevPowerplantOn;
       this.prevThrusterOn = snapshot.ship.subsystems.find((sub) =>
         /thrusters?|engines?|引擎/i.test(sub.name ?? ''))?.on
         ?? this.prevThrusterOn;
@@ -812,13 +833,14 @@ export class AlertEngine {
         '船門開啟', null, now, 2000, 30000);
 
       // proximity_warning（碰撞警告）：prox annunciator major 才警告；
-      // 放輪/已落地/低速（<=100 m/s，含機庫進出）一律抑制，不寫死站點
-      // 清單；受擊後 3 分鐘內抑制（戰鬥中 prox 不重複吵），QT 出發清除。
+      // 放輪/已落地一律抑制；平時低速（<=100 m/s，含機庫進出）抑制，
+      // 但受擊後 3 分鐘內（戰鬥中）忽略速度下限、再慢也警告；
+      // QT 出發/換船/reset 清除受擊紀錄。
       const prox = s.annunciators.prox;
+      const recentlyHit = now - this.lastHitAt < 180_000;
       this.check(out, 'proximity_warning', 'CAUTION',
         s.gearDown !== true && s.isLanded !== true
-          && (s.speedMps === null || s.speedMps > 100)
-          && now - this.lastHitAt >= 180_000
+          && (recentlyHit || s.speedMps === null || s.speedMps > 100)
           && (prox === 'major_on' || prox === 'major_flashing'),
         '碰撞警告（PROX）', null, now, 300, 10000, { titleEn: 'COLLISION ALERT' });
 
@@ -941,7 +963,11 @@ export class AlertEngine {
       // 覆寫（否則下船邊緣判定失效）。清除只發生在 reset/換船/gated/
       // 下船邊緣處理後。
       if (s.isLanded !== null) this.lastLandedInShip = s.isLanded;
-      if (s.isLanded === true) this.lastLandedTrueAt = now;
+      // TASK-010N: isLanded is unreliable on some ships; gear down +
+      // near-zero speed also counts as landed for the latch.
+      const effectivelyLanded = s.isLanded === true
+        || (s.gearDown === true && s.speedMps !== null && s.speedMps <= 2);
+      if (effectivelyLanded) this.lastLandedTrueAt = now;
       const engineSubs = s.subsystems.filter((sub) =>
         /引擎|engines?|thrusters?/i.test(sub.name ?? ''));
       const thr = s.annunciators.thr;

@@ -2280,3 +2280,60 @@ button.bb-btn:disabled { opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) {
   .mfd-tooltip { transition: none; animation: none; }
 }
+
+/* ===== TASK-010N polish fixes ===== */
+:root { --text-muted: var(--text-secondary); }
+/* Windows frameless drag region must not swallow hover/tooltips. */
+.topbar .status-chip, .topbar .conn-dot, .topbar .server-degraded-dot,
+.topbar .server-status-dot, .topbar .topbar-auec {
+  -webkit-app-region: no-drag;
+}
+/* Always-visible server status light beside the shard chip. */
+.server-status-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  flex: none; align-self: center;
+  background: var(--text-dim); box-shadow: none; opacity: 0.55;
+}
+.server-status-dot.ok {
+  background: var(--ok); box-shadow: 0 0 6px var(--ok); opacity: 1;
+}
+.server-status-dot.warn {
+  background: var(--warn); box-shadow: 0 0 6px var(--warn); opacity: 1;
+}
+.server-status-dot.severe {
+  background: var(--crit); box-shadow: 0 0 6px var(--crit); opacity: 1;
+}
+.server-status-dot.off {
+  background: var(--text-dim); box-shadow: none; opacity: 0.45;
+}
+/* Thin black border on white meter tip bars. */
+.meter-tip-border { pointer-events: none; }
+.hull-vbar-tip, .bar-tip { box-shadow: 0 0 0 1px #000000; }
+/* Unsupported ship functions: grey + diagonal hatch + disabled. */
+.btn-unsupported {
+  opacity: 0.45;
+  color: var(--text-muted);
+  cursor: not-allowed;
+  background-image: repeating-linear-gradient(
+    -45deg, transparent 0 5px, rgba(160, 175, 195, 0.14) 5px 7px
+  );
+}
+/* Controls RPC error feedback pill (latest non-OK result). */
+.controls-error-pill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 9px;
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  background: rgba(255, 176, 32, 0.08);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .server-status-dot, .controls-error-pill {
+    transition: none; animation: none;
+  }
+}

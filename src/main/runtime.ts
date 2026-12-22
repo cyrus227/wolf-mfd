@@ -112,6 +112,10 @@ export class WolfRuntime {
   private lastDeathOnFootIdx = -1;
   private lastDeathOnShipIdx = -1;
   private latestGrpc: TelemetrySnapshot | null = null;
+  // TASK-010N: ACTOR_DEAD is a single ~52ms gRPC frame; latch it in
+  // onGrpcSnapshot so the 250ms tick() cannot miss it.
+  private pendingActorDead = false;
+  private pendingActorDeadInShip: boolean | null = null;
   private grpcStatusState: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   private gameLogPathState = '';
   private gameLogWatchingState = false;
@@ -173,7 +177,9 @@ export class WolfRuntime {
   onActionResult(result: TriggerActionResult): void {
     // TASK-010L: PWR/THR/flight-ready actions suppress VTOL callout 500 ms.
     if (result.actionName === 'v_power_toggle'
+      || result.actionName === 'v_power_all_toggle'
       || result.actionName === 'v_power_toggle_thrusters'
+      || result.actionName === 'v_engines_toggle'
       || result.actionName === 'v_flightready') {
       this.alertEngine.notifyPowerAction(Date.now());
     }
@@ -261,6 +267,10 @@ export class WolfRuntime {
 
   onGrpcSnapshot(snap: TelemetrySnapshot): void {
     this.latestGrpc = snap;
+    if (snap.actorDead === true) {
+      this.pendingActorDead = true;
+      this.pendingActorDeadInShip = snap.inShip;
+    }
   }
 
   onGrpcStatus(status: GrpcStatus, now = Date.now()): void {
@@ -272,6 +282,8 @@ export class WolfRuntime {
     }
     if (status.state !== 'connected') {
       this.wasGrpcConnected = false;
+      this.pendingActorDead = false;
+      this.pendingActorDeadInShip = null;
       // 斷線/未連線即清已發現動作（client 亦會推送 EMPTY，此為第二道防線）。
       if (this.actionsStateState !== EMPTY_ACTIONS_STATE) {
         this.actionsStateState = EMPTY_ACTIONS_STATE;
@@ -579,7 +591,14 @@ export class WolfRuntime {
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
     if (snap.source !== 'simulator' && !gated) this.recorder.update(snap);
     if (snap.inShip === true) this.lastInShipAt = now;
-    if (snap.source === 'grpc' && snap.actorDead && !gated) this.emitDeathVoice(now, snap.inShip);
+    if (snap.source === 'grpc' && !gated
+      && (this.pendingActorDead || snap.actorDead)) {
+      const deathInShip = this.pendingActorDead
+        ? this.pendingActorDeadInShip : snap.inShip;
+      this.pendingActorDead = false;
+      this.pendingActorDeadInShip = null;
+      this.emitDeathVoice(now, deathInShip);
+    }
     const alerts = this.alertEngine.evaluate(snap, this.settingsStore.settings, now);
     for (const a of alerts) this.pushAlert(a);
     if (!gated && this.greetingGate.poll(now)) {
@@ -596,6 +615,8 @@ export class WolfRuntime {
   }
 
   resetEstimators(): void {
+    this.pendingActorDead = false;
+    this.pendingActorDeadInShip = null;
     this.alertEngine.reset();
     this.vitals.reset();
     this.shipTrend.reset();

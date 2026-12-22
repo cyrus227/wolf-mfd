@@ -14,6 +14,7 @@ import {
   isControlButtonEnabled, isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
 import { Bar, CircleDial } from './components';
+import { shortenLocationName } from '../../shared/location';
 import { ActionButton, toggleStateForSlot } from './ActionButton';
 import {
   SpeedFreezeTracker, SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
@@ -366,10 +367,16 @@ export function QtHalfArcs({ calibrationPercent, spoolPercent }: {
     const ux = Math.cos(rad);
     const uy = Math.sin(rad);
     return (
-      <line className="meter-tip"
-        x1={110 + (QT_ARC_R - 5) * ux} y1={64 + (QT_ARC_R - 5) * uy}
-        x2={110 + (QT_ARC_R + 5) * ux} y2={64 + (QT_ARC_R + 5) * uy}
-        stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+      <>
+        <line className="meter-tip-border"
+          x1={110 + (QT_ARC_R - 5) * ux} y1={64 + (QT_ARC_R - 5) * uy}
+          x2={110 + (QT_ARC_R + 5) * ux} y2={64 + (QT_ARC_R + 5) * uy}
+          stroke="#000000" strokeWidth="4" strokeLinecap="round" />
+        <line className="meter-tip"
+          x1={110 + (QT_ARC_R - 5) * ux} y1={64 + (QT_ARC_R - 5) * uy}
+          x2={110 + (QT_ARC_R + 5) * ux} y2={64 + (QT_ARC_R + 5) * uy}
+          stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+      </>
     );
   };
   return (
@@ -443,14 +450,38 @@ export function ShipMfdView({
   const inferred = inferFlightState(snap, speedFrozen);
   const phase = resolveFlightPhase(snap, inferred, t);
   const shipPanels: SpotlightPanel[] = ['flight', 'shield', 'cockpit'];
-  const spot = (panel: SpotlightPanel) => spotlightClass(
-    state.settings.flightSpotlight, phase, panel, shipPanels,
-  );
+  // TASK-010N: no spotlight dimming; panels always 100% bright.
+  // resolveFlightPhase/spotlightClass stay for other consumers/tests.
+  void phase; void shipPanels; void spotlightClass;
+  const spot = (_panel: SpotlightPanel) => '';
   const gearTransitional = s.gearState === 'deploying' || s.gearState === 'retracting';
   // 控制（TASK-010E）：預設開；僅已發現動作、live gRPC、非主選單/載入中
   // 時啟用（遊戲內暫停選單不阻擋）。1 press = 1 action，ActionGate 把關。
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const resolvedSlots = resolveControlSlots(SHIP_MFD_CONTROL_SLOTS, actionsState.actions);
+  // TASK-010N unsupported ship functions: live gRPC in-ship only.
+  // Optional proto field absent, or discovery loaded with no matching
+  // trigger action -> grey hatch + disabled.
+  const liveShip = snap.source === 'grpc' && snap.connected
+    && snap.inShip === true;
+  const actionMissing = (
+    resolved: (typeof resolvedSlots)[number] | undefined,
+  ) => liveShip && actionsState.available && !resolved?.action;
+  const optionalUnsupported = (gridId: string): boolean => {
+    if (!liveShip) return false;
+    switch (gridId) {
+      case 'vtol': return s.vtol === null && s.vtolState === null;
+      case 'sys-transform': return s.transformation === null;
+      case 'gear': return s.gearDown === null && s.gearState === null;
+      case 'sys-doors':
+        return s.doorsOpen === null && s.doorsLocked === null;
+      case 'master-mode': return s.masterMode === null;
+      case 'qt':
+        return s.quantumTravel === null && s.qtFuelPercent === null;
+      default: return false;
+    }
+  };
+  const UNSUPPORTED_TITLE = '此船不支援 / 無可用動作';
   const slotById = new Map(resolvedSlots.map((r) => [r.slot.id, r]));
   const [actionBusy, setActionBusy] = useState(false);
   const enableInput = (action: (typeof resolvedSlots)[number]['action']) => ({
@@ -482,15 +513,19 @@ export function ShipMfdView({
     isActive: boolean | null,
   ) => {
     const input = enableInput(action);
-    const enabled = isControlButtonEnabled(input) && !actionBusy;
+    const unsupported = actionMissing({ slot, action });
+    const enabled = isControlButtonEnabled(input) && !actionBusy
+      && !unsupported;
     return (
       <ActionButton key={slot.id}
         actionName={action?.actionName ?? slot.id}
         label={label}
         isActive={isActive}
-        className={className}
+        className={`${className}${unsupported ? ' btn-unsupported' : ''}`}
         disabled={!enabled}
-        title={controlDisabledReason(input) || undefined}
+        title={unsupported
+          ? UNSUPPORTED_TITLE
+          : controlDisabledReason(input) || undefined}
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
     );
   };
@@ -595,16 +630,23 @@ export function ShipMfdView({
     if (!tile) return null;
     const resolved = slotById.get(tile.slotId);
     const input = enableInput(resolved?.action ?? null);
-    const enabled = isControlButtonEnabled(input) && !actionBusy;
+    // A discovered action proves the function exists even when its
+    // optional telemetry field is absent; optional-absent alone marks
+    // unsupported only while no matching action is discovered.
+    const unsupported = actionMissing(resolved)
+      || (optionalUnsupported(tile.gridId) && !resolved?.action);
+    const enabled = isControlButtonEnabled(input) && !actionBusy
+      && !unsupported;
     return (
       <ActionButton
         actionName={resolved?.action?.actionName ?? tile.slotId}
         label={tile.label}
         isActive={tile.isActive}
         transitioning={tile.transitioning}
-        className={`bb-btn${(tile.on || tile.isActive === true) && !tile.transitioning ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}`}
+        className={`bb-btn${(tile.on || tile.isActive === true) && !tile.transitioning ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}${unsupported ? ' btn-unsupported' : ''}`}
         disabled={!enabled}
-        title={deckTitle(tile.original, controlDisabledReason(input))}
+        title={deckTitle(tile.original, unsupported
+          ? UNSUPPORTED_TITLE : controlDisabledReason(input))}
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)} />
     );
   };
@@ -690,7 +732,10 @@ export function ShipMfdView({
                 <span className="label">量子航行 QT INFO</span>
                 <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
               </div>
-              <div className="qt-destination">{s.quantumTravel?.destinationName ?? '--'}</div>
+              <div className="qt-destination"
+                title={s.quantumTravel?.destinationName ?? undefined}>
+                {shortenLocationName(s.quantumTravel?.destinationName ?? null)}
+              </div>
               <QtHalfArcs
                 calibrationPercent={s.quantumTravel?.calibrationPercent ?? null}
                 spoolPercent={s.quantumTravel?.spoolPercent ?? null} />
@@ -787,14 +832,9 @@ export function ShipMfdView({
             {s.weapons.gimbalsLocked === true && <span className="flag-badge flag-on">GIMBAL LOCK</span>}
           </span>
         </div>
-        {(snap.character.operatorMode !== null || s.doorsLocked === true) && (
+        {s.doorsLocked === true && (
           <div className="cockpit-flags">
-            {snap.character.operatorMode !== null && (
-              <span className="flag-badge flag-on operator-badge">
-                OPERATOR {snap.character.operatorMode.replace(/_/g, ' ').toUpperCase()}
-              </span>
-            )}
-            {s.doorsLocked === true && <span className="flag-badge flag-on">LOCKED</span>}
+            <span className="flag-badge flag-on">LOCKED</span>
           </div>
         )}
         <div className="subsystem-list">

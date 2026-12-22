@@ -76,17 +76,24 @@ export function ControlsView({
     finally { setRefreshing(false); }
   };
 
+  // TASK-010N: live gRPC in-ship + discovery loaded + no matching
+  // action -> grey hatch unsupported + disabled.
+  const liveShip = snap.source === 'grpc' && snap.connected
+    && snap.inShip === true;
   const slotButton = ({ slot, action }: ResolvedControlSlot) => {
     const input = enableInput(action);
-    const enabled = isControlButtonEnabled(input) && !busy;
+    const unsupported = liveShip && actionsState.available && !action;
+    const enabled = isControlButtonEnabled(input) && !busy && !unsupported;
     return (
       <ActionButton key={slot.id}
         actionName={action?.actionName ?? slot.id}
         label={slot.labelZh}
         isActive={toggleStateForSlot(slot.id, snap, action?.actionName)}
-        className="control-btn"
+        className={`control-btn${unsupported ? ' btn-unsupported' : ''}`}
         disabled={!enabled}
-        title={controlDisabledReason(input) || undefined}
+        title={unsupported
+          ? '此船不支援 / 無可用動作'
+          : controlDisabledReason(input) || undefined}
         onTrigger={(name, confirmedHoldMs) => action
           && void trigger(name, slot.holdMs, action.holdable, confirmedHoldMs)} />
     );
@@ -153,6 +160,16 @@ export function ControlsView({
         role="status">
         {state.settings.actionsEnabled ? 'CONTROL ON' : 'CONTROL OFF'}
       </span>
+      {actionsState.lastResult && !actionsState.lastResult.ok && (
+        <span className="controls-error-pill" role="alert"
+          title={actionsState.lastResult.message}>
+          {actionsState.lastResult.actionName}
+          {' · '}{actionsState.lastResult.status}
+          {actionsState.lastResult.message
+            && actionsState.lastResult.message !== actionsState.lastResult.status
+            ? ` · ${actionsState.lastResult.message}` : ''}
+        </span>
+      )}
       <div className="controls-toolbar">
         <span className="controls-discovery">
           已發現 {actionsState.actions.length} 個動作

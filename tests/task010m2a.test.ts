@@ -379,11 +379,11 @@ describe('TASK-010M2A white meter tip bars (shield excluded)', () => {
     const both = render(React.createElement(QtHalfArcs, {
       calibrationPercent: 50, spoolPercent: 80,
     }));
-    expect(count(both, 'meter-tip')).toBe(2);
+    expect(count(both, 'class="meter-tip"')).toBe(2); // TASK-010N border underlay excluded
     const calOnly = render(React.createElement(QtHalfArcs, {
       calibrationPercent: 50, spoolPercent: 0,
     }));
-    expect(count(calOnly, 'meter-tip')).toBe(1);
+    expect(count(calOnly, 'class="meter-tip"')).toBe(1);
     const none = render(React.createElement(QtHalfArcs, {
       calibrationPercent: null, spoolPercent: 0,
     }));
