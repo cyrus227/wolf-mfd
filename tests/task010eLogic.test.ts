@@ -332,7 +332,7 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
     const fired = at(100, 100, 2000);
     expect(fired).toHaveLength(1);
     expect(fired[0].voiceClips).toEqual(['qt_spool_ready']);
-    expect(fired[0].speechEnOverride).toBe('Quantum systems ready.');
+    expect(fired[0].speechEnOverride).toBe('Ready.');
     expect(at(100, 100, 3000)).toEqual([]);
     expect(at(100, 50, 4000)).toEqual([]);
     expect(at(100, 100, 5000)).toHaveLength(1);

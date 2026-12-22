@@ -2221,3 +2221,62 @@ button.bb-btn:disabled { opacity: 0.72; }
   justify-content: center;
   align-items: center;
 }
+
+/* ===== TASK-010M2B topbar/tooltips polish ===== */
+:root { --text: var(--text-primary); }
+/* Brand two-line stack: WOLF MFD over compact version badge. */
+.brand-text {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+}
+.brand-text h1 { line-height: 1.1; }
+.brand-text .app-version-btn {
+  margin-left: 0; padding: 0 6px; font-size: 11px; line-height: 1.5;
+}
+/* Row 1 right cluster: edit controls / lock / mark before window
+   controls (window controls stay absolute top-right). */
+.topbar-right-cluster {
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.topbar .mark-btn { padding: 5px 8px; }
+.topbar .mark-btn.capturing {
+  color: var(--warn); border-color: var(--warn);
+}
+/* Row 2 tab bar: full-width second row, left/right groups, aUEC far
+   right. flex-wrap stays nowrap. */
+.topbar .tabs {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-left: 0;
+}
+.tabs-left, .tabs-right {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+}
+.tabs-right { margin-left: auto; }
+.topbar-auec {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.04em; color: var(--amber, var(--cyan));
+  white-space: nowrap; padding-left: 6px;
+}
+/* Unified MFD-themed custom hover tooltip (MfdTooltipLayer). */
+.mfd-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 6px 9px;
+  background: rgba(8, 16, 28, 0.96);
+  border: 1px solid var(--cyan);
+  border-radius: 2px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 8px rgba(0, 229, 255, 0.2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mfd-tooltip { transition: none; animation: none; }
+}

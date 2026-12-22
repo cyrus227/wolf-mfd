@@ -483,8 +483,11 @@ export class WolfRuntime {
     if (onShip) this.lastDeathOnShipIdx = idx; else this.lastDeathOnFootIdx = idx;
     this.lastDeathVoiceAt = now;
     const chosen = pool[idx];
+    // CRITICAL priority; notify before evaluate() on the same tick so
+    // health_low ("Health 0%") never interrupts the death line.
+    this.alertEngine.notifyPlayerDeath(now);
     this.pushAlert({
-      id: `death-${now}`, key: 'player_death', level: 'INFO',
+      id: `death-${now}`, key: 'player_death', level: 'CRITICAL',
       titleEn: onShip ? 'VESSEL LOST' : 'OPERATOR DOWN',
       titleZh: onShip ? '飛船摧毀死亡' : '徒步死亡',
       detail: chosen.speech, value: null, timestamp: now,

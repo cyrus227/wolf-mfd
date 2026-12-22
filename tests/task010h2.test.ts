@@ -179,7 +179,9 @@ describe('TASK-010H2 engines_still_on null-frame resilience', () => {
     expect(out[0].speechEnOverride).toBe('Engines.');
   });
 
-  it('explicit engines-off / not-landed still overwrite the cache', () => {
+  // TASK-010M2B: explicit off/airborne suppresses only after the
+  // 5-second latch from the last true frame expires.
+  it('explicit engines-off / not-landed overwrite after latch expiry', () => {
     const off = new AlertEngine();
     off.evaluate(inShipLandedEnginesOn(0), settings(), 0);
     off.evaluate(frame(500, (s) => {
@@ -189,7 +191,7 @@ describe('TASK-010H2 engines_still_on null-frame resilience', () => {
       s.ship.subsystems = [{ name: '引擎', on: false }];
     }), settings(), 500);
     off.evaluate(sparseInShip(800), settings(), 800);
-    expect(keys(off.evaluate(onFoot(1000), settings(), 1000)))
+    expect(keys(off.evaluate(onFoot(6000), settings(), 6000)))
       .not.toContain('engines_still_on');
 
     const airborne = new AlertEngine();
@@ -199,7 +201,7 @@ describe('TASK-010H2 engines_still_on null-frame resilience', () => {
       s.ship.isLanded = false;
       s.ship.annunciators.thr = 'nominal';
     }), settings(), 500);
-    expect(keys(airborne.evaluate(onFoot(1000), settings(), 1000)))
+    expect(keys(airborne.evaluate(onFoot(6000), settings(), 6000)))
       .not.toContain('engines_still_on');
   });
 

@@ -299,7 +299,7 @@ describe('WolfRuntime player_death 語音（TASK-007B）', () => {
     runtime.onActivity(deathEvent(T0));
     const first = runtime.drainPendingAlerts().filter((a) => a.key === 'player_death');
     expect(first).toHaveLength(1);
-    expect(first[0].level).toBe('INFO');
+    expect(first[0].level).toBe('CRITICAL'); // TASK-010M2B
     expect(first[0].titleEn).toBe('OPERATOR DOWN');
     expect(first[0].voiceClips?.[0]).toMatch(/^death_onfoot_[123]$/);
     // 20 秒內去重

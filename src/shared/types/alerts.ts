@@ -112,7 +112,7 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'armistice_left', labelZh: '離開停火區', categoryZh: '座艙狀態回報', speechEn: 'Leaving armistice zone.' },
   { key: 'contract_timeout_low', labelZh: '合約即將逾時', categoryZh: '合約', speechEn: 'Contract timeout warning.' },
   { key: 'crimestat_gained', labelZh: 'CrimeStat 上升', categoryZh: '合約', speechEn: 'Crime stat increased.' },
-  { key: 'qt_spool_ready', labelZh: 'QT 系統就緒', categoryZh: '座艙狀態回報', speechEn: 'Quantum systems ready.' },
+  { key: 'qt_spool_ready', labelZh: 'QT 系統就緒', categoryZh: '座艙狀態回報', speechEn: 'Ready.' },
   { key: 'engines_still_on', labelZh: '下船引擎未關', categoryZh: '座艙狀態回報', speechEn: 'Engines.' },
 ];
 
