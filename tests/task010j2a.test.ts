@@ -205,7 +205,7 @@ describe('item 4: non-breaking minimums', () => {
 });
 
 describe('items 5-7: unified deck, labels, missile lock removal', () => {
-  it('shipDeck spec: 16 items in 4x4, locked positions, both orientations', () => {
+  it('shipDeck spec: 16 items in 8x8 subdivision (TASK-010L), both orientations', () => {
     const expected = [
       'power-core', 'power-weapons', 'power-thrusters', 'power-shields',
       'gear', 'vtol', 'master-mode', 'qt',
@@ -214,13 +214,13 @@ describe('items 5-7: unified deck, labels, missile lock removal', () => {
     ];
     for (const orientation of ['portrait', 'landscape'] as const) {
       const spec = GRID_LAYOUT_SPECS[orientation].shipDeck;
-      expect(spec.cols).toBe(4);
-      expect(spec.rows).toBe(4);
-      expect(spec.fixedRows).toBe(4);
+      expect(spec.cols).toBe(8);
+      expect(spec.rows).toBe(8);
+      expect(spec.fixedRows).toBe(8);
       expect(spec.defaults.map((d) => d.id)).toEqual(expected);
       spec.defaults.forEach((d, i) => {
         expect([d.x, d.y, d.w, d.h, d.minW, d.minH], d.id)
-          .toEqual([i % 4, Math.floor(i / 4), 1, 1, 1, 1]);
+          .toEqual([(i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1]);
       });
     }
   });

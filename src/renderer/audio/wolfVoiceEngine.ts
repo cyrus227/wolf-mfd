@@ -163,6 +163,33 @@ export function planAlertVoiceClips(
   return clips.length > 0 && clips.every((c) => available.has(c)) ? [...clips] : [];
 }
 
+/**
+ * Settings preview clips (TASK-010L): every cue resolves to real .mp3
+ * clip keys from VOICE_LIST.csv / VOICE_LIST_OPTIONAL.csv so preview
+ * plays the custom pack instead of TTS. Modular cues reuse
+ * resolveModularClips; aliased/modular-alert cues use their alert-time
+ * composition; the rest are legacy single files (<key>.mp3).
+ */
+export function previewClipsForCue(key: VoiceCueKey): string[] | null {
+  switch (key) {
+    case 'engines_still_on': return ['engines'];
+    case 'contract_timeout_low': return ['contract_timeout', 'num_5', 'minutes'];
+    case 'player_death': return ['death_onfoot_1'];
+    case 'shield_face_down': return ['front', 'shields', 'down'];
+    case 'qt_t_minus': return ['quantum', 'arrival', 'num_30', 'seconds'];
+    // Playback intercepts qt_traveling into the ETA two-step; the eta
+    // clip is its real first-step .mp3.
+    case 'qt_traveling': return ['eta'];
+    case 'ship_boarding_status':
+      return ['hydrogen', 'num_70', 'num_6', 'percent'];
+    case 'qt_spool_ready': return ['qt_spool_ready'];
+    default: break;
+  }
+  const modular = resolveModularClips({ key, level: 'INFO' });
+  if (modular) return modular;
+  return [key];
+}
+
 export interface VoiceLike { name: string; lang: string; default?: boolean }
 
 const FEMALE_HINTS = /aria|jenny|zira|samantha|ava|emma|michelle|ana|sonia|libby|hazel|susan|female|woman/i;
@@ -445,6 +472,7 @@ export class WolfVoiceEngine {
       id: `preview-${Date.now()}-${key}`, key, level: 'INFO',
       titleEn: key.toUpperCase(), titleZh: meta?.labelZh ?? key,
       detail: '', value: null, timestamp: Date.now(),
+      voiceClips: previewClipsForCue(key) ?? undefined,
     }, settings, true);
   }
 

@@ -160,6 +160,35 @@ export class AlertEngine {
   private lastLandedInShip: boolean | null = null;
   private lastEnginesOnInShip: boolean | null = null;
   private enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
+  // TASK-010L: VTOL callout suppressed within 500 ms of a power action
+  // (MFD PWR/THR button via notifyPowerAction, or telemetry-side
+  // annunciator/subsystem toggle detected in evaluate).
+  private lastPowerActionAt = Number.NEGATIVE_INFINITY;
+  private prevPwrAnnunciator: string | null = null;
+  private prevThrusterOn: boolean | null = null;
+
+  /** MFD PWR/THR/flight-ready action executed: suppress VTOL callout. */
+  notifyPowerAction(now = Date.now()): void {
+    this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
+  }
+
+  /** Telemetry-side PWR/THR toggle detection (keyboard in-game). */
+  private trackPowerToggles(s: TelemetrySnapshot['ship'], now: number): void {
+    const pwr = s.annunciators.pwr;
+    if (pwr !== null && this.prevPwrAnnunciator !== null
+      && pwr !== this.prevPwrAnnunciator) {
+      this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
+    }
+    if (pwr !== null) this.prevPwrAnnunciator = pwr;
+    const thruster = s.subsystems.find((sub) =>
+      /thrusters?|engines?|引擎/i.test(sub.name ?? ''));
+    const thrusterOn = thruster?.on ?? null;
+    if (thrusterOn !== null && this.prevThrusterOn !== null
+      && thrusterOn !== this.prevThrusterOn) {
+      this.lastPowerActionAt = Math.max(this.lastPowerActionAt, now);
+    }
+    if (thrusterOn !== null) this.prevThrusterOn = thrusterOn;
+  }
 
   reset(): void {
     this.rules.clear();
@@ -192,6 +221,9 @@ export class AlertEngine {
     this.lastLandedInShip = null;
     this.lastEnginesOnInShip = null;
     this.enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
+    this.lastPowerActionAt = Number.NEGATIVE_INFINITY;
+    this.prevPwrAnnunciator = null;
+    this.prevThrusterOn = null;
     this.zeroMute = newZeroMuteGates();
   }
 
@@ -353,6 +385,12 @@ export class AlertEngine {
       this.prevMinShieldInNonNav = null;
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;
+      // Sync power trackers only; gated toggles open no suppression window.
+      this.prevPwrAnnunciator = snapshot.ship.annunciators.pwr
+        ?? this.prevPwrAnnunciator;
+      this.prevThrusterOn = snapshot.ship.subsystems.find((sub) =>
+        /thrusters?|engines?|引擎/i.test(sub.name ?? ''))?.on
+        ?? this.prevThrusterOn;
       return [];
     }
     const out: AlertEvent[] = [];
@@ -682,11 +720,13 @@ export class AlertEngine {
         '碰撞警告（PROX）', null, now, 300, 10000, { titleEn: 'COLLISION ALERT' });
 
       // 座艙狀態變化 callout（欄位存在才觸發，首次觀測不播報）
+      this.trackPowerToggles(s, now);
       const p = this.prev;
       if (s.gearDown !== null && p.gearDown !== null && s.gearDown !== p.gearDown) {
         out.push(makeAlert(s.gearDown ? 'landing_gear_deployed' : 'landing_gear_retracted', 'INFO', '', null, now));
       }
-      if (!powerOff && s.vtol !== null && p.vtol !== null && s.vtol !== p.vtol) {
+      if (!powerOff && s.vtol !== null && p.vtol !== null && s.vtol !== p.vtol
+        && now - this.lastPowerActionAt > 500) {
         out.push(makeAlert(s.vtol ? 'vtol_engaged' : 'vtol_disengaged', 'INFO', '', null, now));
       }
       if (s.masterMode && p.masterMode && s.masterMode !== p.masterMode) {

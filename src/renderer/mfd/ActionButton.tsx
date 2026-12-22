@@ -223,11 +223,11 @@ export function ActionButton({
           style={{ transform: `scaleX(${holdRatio})` }} />
       )}
       <span className="action-btn-main">
+        <span className="action-btn-label">{label ?? formatActionLabel(actionName)}</span>
+        {dangerous && <span className="action-hold-hint">HOLD 2s</span>}
         {isActive !== null && isActive !== undefined && (
           <span className={`action-led${isActive ? ' led-on' : ''}`} aria-hidden="true" />
         )}
-        <span className="action-btn-label">{label ?? formatActionLabel(actionName)}</span>
-        {dangerous && <span className="action-hold-hint">HOLD 2s</span>}
       </span>
       {children}
     </button>

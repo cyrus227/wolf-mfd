@@ -2112,3 +2112,38 @@ button.bb-btn:disabled { opacity: 0.72; }
   container-type: inline-size;
 }
 .grid-canvas-scroll > .grid-item > .panel { margin: 0; height: 100%; }
+
+/* ===== TASK-010L UI polish ===== */
+/* Icon-only topbar tabs + combat focus gun button. */
+.topbar .tab-btn.tab, .topbar .combat-focus-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 5px 8px;
+}
+.topbar .tab-btn.tab svg, .topbar .combat-focus-btn svg { flex: none; }
+/* SUIT VITALS header: title left, compact aUEC far right. */
+.vitals-header {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px;
+}
+.vitals-header > span { display: inline-flex; align-items: center; gap: 6px; }
+.vitals-auec {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.04em; color: var(--amber, var(--cyan));
+  white-space: nowrap;
+}
+/* Bottom-strip LED: label above, short centered strip below. */
+.action-btn-main {
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px;
+}
+.action-led {
+  width: 22px; height: 3px; border-radius: 2px; border: none;
+  background: var(--hairline-strong); opacity: 0.55;
+}
+.action-led.led-on {
+  background: var(--ok); opacity: 1;
+  box-shadow: 0 0 7px var(--ok);
+}
+.control-btn .action-btn-main, .subsystem-btn .action-btn-main {
+  align-items: center;
+}

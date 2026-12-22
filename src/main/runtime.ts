@@ -171,6 +171,12 @@ export class WolfRuntime {
 
   /** 最近一次 TriggerGameAction 結果（Ship MFD / 控制分頁 feedback 共用）。 */
   onActionResult(result: TriggerActionResult): void {
+    // TASK-010L: PWR/THR/flight-ready actions suppress VTOL callout 500 ms.
+    if (result.actionName === 'v_power_toggle'
+      || result.actionName === 'v_power_toggle_thrusters'
+      || result.actionName === 'v_flightready') {
+      this.alertEngine.notifyPowerAction(Date.now());
+    }
     this.actionsStateState = { ...this.actionsStateState, lastResult: result };
     this.broadcast(true);
   }
