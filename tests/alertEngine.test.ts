@@ -338,10 +338,10 @@ describe('4.10.3 新增警報（TASK-006）', () => {
   };
   const keys = (alerts: { key: string }[]) => alerts.map((a) => a.key);
 
-  it('5 個新 cue 預設開；doors_open 預設關（TASK-010H2）', () => {
+  it('4 個新 cue 預設開；doors_open 與 deploy_landing_gear 預設關（TASK-010H2/010P）', () => {
     const s = defaultSettings();
     for (const key of [
-      'ship_boarding_status', 'deploy_landing_gear', 'countermeasures_low',
+      'ship_boarding_status', 'countermeasures_low',
       'proximity_warning', 'intoxication_warning',
     ] as const) {
       expect(DEFAULT_OFF_CUES.has(key)).toBe(false);
@@ -351,6 +351,9 @@ describe('4.10.3 新增警報（TASK-006）', () => {
     expect(DEFAULT_OFF_CUES.has('doors_open')).toBe(true);
     expect(s.cueEnabled.doors_open).toBe(false);
     expect(VOICE_CUES.some((c) => c.key === 'doors_open')).toBe(true);
+    expect(DEFAULT_OFF_CUES.has('deploy_landing_gear')).toBe(true);
+    expect(s.cueEnabled.deploy_landing_gear).toBe(false);
+    expect(VOICE_CUES.some((c) => c.key === 'deploy_landing_gear')).toBe(true);
   });
 
   it('ship_boarding_status：false->true 後等 H2 填入才回報（無固定延遲）', () => {

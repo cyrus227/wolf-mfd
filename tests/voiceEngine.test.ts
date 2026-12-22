@@ -221,10 +221,10 @@ describe('planAlertVoiceClips（TASK-010I2 模組化單句）', () => {
     )).toEqual(['num_10', 'seconds']);
   });
   it('mid-phrase number returns [] if any clip is missing', () => {
-    const clips = ['contract_timeout', 'num_5', 'minutes'];
+    const clips = ['contract_timeout_in', 'num_5', 'minutes'];
     expect(planAlertVoiceClips('contract_timeout_low', clips, new Set(clips))).toEqual(clips);
     expect(planAlertVoiceClips(
-      'contract_timeout_low', clips, new Set(['contract_timeout', 'minutes']),
+      'contract_timeout_low', clips, new Set(['contract_timeout_in', 'minutes']),
     )).toEqual([]);
     expect(planAlertVoiceClips('contract_timeout_low', [], new Set())).toEqual([]);
   });

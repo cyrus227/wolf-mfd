@@ -312,7 +312,7 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
     expect(DEFAULT_OFF_CUES.has('qt_spool_ready')).toBe(false);
     expect(GAME_DUPLICATED_CUES.has('qt_spool_ready')).toBe(false);
     expect(defaultSettings().cueEnabled.qt_spool_ready).toBe(true);
-    expect(defaultSettings().cueDefaultsVersion).toBe(3);
+    expect(defaultSettings().cueDefaultsVersion).toBe(4);
     expect(mergeSettings({ cueEnabled: {}, cueDefaultsVersion: 3 })
       .cueEnabled.qt_spool_ready).toBe(true);
 
@@ -330,7 +330,7 @@ describe('TASK-010E AlertEngine VTOL / QT', () => {
     expect(at(100, 50, 1000)).toEqual([]);
     const fired = at(100, 100, 2000);
     expect(fired).toHaveLength(1);
-    expect(fired[0].voiceClips).toEqual(['qt_spool_ready']);
+    expect(fired[0].voiceClips).toEqual(['ready']);
     expect(fired[0].speechEnOverride).toBe('Ready.');
     expect(at(100, 100, 3000)).toEqual([]);
     expect(at(100, 50, 4000)).toEqual([]);

@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_OFF_CUES, GAME_DUPLICATED_CUES, VOICE_CUES,
+  DEFAULT_OFF_CUES, EXPERIMENTAL_CUES, GAME_DUPLICATED_CUES, VOICE_CUES,
 } from '../src/shared/types/alerts';
-import { resolveModularClips } from '../src/renderer/audio/wolfVoiceEngine';
+import {
+  customClipKeyForCue, previewClipsForCue, resolveModularClips,
+} from '../src/renderer/audio/wolfVoiceEngine';
 import { isValidCustomAudioKey } from '../src/main/customAudio';
 
 // VOICE_LIST（default-ON）與 VOICE_LIST_OPTIONAL（default-OFF）的 .md/.csv
@@ -86,26 +88,26 @@ function categoryCounts(entries: CsvEntry[]): Record<string, number> {
 }
 
 describe('voice list counts and MD/CSV parity', () => {
-  it('VOICE_LIST.md and VOICE_LIST.csv both parse to the same 74 entries in order', () => {
-    expect(mainMd).toHaveLength(74);
-    expect(mainCsv).toHaveLength(74);
+  it('VOICE_LIST.md and VOICE_LIST.csv both parse to the same 68 entries in order', () => {
+    expect(mainMd).toHaveLength(68);
+    expect(mainCsv).toHaveLength(68);
     expect(mainCsv.map(({ file, text }) => ({ file, text }))).toEqual(mainMd);
-    expect(mainFiles.size).toBe(74);
+    expect(mainFiles.size).toBe(68);
   });
 
-  it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 20 entries in order', () => {
-    expect(optionalMd).toHaveLength(20);
-    expect(optionalCsv).toHaveLength(20);
+  it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 26 entries in order', () => {
+    expect(optionalMd).toHaveLength(26);
+    expect(optionalCsv).toHaveLength(26);
     expect(optionalCsv.map(({ file, text }) => ({ file, text }))).toEqual(optionalMd);
-    expect(optionalFiles.size).toBe(20);
+    expect(optionalFiles.size).toBe(26);
   });
 
   it('category partition matches the locked spec', () => {
     expect(categoryCounts(mainCsv)).toEqual({
-      modular_state: 6, modular_subject: 25, phrase: 13, number: 29, percent: 1,
+      modular_state: 6, modular_subject: 24, phrase: 8, number: 29, percent: 1,
     });
     expect(categoryCounts(optionalCsv)).toEqual({
-      modular_state: 3, modular_subject: 1, phrase: 16,
+      modular_state: 3, modular_subject: 2, phrase: 21,
     });
     for (const entry of [...mainCsv, ...optionalCsv]) {
       expect(VALID_CATEGORIES.has(entry.category), entry.file).toBe(true);
@@ -138,7 +140,7 @@ describe('voice list counts and MD/CSV parity', () => {
     for (const file of [
       'front.mp3', 'rear.mp3', 'left.mp3', 'right.mp3',
       'shields_critical.mp3', 'hull_critical.mp3',
-      'arrival.mp3', 'seconds.mp3', 'contract_timeout.mp3', 'minutes.mp3',
+      'arrival.mp3', 'seconds.mp3', 'contract_timeout_in.mp3', 'minutes.mp3',
     ]) {
       expect(mainFiles.has(file), file).toBe(true);
     }
@@ -154,11 +156,15 @@ describe('voice list counts and MD/CSV parity', () => {
 });
 
 describe('voice list sync with code constants', () => {
-  it('cue counts: 50 total, 14 default-off, 36 default-on', () => {
+  it('cue counts: 50 total, 20 default-off, 30 default-on', () => {
     expect(VOICE_CUES).toHaveLength(50);
-    expect(DEFAULT_OFF_CUES.size).toBe(14);
-    expect(VOICE_CUES.filter((c) => !DEFAULT_OFF_CUES.has(c.key))).toHaveLength(36);
+    expect(DEFAULT_OFF_CUES.size).toBe(20);
+    expect(VOICE_CUES.filter((c) => !DEFAULT_OFF_CUES.has(c.key))).toHaveLength(30);
     for (const key of GAME_DUPLICATED_CUES) {
+      expect(DEFAULT_OFF_CUES.has(key), key).toBe(true);
+    }
+    expect(EXPERIMENTAL_CUES.size).toBe(6);
+    for (const key of EXPERIMENTAL_CUES) {
       expect(DEFAULT_OFF_CUES.has(key), key).toBe(true);
     }
   });
@@ -166,11 +172,11 @@ describe('voice list sync with code constants', () => {
   it('every default-ON modular cue has its resolveModularClips clips in VOICE_LIST.csv', () => {
     for (const cue of VOICE_CUES) {
       if (DEFAULT_OFF_CUES.has(cue.key)) continue;
-      // qt_traveling 例外：播放端以兩段式 ETA（eta.mp3 + 即時 TTS 時長）攔截，
-      // 永不落回 resolveModularClips 的 quantum + traveling 組合，故 traveling.mp3
-      // 不在清單內；改驗 eta.mp3 存在。
+      // qt_traveling 例外：播放端以兩段式 ETA（estimated_arrival.mp3 + 即時
+      // TTS 時長）攔截，永不落回 resolveModularClips 的 quantum + traveling
+      // 組合，故 traveling.mp3 不在清單內；改驗 estimated_arrival.mp3 存在。
       if (cue.key === 'qt_traveling') {
-        expect(mainFiles.has('eta.mp3')).toBe(true);
+        expect(mainFiles.has('estimated_arrival.mp3')).toBe(true);
         continue;
       }
       for (const level of ['INFO', 'CAUTION', 'CRITICAL'] as const) {
@@ -184,7 +190,7 @@ describe('voice list sync with code constants', () => {
   });
 
   it('every default-OFF modular cue is covered by main union optional', () => {
-    for (const key of ['high_g', 'qt_aligning', 'qt_cooldown'] as const) {
+    for (const key of ['high_g', 'qt_aligning', 'qt_cooldown', 'braking_margin_low'] as const) {
       expect(DEFAULT_OFF_CUES.has(key), key).toBe(true);
       const clips = resolveModularClips({ key, level: 'CAUTION' });
       expect(clips, key).not.toBeNull();
@@ -204,17 +210,20 @@ describe('voice list sync with code constants', () => {
     expect(mainFiles.has('down.mp3')).toBe(false);
   });
 
-  it('every GAME_DUPLICATED_CUES key is in optional with text === speechEn', () => {
+  it('every GAME_DUPLICATED_CUES clip is in optional with text === speechEn', () => {
     expect(GAME_DUPLICATED_CUES.size).toBe(8);
     for (const key of GAME_DUPLICATED_CUES) {
       const meta = VOICE_CUES.find((c) => c.key === key);
       expect(meta, key).toBeDefined();
-      expect(optionalByFile.get(`${key}.mp3`)?.text, key).toBe(meta?.speechEn);
-      expect(mainFiles.has(`${key}.mp3`), key).toBe(false);
+      // Renamed phrase cues (mode_scm/mode_nav/quantum_active) use the
+      // spoken-line filename via customClipKeyForCue (TASK-010P).
+      const file = `${customClipKeyForCue(key)}.mp3`;
+      expect(optionalByFile.get(file)?.text, key).toBe(meta?.speechEn);
+      expect(mainFiles.has(file), key).toBe(false);
     }
   });
 
-  it('optional cue mapping table covers all 14 DEFAULT_OFF_CUES', () => {
+  it('optional cue mapping table covers all 20 DEFAULT_OFF_CUES', () => {
     const mapped = new Set<string>();
     for (const line of optionalMdRaw.split('\n')) {
       const match = /^\| `([a-z0-9_]+)` \|/.exec(line.trim());
@@ -226,12 +235,12 @@ describe('voice list sync with code constants', () => {
   });
 
   it('updated/new default-ON entries carry the exact text; traveling.mp3 is gone', () => {
-    expect(mainByFile.get('qt_spool_ready.mp3')?.text).toBe('Ready.');
-    expect(mainByFile.get('eta.mp3')?.text).toBe('Estimated arrival');
+    expect(mainByFile.get('ready.mp3')?.text).toBe('Ready.');
+    expect(mainByFile.get('estimated_arrival.mp3')?.text).toBe('Estimated arrival');
     expect(mainByFile.get('engines.mp3')?.text).toBe('Engines.');
     expect(mainByFile.get('shields_critical.mp3')?.text).toBe('Shields critical!');
     expect(mainByFile.get('hull_critical.mp3')?.text).toBe('Hull critical!');
-    expect(mainByFile.get('blueprint_drop_reminder.mp3')?.text)
+    expect(mainByFile.get('blueprint_available.mp3')?.text)
       .toBe('Blueprint available.');
     expect(mainFiles.has('traveling.mp3')).toBe(false);
     expect(optionalFiles.has('traveling.mp3')).toBe(false);
@@ -239,8 +248,11 @@ describe('voice list sync with code constants', () => {
 
   it('default-OFF clips live only in optional, never in main', () => {
     const optionalOnly = [
-      'doors_open.mp3', 'armistice_left.mp3', 'high_g.mp3',
+      'ship_doors_open.mp3', 'leaving_armistice_zone.mp3', 'high_g.mp3',
       'aligning.mp3', 'cooldown.mp3',
+      // Experimental descent/approach clips (TASK-010P).
+      'braking_margin.mp3', 'pull_up.mp3', 'terrain.mp3', 'sink_rate.mp3',
+      'brake_now.mp3', 'deploy_landing_gear.mp3',
       'death_onfoot_1.mp3', 'death_onfoot_2.mp3', 'death_onfoot_3.mp3',
       'death_onship_1.mp3', 'death_onship_2.mp3', 'death_onship_3.mp3',
     ];
@@ -248,9 +260,61 @@ describe('voice list sync with code constants', () => {
       expect(optionalFiles.has(file), file).toBe(true);
       expect(mainFiles.has(file), file).toBe(false);
     }
-    expect(optionalByFile.get('doors_open.mp3')?.text)
+    expect(optionalByFile.get('ship_doors_open.mp3')?.text)
       .toBe('Warning. Ship doors are open.');
-    expect(optionalByFile.get('armistice_left.mp3')?.text)
+    expect(optionalByFile.get('leaving_armistice_zone.mp3')?.text)
       .toBe('Leaving armistice zone.');
+  });
+
+  it('every VOICE_CUES cue resolves to clips present in main union optional', () => {
+    const union = new Set([...mainFiles, ...optionalFiles]);
+    for (const cue of VOICE_CUES) {
+      const clips = previewClipsForCue(cue.key);
+      expect(clips?.length, cue.key).toBeGreaterThan(0);
+      for (const clip of clips ?? []) {
+        expect(union.has(`${clip}.mp3`), `${cue.key} -> ${clip}.mp3`).toBe(true);
+      }
+    }
+  });
+
+  it('zero orphan clips: every listed file is reachable from some cue', () => {
+    const referenced = new Set<string>();
+    for (const cue of VOICE_CUES) {
+      for (const clip of previewClipsForCue(cue.key) ?? []) referenced.add(clip);
+      for (const level of ['INFO', 'CAUTION', 'CRITICAL'] as const) {
+        for (const clip of resolveModularClips({ key: cue.key, level }) ?? []) {
+          referenced.add(clip);
+        }
+      }
+    }
+    // Alert-attached / value compositions beyond the preview clip set:
+    // shield_face_down directions, boarding hull+damaged, death variants,
+    // percent + number fragments (any value), ETA duration units.
+    for (const clip of [
+      'front', 'rear', 'left', 'right', 'shields', 'shields_critical',
+      'hydrogen', 'quantum', 'hull', 'damaged', 'percent', 'minutes',
+      'seconds', 'arrival',
+      'death_onfoot_1', 'death_onfoot_2', 'death_onfoot_3',
+      'death_onship_1', 'death_onship_2', 'death_onship_3',
+    ]) referenced.add(clip);
+    for (const entry of [...mainCsv, ...optionalCsv]) {
+      const stem = entry.file.slice(0, -'.mp3'.length);
+      const isNumber = /^num_\d+$/.test(stem);
+      expect(isNumber || referenced.has(stem), `orphan ${entry.file}`).toBe(true);
+    }
+  });
+
+  it('zero stale pre-rename filenames remain in either list (TASK-010P)', () => {
+    const stale = [
+      'qt_spool_ready.mp3', 'proximity_warning.mp3',
+      'blueprint_drop_reminder.mp3', 'eta.mp3', 'crimestat_gained.mp3',
+      'contract_timeout.mp3', 'telemetry_connected.mp3', 'doors_open.mp3',
+      'armistice_left.mp3', 'mode_scm.mp3', 'mode_nav.mp3',
+      'quantum_active.mp3',
+    ];
+    for (const file of stale) {
+      expect(mainFiles.has(file), file).toBe(false);
+      expect(optionalFiles.has(file), file).toBe(false);
+    }
   });
 });

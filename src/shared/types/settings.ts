@@ -1,6 +1,8 @@
 import type { Nullable } from './common';
 import type { SimulatorScenario } from './telemetry';
-import { DEFAULT_OFF_CUES, GAME_DUPLICATED_CUES, VOICE_CUES } from './alerts';
+import {
+  DEFAULT_OFF_CUES, EXPERIMENTAL_CUES, GAME_DUPLICATED_CUES, VOICE_CUES,
+} from './alerts';
 import {
   LayoutProfilesSettings, sanitizeLayoutProfiles,
 } from '../gridLayout';
@@ -81,7 +83,7 @@ export interface AppSettings {
   /** 手動標記全域快捷鍵（白名單 preset；'' = 關閉，預設）。 */
   markMomentHotkey: MarkMomentHotkeyPreset;
   cueEnabled: Record<string, boolean>;
-  /** cue 預設值版本；<1 強制關遊戲已播報 cue，<2 強制關 high_g，<3 強制開 VTOL（各一次）。 */
+  /** cue 預設值版本；<1 強制關遊戲已播報 cue，<2 強制關 high_g，<3 強制開 VTOL，<4 強制關 EXPERIMENTAL_CUES（各一次）。 */
   cueDefaultsVersion: number;
   /** 門檻預設值版本；<1 時舊氧氣預設 25/10 遷移為 95/50（自訂值保留）。 */
   thresholdsDefaultsVersion: number;
@@ -139,6 +141,9 @@ export function normalizeEmoteSlots(value: unknown): (string | null)[] {
   return out;
 }
 
+/** cue 預設值現行版本（TASK-010P 起為 4：EXPERIMENTAL_CUES 預設關）。 */
+export const CURRENT_CUE_DEFAULTS_VERSION = 4;
+
 export function defaultSettings(): AppSettings {
   const cueEnabled: Record<string, boolean> = {};
   for (const c of VOICE_CUES) cueEnabled[c.key] = !DEFAULT_OFF_CUES.has(c.key);
@@ -153,7 +158,7 @@ export function defaultSettings(): AppSettings {
     flightSpotlight: true,
     markMomentHotkey: '',
     cueEnabled,
-    cueDefaultsVersion: 3,
+    cueDefaultsVersion: CURRENT_CUE_DEFAULTS_VERSION,
     thresholdsDefaultsVersion: 1,
     thresholds: { ...DEFAULT_THRESHOLDS },
     shipProfiles: {},
@@ -194,6 +199,9 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     cueEnabled['vtol_engaged'] = true;
     cueEnabled['vtol_disengaged'] = true;
   }
+  if ((partial.cueDefaultsVersion ?? 0) < 4) {
+    for (const key of EXPERIMENTAL_CUES) cueEnabled[key] = false;
+  }
   // 已移除 cue 的遺留開關不帶入，儲存時即消失。
   delete cueEnabled['fuel_endurance_low'];
   delete cueEnabled['extreme_temperature'];
@@ -226,7 +234,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     markMomentHotkey: MARK_MOMENT_HOTKEY_PRESETS.some(
       (p) => p.value === partial.markMomentHotkey,
     ) ? partial.markMomentHotkey as MarkMomentHotkeyPreset : '',    cueEnabled,
-    cueDefaultsVersion: 3,
+    cueDefaultsVersion: CURRENT_CUE_DEFAULTS_VERSION,
     thresholdsDefaultsVersion: 1,
     thresholds,
     shipProfiles: partial.shipProfiles ?? {},

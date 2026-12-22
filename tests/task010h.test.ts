@@ -224,14 +224,14 @@ describe('TASK-010H ship_boarding_status fuel threshold', () => {
 });
 
 describe('TASK-010H engines_still_on', () => {
-  it('cue registered default ON, version stays 3', () => {
+  it('cue registered default ON, version 4 (TASK-010P)', () => {
     const meta = VOICE_CUES.find((c) => c.key === 'engines_still_on');
     expect(meta?.labelZh).toBe('下船引擎未關');
     expect(meta?.categoryZh).toBe('座艙狀態回報');
     expect(meta?.speechEn).toBe('Engines.');
     expect(DEFAULT_OFF_CUES.has('engines_still_on')).toBe(false);
     expect(defaultSettings().cueEnabled.engines_still_on).toBe(true);
-    expect(defaultSettings().cueDefaultsVersion).toBe(3);
+    expect(defaultSettings().cueDefaultsVersion).toBe(4);
   });
 
   const exit = (landed: boolean | null, enginesOn: boolean) => {

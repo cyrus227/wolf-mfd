@@ -1,6 +1,6 @@
 # VOICE_LIST — Wolf MFD modular custom voice pack spec (default-ON cues)
 
-Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 74 files (31 modular word clips = 6 state + 25 subject / modifier / unit, 13 unique phrase clips, 29 number fragments, 1 percent), covering the 36 default-ON voice cues only. Most alerts are composed at playback from modular word clips (subject + state, e.g. `hydrogen.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`), so far fewer recordings cover every cue. Numbers are composed at playback, so no file is needed for values like 32 or 76. Default-OFF cues — including the cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) — are listed separately in `VOICE_LIST_OPTIONAL.md`, so the game and this app do not speak over each other unless the user enables those cues. `VOICE_LIST.csv` is the machine-readable mirror of the tables below (same rows, same order).
+Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 68 files (30 modular word clips = 6 state + 24 subject / modifier / unit, 8 unique phrase clips, 29 number fragments, 1 percent), covering the 30 default-ON voice cues only. Most alerts are composed at playback from modular word clips (subject + state, e.g. `hydrogen.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`), so far fewer recordings cover every cue. Numbers are composed at playback, so no file is needed for values like 32 or 76. Default-OFF cues — including the cues the game already announces or sounds itself (systems online, missile lock, landing gear, master mode, quantum ready/active) and the experimental descent/approach heuristic cues (pull up, terrain, sink rate, braking margin, brake now, deploy landing gear) — are listed separately in `VOICE_LIST_OPTIONAL.md`, so the game and this app do not speak over each other unless the user enables those cues. `VOICE_LIST.csv` is the machine-readable mirror of the tables below (same rows, same order).
 
 ## Output rules
 
@@ -10,7 +10,7 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 74 
 - Format: mono, 44100 Hz or 48000 Hz, consistent loudness across all files (about -16 LUFS), no clipping.
 - Trim leading/trailing silence to 0.05-0.10 s. Word/number fragments especially need short silence so stitching sounds natural.
 - No reverb, no background music, no chime. The app adds its own chime and cockpit bandpass filter at playback.
-- Same voice, same speed, same tone for all 74 files. Calm ship-announcement delivery.
+- Same voice, same speed, same tone for all 68 files. Calm ship-announcement delivery.
 - Record modular word clips with continuing, non-final intonation, as another word (or a number) follows immediately.
 - **Modular Composition Pre-Synthesis Gate**: all cues must reuse modular word/number clips (`num_0..100`, `shields`, `quantum`, etc.) whenever possible; before synthesizing any new clip, audit `alertEngine.ts` + `wolfVoiceEngine.ts` first, and if any cue is not using modular composition, fix the engine and `VOICE_LIST.{md,csv}` BEFORE synthesizing.
 
@@ -18,13 +18,13 @@ Audience: another AI / TTS pipeline. Generate one audio file per row. Total: 74 
 
 Priority order in the app:
 
-0. `qt_traveling` two-step ETA: `eta.mp3` plays first, then the live ETA duration is spoken with system TTS (the duration is only known at jump time, so it cannot be a prerecorded clip). This cue never falls back to a modular `quantum` + `traveling` composition; there is no `traveling.mp3` in this pack.
-1. Clips attached to the alert (`alert.voiceClips`): the boarding report plays as planned segments (a segment plays only if all its label clips exist); every other attached composition (`shield_face_down`, `qt_t_minus`, `contract_timeout_low`, `engines_still_on` -> `engines.mp3`, `qt_spool_ready`) is a single modular utterance that plays only if every clip in it exists, otherwise the app falls back to system TTS for the whole line.
+0. `qt_traveling` two-step ETA: `estimated_arrival.mp3` plays first, then the live ETA duration is spoken with system TTS (the duration is only known at jump time, so it cannot be a prerecorded clip). This cue never falls back to a modular `quantum` + `traveling` composition; there is no `traveling.mp3` in this pack.
+1. Clips attached to the alert (`alert.voiceClips`): the boarding report plays as planned segments (a segment plays only if all its label clips exist); every other attached composition (`shield_face_down`, `qt_t_minus`, `contract_timeout_low`, `engines_still_on` -> `engines.mp3`, `qt_spool_ready` -> `ready.mp3`) is a single modular utterance that plays only if every clip in it exists, otherwise the app falls back to system TTS for the whole line.
 2. Modular word clips: if every clip in the composition exists, they play in order, followed by number fragments + `percent` when the alert carries a percent value.
-3. Legacy single-file fallback: `<cue_key>.mp3` (e.g. `shields_low.mp3` from an older voice pack) still works if present, followed by number fragments + `percent`.
+3. Single-file fallback: the cue's clip file (usually `<cue_key>.mp3`; renamed phrase cues use the spoken-line filename, e.g. `proximity_warning` -> `collision_alert.mp3`), followed by number fragments + `percent`.
 4. System TTS fallback when no custom audio matches.
 
-Number composition: 0-19, round tens (20/30/.../90) and 100 are single fragments. Other values play tens then ones: 32 -> `num_30.mp3` + `num_2.mp3` + `percent.mp3` ("thirty two percent"). Example: hydrogen at 76% -> `hydrogen.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`. `pull_up` never gets a number suffix. Missing number fragments are skipped silently.
+Number composition: 0-19, round tens (20/30/.../90) and 100 are single fragments. Other values play tens then ones: 32 -> `num_30.mp3` + `num_2.mp3` + `percent.mp3` ("thirty two percent"). Example: hydrogen at 76% -> `hydrogen.mp3` + `low.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`. Missing number fragments are skipped silently.
 
 Boarding status is compound: `hydrogen` / `quantum` / `hull` + `damaged` label clips, each followed by number fragments + `percent`, only for values that are known (hull only when below 99). Example: `hydrogen.mp3` + `num_70.mp3` + `num_6.mp3` + `percent.mp3`. If the label clips are missing, the app speaks the whole report with system TTS instead.
 
@@ -46,22 +46,21 @@ Default-ON cues only; default-OFF cue compositions are in `VOICE_LIST_OPTIONAL.m
 | `nutrition_low` | `nutrition` |
 | `health_low` | `health` + `low` |
 | `countermeasures_low` | `countermeasures` + `low` |
-| `braking_margin_low` | `braking_margin` + `low` |
 | `radiation_warning` | `radiation` |
 | `intoxication_warning` | `blood_drug_level` |
 | `vtol_engaged` | `vtol` + `engaged` |
 | `vtol_disengaged` | `vtol` + `disengaged` |
 | `overheat_warning` | `overheat` (CAUTION) / `overheat` + `critical` (CRITICAL) |
 | `hypothermia_warning` | `hypothermia` (CAUTION) / `hypothermia` + `critical` (CRITICAL) |
-| `qt_traveling` | `eta` + live TTS duration (two-step, priority step 0) |
+| `qt_traveling` | `estimated_arrival` + live TTS duration (two-step, priority step 0) |
 | `shield_face_down` | 2/4-face ships: direction + `shields` (CAUTION) / direction + `shields_critical` (CRITICAL), attached to the alert; 1-face/unknown counts use overall `shields_low`/`shields_critical` |
 | `qt_t_minus` | 30 s: `quantum` + `arrival` + `num_30` + `seconds`; 10 s: `num_10` + `seconds`; 5..1: `num_5`..`num_1`, attached to the alert |
-| `qt_spool_ready` | `qt_spool_ready` phrase clip, attached to the alert |
+| `qt_spool_ready` | `ready` phrase clip, attached to the alert |
 | `engines_still_on` | `engines` phrase clip, attached to the alert |
-| `contract_timeout_low` | `contract_timeout` + `num_5`/`num_2` + `minutes`, attached to the alert |
-| `crimestat_gained` | `crimestat_gained` phrase clip |
+| `contract_timeout_low` | `contract_timeout_in` + `num_5`/`num_2` + `minutes`, attached to the alert |
+| `crimestat_gained` | `crime_stat_increased` phrase clip |
 
-## Modular word clips (31)
+## Modular word clips (30)
 
 State words (6):
 
@@ -74,7 +73,7 @@ State words (6):
 | `engaged.mp3` | engaged |
 | `disengaged.mp3` | disengaged |
 
-Subject / modifier / unit words (25):
+Subject / modifier / unit words (24):
 
 | file | text |
 |---|---|
@@ -89,7 +88,6 @@ Subject / modifier / unit words (25):
 | `nutrition.mp3` | Nutrition |
 | `health.mp3` | Health |
 | `countermeasures.mp3` | Countermeasures |
-| `braking_margin.mp3` | Braking margin |
 | `radiation.mp3` | Radiation |
 | `overheat.mp3` | Overheat |
 | `hypothermia.mp3` | Hypothermia |
@@ -101,30 +99,25 @@ Subject / modifier / unit words (25):
 | `right.mp3` | Right |
 | `arrival.mp3` | arrival |
 | `seconds.mp3` | seconds |
-| `contract_timeout.mp3` | Contract timeout in |
+| `contract_timeout_in.mp3` | Contract timeout in |
 | `minutes.mp3` | minutes |
 
 Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spelled out letter by letter.
 
-## Unique phrase clips (13)
+## Unique phrase clips (8)
 
 | file | text |
 |---|---|
-| `telemetry_connected.mp3` | Welcome back. Telemetry connected. |
+| `welcome_back_telemetry_connected.mp3` | Welcome back. Telemetry connected. |
 | `telemetry_lost.mp3` | Telemetry lost. |
-| `pull_up.mp3` | Pull up. Pull up. |
-| `terrain.mp3` | Terrain. Terrain. |
-| `sink_rate.mp3` | Sink rate. |
-| `brake_now.mp3` | Brake now. |
-| `blueprint_drop_reminder.mp3` | Blueprint available. |
-| `deploy_landing_gear.mp3` | Deploy landing gear. |
-| `proximity_warning.mp3` | Collision alert. |
-| `qt_spool_ready.mp3` | Ready. |
-| `eta.mp3` | Estimated arrival |
+| `blueprint_available.mp3` | Blueprint available. |
+| `collision_alert.mp3` | Collision alert. |
+| `ready.mp3` | Ready. |
+| `estimated_arrival.mp3` | Estimated arrival |
 | `engines.mp3` | Engines. |
-| `crimestat_gained.mp3` | Crime stat increased. |
+| `crime_stat_increased.mp3` | Crime stat increased. |
 
-The `shield_face_down` cue composes direction + `shields` (CAUTION, face below the low threshold) or direction + `shields_critical` (CRITICAL, face below the critical threshold) on 2/4-face ships, suppressing duplicate overall shield callouts; single-face bubble and unknown face counts use the overall `shields_low`/`shields_critical` cues instead. The `qt_t_minus` cue composes modular clips once each at 30 s, 10 s, and 5/4/3/2/1 s before quantum arrival (any missing clip falls back to system TTS for the whole line). The `qt_spool_ready` clip fires once when quantum and spool both become ready, with the text "Ready.". The `eta` clip is step one of the `qt_traveling` two-step ETA announcement; the live duration follows via system TTS. The `engines` clip fires for `engines_still_on` when leaving a landed ship whose engines are still running. The `contract_timeout_low` cue composes `contract_timeout` + `num_5`/`num_2` + `minutes` once each at 5 minutes and 2 minutes before a tracked contract times out, and `crimestat_gained` fires when CrimeStat increases. All cues in this file are default-on. There is no server-degraded voice cue.
+The `shield_face_down` cue composes direction + `shields` (CAUTION, face below the low threshold) or direction + `shields_critical` (CRITICAL, face below the critical threshold) on 2/4-face ships, suppressing duplicate overall shield callouts; single-face bubble and unknown face counts use the overall `shields_low`/`shields_critical` cues instead. The `qt_t_minus` cue composes modular clips once each at 30 s, 10 s, and 5/4/3/2/1 s before quantum arrival (any missing clip falls back to system TTS for the whole line). The `ready` clip fires once when quantum and spool both become ready (`qt_spool_ready`), with the text "Ready.". The `estimated_arrival` clip is step one of the `qt_traveling` two-step ETA announcement; the live duration follows via system TTS. The `engines` clip fires for `engines_still_on` when leaving a landed ship whose engines are still running. The `contract_timeout_low` cue composes `contract_timeout_in` + `num_5`/`num_2` + `minutes` once each at 5 minutes and 2 minutes before a tracked contract times out, and `crimestat_gained` (clip `crime_stat_increased.mp3`) fires when CrimeStat increases. All cues in this file are default-on. There is no server-degraded voice cue.
 
 ## Number fragments (29) + percent (1)
 
