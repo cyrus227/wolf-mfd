@@ -226,6 +226,29 @@ describe('TASK-010Q onboarding guide', () => {
     expect(guide).toContain("e.key === 'Escape'");
     expect(guide).toContain('classList.remove');
   });
+
+  it('Round 1: auto-open gated on settings hydration (no modal flash)', () => {
+    const app = read('src/renderer/mfd/App.tsx');
+    expect(app).toContain('settingsHydrated');
+    expect(app).toContain('!window.mfdApi');
+    expect(app).toContain('setSettingsHydrated(true)');
+    expect(app).toContain('if (!settingsHydrated) return;');
+    // Hydration flips inside the IPC onState callback, before setState.
+    expect(app.indexOf('setSettingsHydrated(true)'))
+      .toBeLessThan(app.indexOf('setState(next)'));
+  });
+
+  it('Round 1: topbar inert mid-tour; Escape listener binds once', () => {
+    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const block = css.slice(css.indexOf('TASK-010Q'));
+    expect(block).toContain('.mfd-root:has(.onboarding-overlay) .topbar');
+    expect(block).toContain('pointer-events: none;');
+    const guide = read('src/renderer/mfd/OnboardingGuide.tsx');
+    expect(guide).toContain('onCloseRef');
+    expect(guide).toContain('onCloseRef.current()');
+    expect(guide).toContain('}, []);');
+    expect(guide).not.toContain('}, [onClose]);');
+  });
 });
 
 describe('TASK-010Q CSS hygiene (CRLF-normalized)', () => {

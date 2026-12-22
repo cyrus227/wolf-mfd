@@ -2437,9 +2437,10 @@ button.bb-btn:disabled { opacity: 0.72; }
   display: flex; align-items: center; gap: 8px; margin-top: 16px;
 }
 .onboarding-actions-spacer { flex: 1 1 auto; }
-/* Keep the topbar (all tour targets) crisp above the guide backdrop. */
+/* Keep the topbar (all tour targets) crisp above the guide backdrop,
+   but inert mid-tour so tab clicks cannot unmount later targets. */
 .mfd-root:has(.onboarding-overlay) .topbar {
-  position: relative; z-index: 1001;
+  position: relative; z-index: 1001; pointer-events: none;
 }
 /* Glowing cyan outline on the active tour target, above the overlay. */
 .onboarding-highlight {

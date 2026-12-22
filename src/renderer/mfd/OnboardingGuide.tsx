@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 // TASK-010Q: skippable 4-step first-launch guide. The card is a compact
 // dark-holo overlay; the active step's target element gets a glowing
@@ -63,13 +63,17 @@ export function OnboardingGuide({ onClose, initialStep = 0 }: {
     return () => { el?.classList.remove('onboarding-highlight'); };
   }, [current.target]);
 
+  // Latest onClose via ref: the keydown listener registers once and
+  // never re-binds on telemetry-tick re-renders.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="onboarding-overlay">

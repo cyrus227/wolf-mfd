@@ -183,6 +183,11 @@ export function App() {
   // TASK-010Q onboarding: auto-open once when onboardingDone is false;
   // manual reopen from Settings is never auto-closed by the effect.
   const [guideOpen, setGuideOpen] = useState(false);
+  // Returning users must not see a guide flash from fallback settings
+  // before the first IPC state hydrates; browser preview is hydrated.
+  const [settingsHydrated, setSettingsHydrated] = useState(
+    () => typeof window === 'undefined' || !window.mfdApi,
+  );
   const guideAutoShownRef = useRef(false);
   const guideManualRef = useRef(false);
   const orientation = useOrientationProfile();
@@ -224,6 +229,7 @@ export function App() {
     if (window.mfdApi) {
       const off = window.mfdApi.onState((next) => {
         qtEtaRef.current = next.snapshot.ship.quantumTravel?.etaSeconds ?? null;
+        setSettingsHydrated(true);
         setState(next);
         if (next.newAlerts.length && !isTelemetryGated(next.snapshot)) voiceEngine.enqueueAlerts(next.newAlerts, next.settings);
       });
@@ -250,6 +256,7 @@ export function App() {
   };
 
   useEffect(() => {
+    if (!settingsHydrated) return;
     if (state.settings.onboardingDone === true) {
       if (!guideManualRef.current) setGuideOpen(false);
       return;
@@ -258,7 +265,7 @@ export function App() {
       guideAutoShownRef.current = true;
       setGuideOpen(true);
     }
-  }, [state.settings.onboardingDone]);
+  }, [settingsHydrated, state.settings.onboardingDone]);
   const closeGuide = () => {
     guideManualRef.current = false;
     setGuideOpen(false);
