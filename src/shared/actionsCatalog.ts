@@ -393,14 +393,17 @@ export const CONTROLS_TAB_SLOTS: ControlSlot[] = [
   {
     id: 'pip', labelZh: 'Lag/Lead PIP', labelEn: 'PIP', group: 'weapons',
     candidateActionNames: [
+      'v_weapon_use_lag_pips_toggle', 'v_weapon_toggle_lag_pips',
       'v_weapon_pip_toggle', 'v_weapon_pip_mode_cycle', 'v_weapon_pip_mode',
     ],
-    matchPatterns: [/pip/],
+    // Tightened (TASK-010N): never grab single_pip / fading_pip.
+    matchPatterns: [/lag_?pip/i, /pip_?(mode|toggle)/i],
   },
   {
     id: 'gimbalLock', labelZh: 'Gimbal Lock', labelEn: 'GIMBAL LOCK', group: 'weapons',
     candidateActionNames: [
       'v_weapon_gimbal_lock_toggle', 'v_weapon_gimbal_toggle_lock',
+      'v_weapon_toggle_gimbals_locked',
     ],
     matchPatterns: [/gimbal.*lock|lock.*gimbal/],
   },
@@ -437,7 +440,11 @@ export const CONTROLS_TAB_SLOTS: ControlSlot[] = [
     candidateActionNames: [
       'v_ifcs_toggle_proximity_assist', 'v_ifcs_proximity_assist_toggle',
     ],
-    matchPatterns: [/proximity/],
+    // Tightened (TASK-010N): never grab proximity_assist_landing.
+    matchPatterns: [
+      /(?:^|_)proximity_assist(?!_landing)(?:$|_)/i,
+      /proximity(?!.*landing)/i,
+    ],
   },
 ];
 

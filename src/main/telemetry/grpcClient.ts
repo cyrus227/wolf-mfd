@@ -129,6 +129,9 @@ function getPath(root: unknown, path: string): unknown {
  */
 function unwrapAvailability(v: unknown): unknown {
   if (!isObj(v)) return v;
+  // SC 5.0 Availability { enabled, active }: enabled=false means the
+  // feature is unsupported on this ship -> unknown (null downstream).
+  if (v.enabled === false) return undefined;
   const avail = v.available ?? v.is_available ?? v.isAvailable ?? v.has_value ?? v.hasValue;
   if (typeof avail === 'boolean') {
     if (!avail) return undefined;
@@ -982,6 +985,11 @@ export class GrpcTelemetryClient {
   private actionsState: ActionsState = EMPTY_ACTIONS_STATE;
   private discoveryStarted = false;
   private discoveryInFlight = false;
+  // TASK-010N: re-discover actions after entering a seat / ship change
+  // (ship-only actions only appear in ListTriggerableActions then).
+  private prevInShipForDiscovery: boolean | null = null;
+  private prevShipNameForDiscovery: string | null = null;
+  private discoveryDebounceTimer: NodeJS.Timeout | null = null;
   private discoveryGeneration = 0;
   status: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   lastSnapshotAt = 0;
@@ -1073,7 +1081,19 @@ export class GrpcTelemetryClient {
         this.discoveryStarted = true;
         void this.refreshActions();
       }
-      this.onSnapshot(this.fuelGuard.apply(mapGrpcMessage(msg, now, hz, this.contractCache)));
+      const snap = this.fuelGuard.apply(
+        mapGrpcMessage(msg, now, hz, this.contractCache),
+      );
+      const enteredSeat = snap.inShip === true
+        && this.prevInShipForDiscovery !== true;
+      const shipChanged = snap.shipName !== null
+        && snap.shipName !== this.prevShipNameForDiscovery;
+      this.prevInShipForDiscovery = snap.inShip;
+      if (snap.shipName !== null) {
+        this.prevShipNameForDiscovery = snap.shipName;
+      }
+      if (enteredSeat || shipChanged) this.scheduleDiscoveryRefresh();
+      this.onSnapshot(snap);
     });
     call.on('error', (err: Error) => {
       if (this.call !== call) return;
@@ -1136,7 +1156,24 @@ export class GrpcTelemetryClient {
     this.deps.onActionsUpdate?.(state);
   }
 
+  private scheduleDiscoveryRefresh(): void {
+    if (this.discoveryDebounceTimer) {
+      clearTimeout(this.discoveryDebounceTimer);
+    }
+    this.discoveryDebounceTimer = setTimeout(() => {
+      this.discoveryDebounceTimer = null;
+      if (!this.stopped) void this.refreshActions();
+    }, 1500);
+    this.discoveryDebounceTimer.unref?.();
+  }
+
   private resetActions(): void {
+    if (this.discoveryDebounceTimer) {
+      clearTimeout(this.discoveryDebounceTimer);
+      this.discoveryDebounceTimer = null;
+    }
+    this.prevInShipForDiscovery = null;
+    this.prevShipNameForDiscovery = null;
     this.discoveryStarted = false;
     this.discoveryInFlight = false; // 舊 discovery 已失效，不得擋重連後的新發現
     this.discoveryGeneration += 1; // 使進行中的 discovery 結果失效

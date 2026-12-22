@@ -247,9 +247,13 @@ describe('ShipMfdView 護盾↔QT 槽位渲染', () => {
     expect(html).not.toContain('4.10.3 不支援');
   });
 
-  it('operatorMode badge 顯示；缺席不顯示', () => {
+  // TASK-010N: duplicate OPERATOR pill below deck removed; header
+  // MODE button full label remains.
+  it('operatorMode 無 OPERATOR pill；header 顯示 Mining', () => {
     const withOp = renderShip(snap((s) => { s.character.operatorMode = 'mining'; }));
-    expect(withOp).toContain('OPERATOR MINING');
+    expect(withOp).not.toContain('OPERATOR');
+    expect(withOp).not.toContain('operator-badge');
+    expect(withOp).toContain('>Mining<');
     const without = renderShip(snap());
     expect(without).not.toContain('OPERATOR');
   });

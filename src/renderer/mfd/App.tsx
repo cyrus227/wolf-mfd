@@ -374,19 +374,6 @@ export function App() {
             <b>CS {snap.crimeStat}</b>
           </span>
         )}
-        {isServerDegraded(snap.debugInfo) && (() => {
-          const d = snap.debugInfo!;
-          const severe = (d.serverFps !== null && d.serverFps < 2.5)
-            || (d.networkPacketLossPercent !== null && d.networkPacketLossPercent >= 10);
-          const fpsText = d.serverFps !== null ? d.serverFps.toFixed(1) : '--';
-          const lossText = d.networkPacketLossPercent !== null
-            ? d.networkPacketLossPercent.toFixed(1) : '--';
-          return (
-            <span className={`server-degraded-dot${severe ? ' severe' : ''}`} role="img"
-              aria-label="伺服器降級"
-              title={`伺服器降級 · Server FPS ${fpsText} · 封包遺失 ${lossText}%`} />
-          );
-        })()}
         {!(editMode && layoutEditable) && (() => {
           const shard = parseShardDisplay(snap.shardName, snap.shardId);
           const hasShard = Boolean(snap.shardName || snap.shardId);
@@ -406,6 +393,34 @@ export function App() {
             <span className={`status-chip shard-chip${shard.regionLabel ? ' region-chip' : ''}`} title={shardTitle}>
               <b>{shardChipLabel(snap.shardName, snap.shardId)}</b>
             </span>
+          );
+        })()}
+        {(() => {
+          // Always-visible server status light (TASK-010N): dim/off
+          // when no debug metrics, green nominal, amber degraded,
+          // red severe. Legacy .server-degraded-dot kept when degraded.
+          const d = snap.debugInfo;
+          const hasMetrics = d !== null
+            && (d.serverFps !== null || d.networkPacketLossPercent !== null);
+          const severe = hasMetrics && ((d.serverFps !== null && d.serverFps < 2.5)
+            || (d.networkPacketLossPercent !== null
+              && d.networkPacketLossPercent >= 10));
+          const degraded = hasMetrics && isServerDegraded(d);
+          const state = !hasMetrics ? 'off'
+            : severe ? 'severe' : degraded ? 'warn' : 'ok';
+          const statusText = state === 'off' ? '無伺服器狀態資料'
+            : state === 'severe' ? '伺服器嚴重降級'
+              : state === 'warn' ? '伺服器降級' : '伺服器正常';
+          const title = hasMetrics
+            ? [
+              statusText,
+              `Server FPS：${d.serverFps !== null ? d.serverFps.toFixed(1) : '--'}`,
+              `Packet Loss：${d.networkPacketLossPercent !== null ? `${d.networkPacketLossPercent.toFixed(1)}%` : '--'}`,
+            ].join('\n')
+            : '無伺服器狀態資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
+          return (
+            <span className={`server-status-dot ${state}${degraded ? ' server-degraded-dot' : ''}`}
+              role="img" aria-label="伺服器狀態" title={title} />
           );
         })()}
         <button type="button" className="btn combat-focus-btn"
@@ -479,13 +494,13 @@ export function App() {
         <nav className="tabs">
           <span className="tabs-left">{tabs.slice(0, 4).map(tabButton)}</span>
           <span className="tabs-right">
-            {tabs.slice(4).map(tabButton)}
             <span className="topbar-auec"
               title={snap.walletAuec === null
                 ? 'aUEC --'
                 : `aUEC ${Math.round(snap.walletAuec).toLocaleString('en-US')}`}>
               aUEC {formatCompactAuec(snap.walletAuec)}
             </span>
+            {tabs.slice(4).map(tabButton)}
           </span>
         </nav>
       </header>

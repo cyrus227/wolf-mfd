@@ -299,7 +299,7 @@ describe('mapGrpcMessage 4.10.3 真實訊息形狀（Review Round 1）', () => {
       } } } },
     }, 0, 19);
     expect(s.ship.ifcs).toEqual({
-      coupled: false, esp: true, gSafe: true, cruise: true,
+      coupled: false, esp: true, gSafe: true, cruise: null, // TASK-010N enabled:false = unsupported
       speedLimiter: false, proximityAssist: true, lightAmplification: true,
     });
   });

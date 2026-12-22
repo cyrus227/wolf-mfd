@@ -137,10 +137,16 @@ export function CircleDial({ label, value, warnBelow, critBelow, subtext, classN
           const ux = Math.cos(rad);
           const uy = Math.sin(rad);
           return (
-            <line className="meter-tip"
-              x1={40 + (r - 4.5) * ux} y1={40 + (r - 4.5) * uy}
-              x2={40 + (r + 4.5) * ux} y2={40 + (r + 4.5) * uy}
-              stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+            <>
+              <line className="meter-tip-border"
+                x1={40 + (r - 4.5) * ux} y1={40 + (r - 4.5) * uy}
+                x2={40 + (r + 4.5) * ux} y2={40 + (r + 4.5) * uy}
+                stroke="#000000" strokeWidth="4" strokeLinecap="round" />
+              <line className="meter-tip"
+                x1={40 + (r - 4.5) * ux} y1={40 + (r - 4.5) * uy}
+                x2={40 + (r + 4.5) * ux} y2={40 + (r + 4.5) * uy}
+                stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+            </>
           );
         })()}
         <text x="40" y={subtext ? 34 : 38} textAnchor="middle" dominantBaseline="central"
@@ -200,9 +206,14 @@ export function ThermometerGauge({ label, value, min, max, color, className }: {
             fill={fillColor} />
         )}
         {ratio > 0 && (
-          <line className="meter-tip" x1="19.5" x2="27.5"
-            y1={tubeBottom - fillHeight} y2={tubeBottom - fillHeight}
-            stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+          <>
+            <line className="meter-tip-border" x1="19.5" x2="27.5"
+              y1={tubeBottom - fillHeight} y2={tubeBottom - fillHeight}
+              stroke="#000000" strokeWidth="3.8" strokeLinecap="round" />
+            <line className="meter-tip" x1="19.5" x2="27.5"
+              y1={tubeBottom - fillHeight} y2={tubeBottom - fillHeight}
+              stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+          </>
         )}
         <circle cx="23.5" cy="103" r="11" fill="var(--surface-recessed)"
           stroke="var(--hairline-strong)" />
@@ -251,10 +262,16 @@ export function EnvArcGauge({ label, value, unit, min, max, decimals = 0, crit =
           const ux = -Math.cos(rad);
           const uy = -Math.sin(rad);
           return (
-            <line className="meter-tip"
-              x1={42 + (r - 4.5) * ux} y1={46 + (r - 4.5) * uy}
-              x2={42 + (r + 4.5) * ux} y2={46 + (r + 4.5) * uy}
-              stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+            <>
+              <line className="meter-tip-border"
+                x1={42 + (r - 4.5) * ux} y1={46 + (r - 4.5) * uy}
+                x2={42 + (r + 4.5) * ux} y2={46 + (r + 4.5) * uy}
+                stroke="#000000" strokeWidth="4" strokeLinecap="round" />
+              <line className="meter-tip"
+                x1={42 + (r - 4.5) * ux} y1={46 + (r - 4.5) * uy}
+                x2={42 + (r + 4.5) * ux} y2={46 + (r + 4.5) * uy}
+                stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+            </>
           );
         })()}
         <text x="42" y="36" textAnchor="middle" dominantBaseline="central"

@@ -60,146 +60,153 @@ describe('TASK-010M1 proximity_warning speed threshold 100 m/s', () => {
   });
 });
 
-describe('TASK-010M1 proximity_warning 3-minute post-hit suppression', () => {
-  // Baseline at t=0, hit at t=10_000 (prox already major that frame),
-  // then prox frames through the suppression window. Firing at/after
-  // 190_000 still passes the existing 300 ms debounce.
+describe('TASK-010N proximity_warning 3-minute post-hit speed override', () => {
+  // TASK-010N inverted semantics: normally <=100 m/s suppresses, but
+  // for 3 minutes after a hit collision warning fires at ANY speed.
+  // Baseline t=0, hit t=10_000 at speedMps 30 with prox major.
   const runHit = (hit: (s: TelemetrySnapshot, now: number) => void) => {
     const engine = new AlertEngine();
     engine.evaluate(snap(undefined, 0), settings(), 0);
     const at = (now: number, over?: (s: TelemetrySnapshot, now: number) => void) =>
-      keys(engine.evaluate(snap((s) => { proxOn(s); over?.(s, now); }, now),
-        settings(), now));
-    expect(at(10_000, hit)).not.toContain('proximity_warning');
-    expect(at(10_500, hit)).not.toContain('proximity_warning');
-    expect(at(189_999, hit)).not.toContain('proximity_warning');
-    at(190_000, hit);
-    expect(at(190_300, hit)).toContain('proximity_warning');
+      keys(engine.evaluate(snap((s) => {
+        proxOn(s);
+        s.ship.speedMps = 30;
+        over?.(s, now);
+      }, now), settings(), now));
+    at(10_000, hit);
+    expect(at(10_300, hit)).toContain('proximity_warning');
+    expect(at(189_000, hit)).toContain('proximity_warning');
+    expect(at(190_000, hit)).not.toContain('proximity_warning');
+    expect(at(190_300, hit)).not.toContain('proximity_warning');
   };
 
-  it('hit annunciator major_on suppresses for 3 minutes', () => {
+  it('hit annunciator major_on enables low-speed warning for 3 min', () => {
     runHit((s, now) => {
-      // Lamp lit only on the hit frame itself.
       if (now === 10_000) s.ship.annunciators.hit = 'major_on';
     });
   });
 
-  it('overall shieldLevelPercent drop > 0.5 suppresses', () => {
+  it('overall shieldLevelPercent drop > 0.5 counts as hit', () => {
     runHit((s) => { s.ship.shieldLevelPercent = 97; });
   });
 
-  it('single shield face drop > 0.5 suppresses', () => {
+  it('single shield face drop > 0.5 counts as hit', () => {
     runHit((s) => { s.ship.shields = [99, 100, 100, 100]; });
   });
 
-  it('hullPercent drop > 0.5 suppresses', () => {
+  it('hullPercent drop > 0.5 counts as hit', () => {
     runHit((s) => { s.ship.hullPercent = 99; });
   });
 
-  it('same-frame hit suppresses a prox warning about to fire', () => {
+  it('same-frame hit enables low-speed warning after debounce', () => {
     const control = new AlertEngine();
-    control.evaluate(snap(proxOn, 0), settings(), 0);
-    expect(keys(control.evaluate(snap(proxOn, 400), settings(), 400)))
-      .toContain('proximity_warning');
+    const slow = (now: number) => snap((s) => {
+      proxOn(s);
+      s.ship.speedMps = 30;
+    }, now);
+    control.evaluate(slow(0), settings(), 0);
+    expect(keys(control.evaluate(slow(1000), settings(), 1000)))
+      .not.toContain('proximity_warning');
 
     const engine = new AlertEngine();
-    engine.evaluate(snap(proxOn, 0), settings(), 0);
-    expect(keys(engine.evaluate(snap((s) => {
+    engine.evaluate(snap(undefined, 0), settings(), 0);
+    engine.evaluate(snap((s) => {
       proxOn(s);
+      s.ship.speedMps = 30;
       s.ship.annunciators.hit = 'minor_flashing';
-    }, 400), settings(), 400))).not.toContain('proximity_warning');
+    }, 400), settings(), 400);
+    expect(keys(engine.evaluate(slow(700), settings(), 700)))
+      .toContain('proximity_warning');
   });
 
   it('shield drop in NAV or power-off is not a hit; 0.5 exactly neither', () => {
-    const nav = new AlertEngine();
-    nav.evaluate(snap(undefined, 0), settings(), 0);
-    const navFrame = (now: number) => snap((s) => {
-      proxOn(s);
+    const lowSpeed = (over: (s: TelemetrySnapshot) => void) => {
+      const engine = new AlertEngine();
+      engine.evaluate(snap(undefined, 0), settings(), 0);
+      const frame = (now: number) => snap((s) => {
+        proxOn(s);
+        s.ship.speedMps = 30;
+        over(s);
+      }, now);
+      engine.evaluate(frame(1000), settings(), 1000);
+      return keys(engine.evaluate(frame(2000), settings(), 2000));
+    };
+    expect(lowSpeed((s) => {
       s.ship.masterMode = 'NAVIGATION';
       s.ship.shields = [50, 50, 50, 50];
       s.ship.shieldLevelPercent = 50;
-    }, now);
-    nav.evaluate(navFrame(1000), settings(), 1000);
-    expect(keys(nav.evaluate(navFrame(2000), settings(), 2000)))
-      .toContain('proximity_warning');
-
-    const off = new AlertEngine();
-    off.evaluate(snap(undefined, 0), settings(), 0);
-    const offFrame = (now: number) => snap((s) => {
-      proxOn(s);
+    })).not.toContain('proximity_warning');
+    expect(lowSpeed((s) => {
       s.ship.annunciators.pwr = 'off';
       s.ship.shields = [50, 50, 50, 50];
       s.ship.shieldLevelPercent = 50;
-    }, now);
-    off.evaluate(offFrame(1000), settings(), 1000);
-    expect(keys(off.evaluate(offFrame(2000), settings(), 2000)))
-      .toContain('proximity_warning');
-
-    const exact = new AlertEngine();
-    exact.evaluate(snap(undefined, 0), settings(), 0);
-    const exactFrame = (now: number) => snap((s) => {
-      proxOn(s);
+    })).not.toContain('proximity_warning');
+    expect(lowSpeed((s) => {
       s.ship.shieldLevelPercent = 99.5;
       s.ship.hullPercent = 99.5;
-    }, now);
-    exact.evaluate(exactFrame(1000), settings(), 1000);
-    expect(keys(exact.evaluate(exactFrame(2000), settings(), 2000)))
-      .toContain('proximity_warning');
+    })).not.toContain('proximity_warning');
   });
 
-  it('QT travel start clears the suppression immediately', () => {
+  it('QT travel start clears the post-hit override immediately', () => {
     const engine = new AlertEngine();
     engine.evaluate(snap(undefined, 0), settings(), 0);
     const hitFrame = (now: number) => snap((s) => {
       proxOn(s);
+      s.ship.speedMps = 30;
       s.ship.hullPercent = 99;
     }, now);
     engine.evaluate(hitFrame(10_000), settings(), 10_000);
-    expect(keys(engine.evaluate(hitFrame(10_500), settings(), 10_500)))
-      .not.toContain('proximity_warning');
+    expect(keys(engine.evaluate(hitFrame(10_300), settings(), 10_300)))
+      .toContain('proximity_warning');
     const qtFrame = (state: string, eta: number | null, now: number) =>
       snap((s) => {
         proxOn(s);
+        s.ship.speedMps = 30;
         s.ship.hullPercent = 99;
         s.ship.masterMode = 'NAVIGATION';
         s.ship.quantumTravel = simQuantumTravel(state as never, {
           etaSeconds: eta, destinationName: 'Daymar',
         });
       }, now);
-    engine.evaluate(qtFrame('aligning', null, 11_000), settings(), 11_000);
-    engine.evaluate(qtFrame('traveling', 60, 12_000), settings(), 12_000);
+    engine.evaluate(qtFrame('aligning', null, 21_000), settings(), 21_000);
+    engine.evaluate(qtFrame('traveling', 60, 22_000), settings(), 22_000);
     expect(keys(engine.evaluate(
-      qtFrame('traveling', 59, 12_400), settings(), 12_400,
-    ))).toContain('proximity_warning');
+      qtFrame('traveling', 59, 22_400), settings(), 22_400,
+    ))).not.toContain('proximity_warning');
   });
 
-  it('reset() and ship change clear the suppression', () => {
+  it('reset() and ship change clear the post-hit override', () => {
+    const slow = (now: number, shipName = 'Cutlass Black') => snap((s) => {
+      proxOn(s);
+      s.ship.speedMps = 30;
+      s.shipName = shipName;
+    }, now);
     const reset = new AlertEngine();
     reset.evaluate(snap(undefined, 0), settings(), 0);
     reset.evaluate(snap((s) => {
       proxOn(s);
+      s.ship.speedMps = 30;
       s.ship.annunciators.hit = 'major_on';
     }, 10_000), settings(), 10_000);
     reset.reset();
-    reset.evaluate(snap(proxOn, 11_000), settings(), 11_000);
-    expect(keys(reset.evaluate(snap(proxOn, 11_400), settings(), 11_400)))
-      .toContain('proximity_warning');
+    reset.evaluate(slow(11_000), settings(), 11_000);
+    expect(keys(reset.evaluate(slow(11_400), settings(), 11_400)))
+      .not.toContain('proximity_warning');
 
     const changed = new AlertEngine();
     changed.evaluate(snap(undefined, 0), settings(), 0);
     changed.evaluate(snap((s) => {
       proxOn(s);
+      s.ship.speedMps = 30;
       s.ship.annunciators.hit = 'major_on';
     }, 10_000), settings(), 10_000);
-    const otherShip = (now: number) => snap((s) => {
-      proxOn(s);
-      s.shipName = 'Constellation Taurus';
-    }, now);
-    changed.evaluate(otherShip(11_000), settings(), 11_000);
-    expect(keys(changed.evaluate(otherShip(11_400), settings(), 11_400)))
-      .toContain('proximity_warning');
+    changed.evaluate(slow(11_000, 'Constellation Taurus'), settings(), 11_000);
+    expect(keys(changed.evaluate(
+      slow(11_400, 'Constellation Taurus'), settings(), 11_400,
+    ))).not.toContain('proximity_warning');
   });
 });
+
 
 describe('TASK-010M1 QT ETA and countdown skip rules', () => {
   const qtEngine = () => {

@@ -99,6 +99,9 @@ describe('TASK-010M2B topbar & tab row', () => {
     expect(app).toContain('className="tabs-right"');
     expect(app).toContain('className="topbar-auec"');
     expect(app).toContain('aUEC {formatCompactAuec(snap.walletAuec)}');
+    // TASK-010N: aUEC left of controls so right tabs sit flush right.
+    expect(app.indexOf('className="topbar-auec"'))
+      .toBeLessThan(app.indexOf('tabs.slice(4).map(tabButton)'));
     // Tab definition order: left auto/ship/suit/recorder, then
     // controls/website/settings on the right.
     const tabOrder = [

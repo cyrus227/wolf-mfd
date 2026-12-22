@@ -147,6 +147,11 @@ export function parseGameLogLine(
   const mission = parseMissionLogLine(line, now, loc);
   if (mission) return mission;
 
+  // 玩家死亡：<Actor Death> 優先於泛用 CActor::Kill 分支（同行可能
+  // 同時含兩者，死亡不得被擊殺事件吞掉）。
+  if (/<Actor Death>/i.test(line)) {
+    return { id: uid(now), timestamp: now, type: 'DEATH', title: '死亡事件（Game.log）', detail: line.slice(0, 160) };
+  }
   // 擊殺 / 被擊殺：CActor::Kill（欄位格式隨版本不同，保守擷取引號內名稱）
   if (/CActor::Kill/.test(line)) {
     const names = quoted(line);
