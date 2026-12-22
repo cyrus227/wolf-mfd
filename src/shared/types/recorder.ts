@@ -70,6 +70,8 @@ export interface FlightSession {
   hourlyEarnings: HourlyEarning[];
   /** TASK-010S3: accumulated in-game (connected+ungated) time; paused otherwise. */
   activeDurationMs?: number;
+  /** TASK-010S3: true while the active timer is paused. */
+  paused?: boolean;
   maxSpeedMps: number;
   maxG: number;
   alertCount: number;

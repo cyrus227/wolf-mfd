@@ -75,7 +75,9 @@ export function computeHourlyEarnings(
   for (let i = 1; i <= fullHours; i++) {
     const startedAt = session.startedAt + (i - 1) * HOUR_MS;
     const endedAt = session.startedAt + i * HOUR_MS;
-    const startAuec = balanceAtActive(session, (i - 1) * HOUR_MS, startedAt);
+    // Hour 1 starts at startAuec directly: income at active 0 counts.
+    const startAuec = i === 1 ? session.startAuec
+      : balanceAtActive(session, (i - 1) * HOUR_MS, startedAt);
     const endAuec = balanceAtActive(session, i * HOUR_MS, endedAt);
     out.push({
       index: i, startedAt, endedAt, startAuec, endAuec,
@@ -105,6 +107,7 @@ export function normalizeSession(session: FlightSession): FlightSession {
   return {
     ...session,
     hourlyEarnings: Array.isArray(session.hourlyEarnings) ? session.hourlyEarnings : [],
+    paused: session.paused !== false,
     activeDurationMs: typeof session.activeDurationMs === 'number'
       && Number.isFinite(session.activeDurationMs) && session.activeDurationMs >= 0
       ? session.activeDurationMs
@@ -157,7 +160,7 @@ export class SessionRecorder {
     this.current = {
       id: uid(now), startedAt: now, endedAt: null, shipName,
       startAuec: auec, endAuec: auec, netAuec: null, auecPerHour: null, hourlyEarnings: [],
-      activeDurationMs: 0,
+      activeDurationMs: 0, paused: true,
       maxSpeedMps: 0, maxG: 0, alertCount: 0, events: [], runs: [],
       lastLocation: null, locationsVisited: [], lastContractTitle: null,
       shardLabel: null, minServerFps: null,
@@ -169,7 +172,9 @@ export class SessionRecorder {
   }
 
   restore(session: FlightSession): void {
-    this.current = { ...normalizeSession(session), recovered: true, endedAt: null };
+    this.current = {
+      ...normalizeSession(session), recovered: true, endedAt: null, paused: true,
+    };
     this.lastAuec = session.endAuec;
     this.lastActiveSnapshotAt = null; // restored paused
     const openRun = session.runs.find((r) => r.endedAt === null);
@@ -185,18 +190,18 @@ export class SessionRecorder {
   /** Pause marker: next active snapshot starts a fresh interval. */
   pauseActive(): void {
     this.lastActiveSnapshotAt = null;
+    if (this.current) this.current.paused = true;
   }
 
   /** 每個 snapshot 更新統計；aUEC 變動時自動寫入收支時間軸。 */
   update(snapshot: TelemetrySnapshot): void {
     if (!this.current) this.start(snapshot.timestamp, snapshot.shipName, snapshot.walletAuec);
     const s = this.current!;
-    // TASK-010S3: active time only while connected+ungated (simulator
-    // snapshots in unit tests represent active play; runtime never
-    // forwards simulator snapshots here).
-    const active = !isTelemetryGated(snapshot)
-      && (snapshot.source !== 'grpc' || snapshot.connected);
+    // TASK-010S3: active time only while live gRPC connected+ungated.
+    const active = snapshot.source === 'grpc' && snapshot.connected
+      && !isTelemetryGated(snapshot);
     if (active) {
+      s.paused = false;
       if (this.lastActiveSnapshotAt !== null) {
         this.addActiveTime(snapshot.timestamp - this.lastActiveSnapshotAt);
       }
@@ -275,6 +280,8 @@ export class SessionRecorder {
         prev.auecDelta = prev.auecDelta! + event.auecDelta;
         prev.auecBalance = event.auecBalance ?? prev.auecBalance;
         prev.updatedAt = event.timestamp;
+        prev.timestamp = event.timestamp;
+        prev.activeDurationMs = event.activeDurationMs ?? prev.activeDurationMs;
         prev.title = prev.auecDelta > 0
           ? `aUEC 收入 +${Math.round(prev.auecDelta).toLocaleString('en-US')}`
           : `aUEC 支出 ${Math.round(prev.auecDelta).toLocaleString('en-US')}`;
@@ -283,6 +290,14 @@ export class SessionRecorder {
           prev.label = event.label;
           prev.missionName = event.missionName ?? prev.missionName;
           prev.missionId = event.missionId ?? prev.missionId;
+        }
+        if ((!prev.label || prev.label === '未分類') && prev.auecDelta > 0) {
+          const mission = this.matchMission(event.timestamp, prev.auecDelta);
+          if (mission) {
+            prev.label = mission.name;
+            prev.missionName = mission.name;
+            prev.missionId = mission.missionId ?? prev.missionId;
+          }
         }
         return;
       }
@@ -378,6 +393,7 @@ export class SessionRecorder {
   finish(now = Date.now()): FlightSession | null {
     if (!this.current) return null;
     if (this.activeRun) this.endRun(now);
+    this.current.paused = true;
     const done = finalizeSession(this.current, now);
     this.current = null;
     this.lastActiveSnapshotAt = null;

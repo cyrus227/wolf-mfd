@@ -97,7 +97,7 @@ export function RecorderView({
         {cur ? (
           <div className="kpi-grid">
             {[
-              ['時長（遊戲中）', fmtDuration(cur.activeDurationMs ?? 0)],
+              ['時長（遊戲中）', `${fmtDuration(cur.activeDurationMs ?? 0)}${cur.paused ? ' 已暫停' : ''}`],
               ['飛船', cur.shipName ?? '--'],
               ['目前 aUEC 餘額', fmtAuec(state.snapshot.walletAuec)],
               ['本航段淨收支', signed(cur.netAuec)],
@@ -146,6 +146,12 @@ export function RecorderView({
     'hourly-earnings': (
       <section className="panel">
         <h2>每小時結算 HOURLY EARNINGS</h2>
+        {cur && (
+          <p className="note">
+            本小時累計：{fmtDuration((cur.activeDurationMs ?? 0) % 3_600_000)} / 60:00
+            {cur.paused ? '（已暫停）' : ''}
+          </p>
+        )}
         {cur && cur.hourlyEarnings && cur.hourlyEarnings.length > 0 ? (
           <table className="data-table">
             <thead><tr><th>小時</th><th>時段</th><th>淨收支 aUEC/hr</th></tr></thead>

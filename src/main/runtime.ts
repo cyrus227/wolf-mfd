@@ -120,8 +120,6 @@ export class WolfRuntime {
   // it (with the seat role) until the next tick consumes it.
   private pendingActorLeftSeat = false;
   private pendingActorLeftSeatRole: string | null = null;
-  // TASK-010S3: last tick that counted as active in-game time.
-  private lastActiveTickAt: number | null = null;
   private grpcStatusState: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   private gameLogPathState = '';
   private gameLogWatchingState = false;
@@ -227,7 +225,7 @@ export class WolfRuntime {
    */
   finishOnQuit(now = Date.now()): FlightSession | null {
     this.blackbox?.finalizeNow(now);
-    this.lastActiveTickAt = null;
+    this.recorder.pauseActive();
     if (this.recorder.current) {
       this.fileStore.flushCurrent(this.recorder.current);
     }
@@ -241,11 +239,10 @@ export class WolfRuntime {
       this.historyState = [done, ...this.historyState].slice(0, 200);
       this.fileStore.saveHistory(this.historyState);
     }
-    this.lastActiveTickAt = null;
+    const seed = this.lastSnapshotState?.source === 'grpc'
+      ? this.lastSnapshotState : null;
     const fresh = this.recorder.start(
-      now,
-      this.lastSnapshotState?.shipName ?? null,
-      this.lastSnapshotState?.walletAuec ?? null,
+      now, seed?.shipName ?? null, seed?.walletAuec ?? null,
     );
     this.fileStore.flushCurrent(fresh);
     this.broadcast(true);
@@ -630,7 +627,6 @@ export class WolfRuntime {
     // while live gRPC connected+ungated; any other tick pauses it.
     const activeNow = snap.source === 'grpc' && snap.connected && !gated;
     if (!activeNow) this.recorder.pauseActive();
-    this.lastActiveTickAt = activeNow ? now : null;
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
     if (snap.source !== 'simulator' && !gated) this.recorder.update(snap);
     if (snap.inShip === true) this.lastInShipAt = now;

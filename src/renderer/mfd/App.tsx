@@ -275,6 +275,7 @@ export function App() {
   }, [settingsHydrated, state.settings.onboardingDone]);
   const closeGuide = () => {
     guideManualRef.current = false;
+    guideAutoShownRef.current = true;
     setGuideOpen(false);
     setTourPanel(null);
     setTab('auto');
@@ -338,7 +339,7 @@ export function App() {
     || state.updater.state === 'needs-dependency-confirm';
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
   return (
-    <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>
+    <div className={`mfd-root${fitPage ? ' fit-mode' : ''}${guideOpen ? ' onboarding-active' : ''}`}>
       <MfdTooltipLayer />
       <header className="topbar">
         <div className="brand">

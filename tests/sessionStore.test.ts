@@ -7,7 +7,9 @@ import { emptySnapshot } from '../src/shared/types';
 
 function snapAt(now: number, auec: number) {
   const s = emptySnapshot(now);
-  s.source = 'simulator';
+  s.source = 'grpc';
+  s.connected = true;
+  s.gameState = 'IN_GAME';
   s.inShip = true;
   s.shipName = 'Cutlass Black';
   s.walletAuec = auec;

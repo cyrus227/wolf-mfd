@@ -8,10 +8,22 @@ export class SettingsStore {
     this.settings = this.load();
   }
   private load(): AppSettings {
+    let raw: string;
     try {
-      return mergeSettings(JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<AppSettings>);
+      raw = fs.readFileSync(this.file, 'utf8');
     } catch {
-      return mergeSettings(null);
+      return mergeSettings(null); // no file yet: fresh install
+    }
+    try {
+      return mergeSettings(JSON.parse(raw) as Partial<AppSettings>);
+    } catch {
+      // TASK-010S3: corrupt existing settings must not be silently
+      // clobbered (onboardingDone reset). Back it up, warn, and treat
+      // as an existing install so the guide does not reappear.
+      const backup = `${this.file}.corrupt-${Date.now()}.bak`;
+      try { fs.copyFileSync(this.file, backup); } catch { /* keep going */ }
+      console.warn(`[settings] corrupt settings file backed up to ${backup}`);
+      return mergeSettings({ onboardingDone: true });
     }
   }
   update(partial: Partial<AppSettings>): AppSettings {

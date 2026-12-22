@@ -89,11 +89,11 @@ export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
       raf = requestAnimationFrame(() => {
         el = document.querySelector(current.target);
         el?.classList.add('onboarding-highlight');
-        el?.scrollIntoView({ block: 'nearest' });
+        el?.scrollIntoView?.({ block: 'nearest' });
       });
     } else {
       el.classList.add('onboarding-highlight');
-      el.scrollIntoView({ block: 'nearest' });
+      el.scrollIntoView?.({ block: 'nearest' });
     }
     return () => {
       cancelAnimationFrame(raf);

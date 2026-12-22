@@ -61,7 +61,7 @@ describe('TASK-010S3 aUEC sliding-window merge', () => {
     expect(merged).toHaveLength(1);
     expect(merged[0].auecDelta).toBe(6000);
     expect(merged[0].updatedAt).toBe(100_000);
-    expect(merged[0].timestamp).toBe(0);
+    expect(merged[0].timestamp).toBe(100_000);
   });
 
   it('exactly 60s merges; 60s+1ms does not', () => {
@@ -254,5 +254,117 @@ describe('TASK-010S3 onboarding 5 steps', () => {
     expect(app).toContain('onStepChange');
     expect(app).toContain('setTab(step.tab)');
     expect(app).toContain('tourPanel={guideOpen ? tourPanel : null}');
+  });
+});
+
+describe('TASK-010S3 review round 1', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true });
+  });
+
+  it('paused flag lifecycle + RecorderView paused/progress UI', () => {
+    const rec = new SessionRecorder();
+    rec.start(0, null, 100000);
+    expect(rec.current!.paused).toBe(true);
+    rec.update(grpcSnap(0, (s) => { s.walletAuec = 100000; }));
+    expect(rec.current!.paused).toBe(false);
+    rec.pauseActive();
+    expect(rec.current!.paused).toBe(true);
+    const view = read('src/renderer/mfd/RecorderView.tsx');
+    expect(view).toContain('已暫停');
+    expect(view).toContain('本小時累計：');
+    expect(view).toContain('/ 60:00');
+    expect(view).toContain('(cur.activeDurationMs ?? 0) % 3_600_000');
+  });
+
+  it('simulator/none snapshots never count active time', () => {
+    const rec = new SessionRecorder();
+    rec.start(0, null, 0);
+    const sim = grpcSnap(0); sim.source = 'simulator';
+    rec.update(sim);
+    const sim2 = grpcSnap(600_000); sim2.source = 'simulator';
+    rec.update(sim2);
+    expect(rec.current!.activeDurationMs).toBe(0);
+    expect(rec.current!.paused).toBe(true);
+  });
+
+  it('Hour-1 income at activeDurationMs 0 counts in net', () => {
+    const rec = new SessionRecorder();
+    rec.start(0, null, 100000);
+    rec.update(grpcSnap(0, (s) => { s.walletAuec = 160000; }));
+    rec.addActiveTime(3_600_000);
+    const hourly = computeHourlyEarnings(rec.current!, 3_600_000);
+    expect(hourly).toHaveLength(1);
+    expect(hourly[0].startAuec).toBe(100000);
+    expect(hourly[0].netAuec).toBe(60000);
+  });
+
+  it('merge updates timestamp + activeDurationMs', () => {
+    const rec = new SessionRecorder();
+    rec.start(0, null, 0);
+    rec.addEvent({
+      id: 'a', timestamp: 0, type: 'AUEC_CHANGE', title: 'x',
+      auecDelta: 100, label: '未分類', activeDurationMs: 0,
+    });
+    rec.addEvent({
+      id: 'b', timestamp: 30_000, type: 'AUEC_CHANGE', title: 'x',
+      auecDelta: 200, label: '未分類', activeDurationMs: 30_000,
+    });
+    const ev = rec.current!.events[0];
+    expect(ev.auecDelta).toBe(300);
+    expect(ev.timestamp).toBe(30_000);
+    expect(ev.updatedAt).toBe(30_000);
+    expect(ev.activeDurationMs).toBe(30_000);
+  });
+
+  it('newSession while simulator active does not seed sim ship/wallet', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wolf-task010s3r-'));
+    dirs.push(dir);
+    const blackbox = new BlackBoxRecorder(path.join(dir, 'blackbox'));
+    blackbox.loadExisting();
+    const runtime = new WolfRuntime({
+      userDataDir: dir,
+      customAudioDir: path.join(dir, 'custom-audio'),
+      settingsStore: new SettingsStore(path.join(dir, 'settings.json')),
+      shipDataStore: new ShipDataStore(path.join(dir, 'ship-data.json')),
+      fileStore: new SessionFileStore(path.join(dir, 'sessions')),
+      blackbox,
+    });
+    runtime.initHistoryAndSession(1_700_000_000_000);
+    runtime.setSimulatorScenario('ship-flight' as never);
+    runtime.tick(1_700_000_000_000);
+    const fresh = runtime.newSession(1_700_000_060_000);
+    expect(fresh.shipName).toBeNull();
+    expect(fresh.startAuec).toBeNull();
+    expect(fresh.paused).toBe(true);
+  });
+
+  it('settingsStore corrupt file: backed up, onboardingDone kept true', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wolf-settings-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'settings.json');
+    fs.writeFileSync(file, '{corrupt json', 'utf8');
+    const store = new SettingsStore(file);
+    expect(store.settings.onboardingDone).toBe(true);
+    const backups = fs.readdirSync(dir)
+      .filter((f) => f.includes('.corrupt-'));
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8'))
+      .toBe('{corrupt json');
+    // Background update does not reset onboardingDone.
+    store.update({ voiceVolume: 0.5 });
+    expect(store.settings.onboardingDone).toBe(true);
+  });
+
+  it('closeGuide race guard + scrollIntoView guard + css stacking', () => {
+    const app = read('src/renderer/mfd/App.tsx');
+    expect(app).toContain('guideAutoShownRef.current = true');
+    expect(app).toContain('onboarding-active');
+    const guide = read('src/renderer/mfd/OnboardingGuide.tsx');
+    expect(guide).toContain('scrollIntoView?.');
+    const css = read('src/renderer/styles/wolf.css');
+    expect(css).toContain('.mfd-root.onboarding-active .content');
+    expect(css).toContain('z-index: auto');
   });
 });
