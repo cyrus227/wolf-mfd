@@ -21,6 +21,10 @@ export interface ActivityEvent {
   label?: string;
   /** 使用者手動編輯過標籤後，自動關聯不再覆寫。 */
   labelEdited?: boolean;
+  /** TASK-010S3: last merge time for AUEC_CHANGE sliding window. */
+  updatedAt?: number;
+  /** TASK-010S3: session activeDurationMs when this event landed. */
+  activeDurationMs?: number;
   /** Game.log 解析到的任務名（解析不到不填，不編造）。 */
   missionName?: string;
   /** Game.log 的 MissionId / 合約 ID（若有）。 */
@@ -64,6 +68,8 @@ export interface FlightSession {
   auecPerHour: Nullable<number>;
   /** 每小時結算歷史（每滿 1 小時一筆）。 */
   hourlyEarnings: HourlyEarning[];
+  /** TASK-010S3: accumulated in-game (connected+ungated) time; paused otherwise. */
+  activeDurationMs?: number;
   maxSpeedMps: number;
   maxG: number;
   alertCount: number;

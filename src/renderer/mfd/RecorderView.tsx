@@ -97,7 +97,7 @@ export function RecorderView({
         {cur ? (
           <div className="kpi-grid">
             {[
-              ['時長', fmtDuration(now - cur.startedAt)],
+              ['時長（遊戲中）', fmtDuration(cur.activeDurationMs ?? 0)],
               ['飛船', cur.shipName ?? '--'],
               ['目前 aUEC 餘額', fmtAuec(state.snapshot.walletAuec)],
               ['本航段淨收支', signed(cur.netAuec)],
@@ -125,6 +125,7 @@ export function RecorderView({
           </p>
         )}
         <div className="action-row">
+          <button className="btn" onClick={() => void window.mfdApi?.newSession()}>結束並開新場次</button>
           <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> 匯出 JSON</button>
           <button className="btn" onClick={() => void doExport('csv')}><Download size={14} /> 匯出 CSV</button>
           <span className="note">每 {state.settings.autoFlushSeconds} 秒自動存檔（atomic write），30K／當機後啟動自動恢復。</span>
@@ -200,7 +201,7 @@ export function RecorderView({
     history: (
       <section className="panel">
         <h2>歷史航段 HISTORY</h2>
-        {state.sessions.length === 0 ? <p className="note">尚無歷史航段（結束程式時自動封存目前航段）。</p> : (
+        {state.sessions.length === 0 ? <p className="note">尚無歷史航段（「結束並開新場次」封存目前航段；關閉程式只暫停、重開續計）。</p> : (
           <table className="data-table">
             <thead><tr><th>開始</th><th>飛船</th><th>淨收支</th><th>aUEC/hr</th><th>事件</th><th /></tr></thead>
             <tbody>

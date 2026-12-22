@@ -17,6 +17,7 @@ export interface MfdApi {
   simulatorEvent(kind: 'auec-gain' | 'auec-spend' | 'kill' | 'vehicle-destroy' | 'mission-complete'): Promise<void>;
   startRun(name: string): Promise<void>;
   endRun(): Promise<void>;
+  newSession(): Promise<void>;
   exportSessions(format: 'json' | 'csv'): Promise<string>;
   deleteSession(id: string): Promise<void>;
   updateEventLabel(sessionId: string, eventId: string, label: string): Promise<boolean>;
@@ -64,6 +65,7 @@ const api: MfdApi = {
   simulatorEvent: (kind) => ipcRenderer.invoke('simulator:event', kind),
   startRun: (name) => ipcRenderer.invoke('recorder:startRun', name),
   endRun: () => ipcRenderer.invoke('recorder:endRun'),
+  newSession: () => ipcRenderer.invoke('recorder:newSession'),
   exportSessions: (format) => ipcRenderer.invoke('recorder:export', format),
   deleteSession: (id) => ipcRenderer.invoke('recorder:delete', id),
   updateEventLabel: (sessionId, eventId, label) => ipcRenderer.invoke('recorder:updateEventLabel', sessionId, eventId, label),

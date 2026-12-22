@@ -62,12 +62,14 @@ export const SETTINGS_PANEL_KEYWORDS: Record<SettingsPanelId, string[]> = {
 };
 
 export function SettingsView({
-  state, update, onStartGuide = () => undefined,
+  state, update, onStartGuide = () => undefined, tourPanel = null,
 }: {
   state: AppState;
   update: (partial: Partial<AppSettings>) => void;
   /** Reopen the onboarding guide (TASK-010Q); optional for SSR tests. */
   onStartGuide?: () => void;
+  /** TASK-010S3: onboarding expands this panel; null = user state. */
+  tourPanel?: SettingsPanelId | null;
 }) {
   const s = state.settings;
   // 6 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
@@ -95,7 +97,9 @@ export function SettingsView({
   const panel = (id: SettingsPanelId) => ({
     // Searching auto-expands matching panels; clearing restores the
     // user's own open/closed state untouched.
-    open: hasQuery ? panelMatches(id) : openPanels[id],
+    open: hasQuery ? panelMatches(id)
+      : tourPanel !== null ? tourPanel === id || openPanels[id]
+      : openPanels[id],
     onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
   });
   const setAllPanels = (open: boolean) => setOpenPanels({
@@ -151,8 +155,10 @@ export function SettingsView({
       )}
 
       {panelMatches('voice') && (
-        <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir}
-          update={update} voicePanel={panel('voice')} searchQuery={query} />
+        <div data-tour="panel-voice">
+          <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir}
+            update={update} voicePanel={panel('voice')} searchQuery={query} />
+        </div>
       )}
 
       {(panelMatches('thresholds') || panelMatches('shipData')) && (
@@ -162,7 +168,7 @@ export function SettingsView({
       )}
 
       {panelMatches('window') && (
-      <CollapsiblePanel title="視窗 / 疊加層 / 系統列" {...panel('window')}>
+      <CollapsiblePanel title="視窗 / 疊加層 / 系統列" dataTour="panel-window" {...panel('window')}>
         <div className="setting-row">
           <label>主螢幕關鍵警告疊加層 <HelpTip text="僅 CRITICAL 顯示、點擊穿透、不搶焦點；需遊戲 Borderless。Ctrl+Shift+T 測試。副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。" /></label>
           <input type="checkbox" checked={s.overlayEnabled} onChange={(e) => update({ overlayEnabled: e.target.checked })} />
@@ -206,10 +212,12 @@ export function SettingsView({
       )}
 
       {panelMatches('connection') && (
-        <ConnectionSection settings={s} connection={state.connection}
-          localization={state.localization} snapshot={state.snapshot} update={update}
-          actionsState={state.actionsState}
-          connectionPanel={panel('connection')} />
+        <div data-tour="panel-connection">
+          <ConnectionSection settings={s} connection={state.connection}
+            localization={state.localization} snapshot={state.snapshot} update={update}
+            actionsState={state.actionsState}
+            connectionPanel={panel('connection')} />
+        </div>
       )}
     </div>
   );

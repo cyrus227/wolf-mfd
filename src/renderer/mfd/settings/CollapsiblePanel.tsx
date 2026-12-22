@@ -8,12 +8,14 @@ export interface PanelControl {
   onToggle: () => void;
 }
 
-export function CollapsiblePanel({ title, open, onToggle, children }: PanelControl & {
+export function CollapsiblePanel({ title, open, onToggle, dataTour, children }: PanelControl & {
   title: string;
+  /** TASK-010S3: onboarding highlight target. */
+  dataTour?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="panel">
+    <section className="panel" data-tour={dataTour}>
       <button type="button" className="panel-toggle" aria-expanded={open} onClick={onToggle}>
         <h2>{title}</h2>
         <ChevronDown size={16} aria-hidden="true"
