@@ -4,12 +4,17 @@ import { AppSettings, EXPERIMENTAL_CUES, VOICE_CUES } from '../../../shared/type
 import { voiceEngine } from '../../audio/wolfVoiceEngine';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
+import { fuzzyMatch } from '../../../shared/fuzzySearch';
 
-export function VoiceSection({ settings, customAudioDir, update, voicePanel }: {
+export function VoiceSection({
+  settings, customAudioDir, update, voicePanel, searchQuery = '',
+}: {
   settings: AppSettings;
   customAudioDir: string;
   update: (partial: Partial<AppSettings>) => void;
   voicePanel: PanelControl;
+  /** Settings fuzzy search (TASK-010Q); empty = show every cue. */
+  searchQuery?: string;
 }) {
   const s = settings;
   const [enVoices, setEnVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -23,6 +28,9 @@ export function VoiceSection({ settings, customAudioDir, update, voicePanel }: {
     return () => { alive = false; };
   }, []);
   const categories = [...new Set(VOICE_CUES.map((c) => c.categoryZh))];
+  const visibleCues = VOICE_CUES.filter((cue) => fuzzyMatch(searchQuery, [
+    cue.labelZh, cue.key, cue.categoryZh, cue.speechEn,
+  ]));
   return (
     <>
       <CollapsiblePanel title="語音警告 VOICE" {...voicePanel}>
@@ -81,11 +89,13 @@ export function VoiceSection({ settings, customAudioDir, update, voicePanel }: {
             <FolderOpen size={14} /> 開啟資料夾
           </button>
         </div>
-        {categories.map((cat) => (
+        {categories
+          .filter((cat) => visibleCues.some((c) => c.categoryZh === cat))
+          .map((cat) => (
           <div key={cat} className="cue-category">
             <div className="label cue-category-label">{cat}</div>
             <div className="cue-grid">
-              {VOICE_CUES.filter((c) => c.categoryZh === cat).map((cue) => {
+              {visibleCues.filter((c) => c.categoryZh === cat).map((cue) => {
                 const cueTitle = EXPERIMENTAL_CUES.has(cue.key)
                   ? `${cue.key} — Experimental（實驗性功能，可能誤報）`
                   : cue.key;

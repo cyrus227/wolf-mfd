@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AppSettings, AppState, MARK_MOMENT_HOTKEY_PRESETS, SIMULATOR_SCENARIOS, SimulatorScenario,
+  AppSettings, AppState, MARK_MOMENT_HOTKEY_PRESETS, SIMULATOR_SCENARIOS,
+  SimulatorScenario, VOICE_CUES,
 } from '../../shared/types';
+import { fuzzyMatch } from '../../shared/fuzzySearch';
 import { UpdaterDebugSection } from './settings/UpdaterDebugSection';
 import { VoiceSection } from './settings/VoiceSection';
 import { ThresholdsShipSection } from './settings/ThresholdsShipSection';
@@ -11,13 +13,61 @@ import { HelpTip } from './settings/HelpTip';
 
 // TASK-010J2B: 6 panels (Debug + Simulator merged); updater lives in
 // the title-bar version badge popup.
-type SettingsPanelId =
+export type SettingsPanelId =
   | 'debug' | 'voice'
   | 'thresholds' | 'shipData' | 'window' | 'connection';
 
-export function SettingsView({ state, update }: {
+/**
+ * Bilingual search keywords per Settings panel (TASK-010Q). The voice
+ * panel also matches every cue's label/key/category/spoken line, so
+ * searching a cue name opens Voice and filters its rows.
+ */
+export const SETTINGS_PANEL_KEYWORDS: Record<SettingsPanelId, string[]> = {
+  debug: [
+    'debug', 'simulator scenario', 'updater', 'update', 'version', 'export',
+    '除錯', '模擬器', '模擬情境', '更新', '版本', '匯出除錯資訊',
+  ],
+  voice: [
+    'voice', 'audio', 'sound', 'volume', 'chime', 'mute', 'custom-audio',
+    'speech', 'tts', 'combat focus',
+    '語音', '語音警告', '音量', '提示音', '靜音', '自訂語音', '戰鬥專注',
+    '試聽', '濾波',
+    ...VOICE_CUES.flatMap((cue) => [
+      cue.labelZh, cue.key, cue.categoryZh, cue.speechEn,
+    ]),
+  ],
+  thresholds: [
+    'threshold', 'thresholds', 'shield', 'hull', 'fuel', 'oxygen',
+    'hydration', 'nutrition', 'radiation', 'temperature', 'health', 'gpws',
+    'per-ship', 'profile',
+    '警報門檻', '門檻', '護盾', '船體', '燃料', '氧氣', '水分', '食物',
+    '輻射', '失溫', '過熱', '血量', '起落架', '下墜率', '跨船型', '專屬門檻',
+  ],
+  shipData: [
+    'ship data', 'dataset', 'braking', 'deceleration', 'ship override',
+    '艦船資料集', '資料集', '煞車模型', '煞車', '船型覆寫', '船型',
+  ],
+  window: [
+    'window', 'overlay', 'tray', 'vignette', 'spotlight', 'hotkey',
+    'mark moment', 'auto wake',
+    '視窗', '疊加層', '系統列', '邊緣光暈', '飛行階段聚焦', '快捷鍵',
+    '手動標記', '自動喚醒',
+  ],
+  connection: [
+    'connection', 'telemetry', 'grpc', 'passphrase', 'game.log', 'log',
+    'wizard', 'user.cfg', 'triggergameaction', 'actions', 'autosave',
+    '連線', '連線與日誌', '連線精靈', '日誌', '主機', '埠號', '駕駛艙控制',
+    '自動存檔', '啟用指南',
+  ],
+};
+
+export function SettingsView({
+  state, update, onStartGuide = () => undefined,
+}: {
   state: AppState;
   update: (partial: Partial<AppSettings>) => void;
+  /** Reopen the onboarding guide (TASK-010Q); optional for SSR tests. */
+  onStartGuide?: () => void;
 }) {
   const s = state.settings;
   // 6 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
@@ -36,8 +86,16 @@ export function SettingsView({ state, update }: {
       setOpenPanels((prev) => (prev.debug ? prev : { ...prev, debug: true }));
     }
   }, [simulatorActive]);
+  const [query, setQuery] = useState('');
+  const hasQuery = query.trim().length > 0;
+  const panelMatches = (id: SettingsPanelId) => !hasQuery
+    || fuzzyMatch(query, SETTINGS_PANEL_KEYWORDS[id]);
+  const anyPanelMatches = (Object.keys(SETTINGS_PANEL_KEYWORDS) as SettingsPanelId[])
+    .some((id) => panelMatches(id));
   const panel = (id: SettingsPanelId) => ({
-    open: openPanels[id],
+    // Searching auto-expands matching panels; clearing restores the
+    // user's own open/closed state untouched.
+    open: hasQuery ? panelMatches(id) : openPanels[id],
     onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
   });
   const setAllPanels = (open: boolean) => setOpenPanels({
@@ -47,10 +105,27 @@ export function SettingsView({ state, update }: {
   return (
     <div className="settings-page">
       <div className="settings-toolbar">
+        <span className="search-box">
+          <input type="text" className="search-input" value={query}
+            placeholder="搜尋設定或語音（中/英）..."
+            aria-label="搜尋設定或語音"
+            onChange={(e) => setQuery(e.target.value)} />
+          {query.length > 0 && (
+            <button type="button" className="search-clear" aria-label="清除搜尋"
+              onClick={() => setQuery('')}>
+              ×
+            </button>
+          )}
+        </span>
         <button type="button" className="btn" onClick={() => setAllPanels(true)}>全部展開</button>
         <button type="button" className="btn" onClick={() => setAllPanels(false)}>全部摺疊</button>
+        <button type="button" className="btn" onClick={onStartGuide}>使用引導</button>
       </div>
+      {hasQuery && !anyPanelMatches && (
+        <p className="search-empty" role="status">找不到符合的設定項目</p>
+      )}
 
+      {panelMatches('debug') && (
       <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug')}>
         <h3 className="settings-subheading">模擬器 SIMULATOR</h3>
         <div className="setting-row">
@@ -73,14 +148,20 @@ export function SettingsView({ state, update }: {
           <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
         )}
       </UpdaterDebugSection>
+      )}
 
-      <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir} update={update}
-        voicePanel={panel('voice')} />
+      {panelMatches('voice') && (
+        <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir}
+          update={update} voicePanel={panel('voice')} searchQuery={query} />
+      )}
 
-      <ThresholdsShipSection settings={s} shipName={state.snapshot.shipName}
-        shipData={state.shipData} update={update}
-        thresholdsPanel={panel('thresholds')} shipDataPanel={panel('shipData')} />
+      {(panelMatches('thresholds') || panelMatches('shipData')) && (
+        <ThresholdsShipSection settings={s} shipName={state.snapshot.shipName}
+          shipData={state.shipData} update={update}
+          thresholdsPanel={panel('thresholds')} shipDataPanel={panel('shipData')} />
+      )}
 
+      {panelMatches('window') && (
       <CollapsiblePanel title="視窗 / 疊加層 / 系統列" {...panel('window')}>
         <div className="setting-row">
           <label>主螢幕關鍵警告疊加層 <HelpTip text="僅 CRITICAL 顯示、點擊穿透、不搶焦點；需遊戲 Borderless。Ctrl+Shift+T 測試。副螢幕定位：啟動時自動選非主螢幕（單螢幕則開在主螢幕）。全域快捷鍵：Ctrl+Shift+M 靜音、Ctrl+Shift+F 戰鬥專注、Ctrl+Shift+T 測試疊加層。" /></label>
@@ -122,11 +203,14 @@ export function SettingsView({ state, update }: {
           </select>
         </div>
       </CollapsiblePanel>
+      )}
 
-      <ConnectionSection settings={s} connection={state.connection}
-        localization={state.localization} snapshot={state.snapshot} update={update}
-        actionsState={state.actionsState}
-        connectionPanel={panel('connection')} />
+      {panelMatches('connection') && (
+        <ConnectionSection settings={s} connection={state.connection}
+          localization={state.localization} snapshot={state.snapshot} update={update}
+          actionsState={state.actionsState}
+          connectionPanel={panel('connection')} />
+      )}
     </div>
   );
 }

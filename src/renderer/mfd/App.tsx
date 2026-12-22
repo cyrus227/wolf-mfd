@@ -15,6 +15,7 @@ import { shortenLocationName } from '../../shared/location';
 import { MfdTooltipLayer } from './MfdTooltip';
 import { RECORDER_GRID_LABELS, RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
+import { OnboardingGuide } from './OnboardingGuide';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
 import { WEBSITE_GRID_LABELS, WebsiteView } from './WebsiteView';
 import { CONTROLS_GRID_LABELS, ControlsView } from './ControlsView';
@@ -179,6 +180,16 @@ export function App() {
   const [updaterOpen, setUpdaterOpen] = useState(false);
   // TASK-010J：版面編輯模式預設鎖定，永不持久化為解鎖。
   const [editMode, setEditMode] = useState(false);
+  // TASK-010Q onboarding: auto-open once when onboardingDone is false;
+  // manual reopen from Settings is never auto-closed by the effect.
+  const [guideOpen, setGuideOpen] = useState(false);
+  // Returning users must not see a guide flash from fallback settings
+  // before the first IPC state hydrates; browser preview is hydrated.
+  const [settingsHydrated, setSettingsHydrated] = useState(
+    () => typeof window === 'undefined' || !window.mfdApi,
+  );
+  const guideAutoShownRef = useRef(false);
+  const guideManualRef = useRef(false);
   const orientation = useOrientationProfile();
   useEffect(() => {
     if (!updaterOpen) return;
@@ -218,6 +229,7 @@ export function App() {
     if (window.mfdApi) {
       const off = window.mfdApi.onState((next) => {
         qtEtaRef.current = next.snapshot.ship.quantumTravel?.etaSeconds ?? null;
+        setSettingsHydrated(true);
         setState(next);
         if (next.newAlerts.length && !isTelemetryGated(next.snapshot)) voiceEngine.enqueueAlerts(next.newAlerts, next.settings);
       });
@@ -241,6 +253,28 @@ export function App() {
   const update = (partial: Partial<AppSettings>) => {
     setState((prev) => ({ ...prev, settings: { ...prev.settings, ...partial } }));
     void window.mfdApi?.updateSettings(partial);
+  };
+
+  useEffect(() => {
+    if (!settingsHydrated) return;
+    if (state.settings.onboardingDone === true) {
+      if (!guideManualRef.current) setGuideOpen(false);
+      return;
+    }
+    if (!guideAutoShownRef.current) {
+      guideAutoShownRef.current = true;
+      setGuideOpen(true);
+    }
+  }, [settingsHydrated, state.settings.onboardingDone]);
+  const closeGuide = () => {
+    guideManualRef.current = false;
+    setGuideOpen(false);
+    update({ onboardingDone: true });
+  };
+  const startGuide = () => {
+    guideManualRef.current = true;
+    setTab('auto');
+    setGuideOpen(true);
   };
 
   const snap = state.snapshot;
@@ -285,6 +319,7 @@ export function App() {
     <button key={t.id} type="button"
       className={`tab-btn tab ${tab === t.id ? 'active' : ''}`}
       title={t.label} aria-label={t.label}
+      data-tour={t.id === 'settings' ? 'tab-settings' : undefined}
       onClick={() => switchTab(t.id)}>
       {t.icon}
     </button>
@@ -423,18 +458,20 @@ export function App() {
               role="img" aria-label="伺服器狀態" title={title} />
           );
         })()}
-        <button type="button" className="btn combat-focus-btn"
-          title="戰鬥專注" aria-label="戰鬥專注"
-          aria-pressed={state.settings.combatFocus}
-          style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
-          onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
-          <GunIcon />
-        </button>
-        <button type="button" className="btn mute-btn" title="靜音 Ctrl+Shift+M"
-          aria-label="靜音"
-          onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
-          {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-        </button>
+        <span className="topbar-focus-mute" data-tour="focus-mute">
+          <button type="button" className="btn combat-focus-btn"
+            title="戰鬥專注" aria-label="戰鬥專注"
+            aria-pressed={state.settings.combatFocus}
+            style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
+            onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
+            <GunIcon />
+          </button>
+          <button type="button" className="btn mute-btn" title="靜音 Ctrl+Shift+M"
+            aria-label="靜音"
+            onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
+            {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+        </span>
         <span className="topbar-right-cluster">
           {editMode && layoutEditable && (
             <GridEditTopbarControls
@@ -465,7 +502,7 @@ export function App() {
               })} />
           )}
           {layoutEditable && (
-            <button type="button"
+            <button type="button" data-tour="edit-lock"
               className={`btn grid-lock-btn${editMode ? ' active' : ''}`}
               aria-pressed={editMode}
               aria-label={editMode ? '鎖定版面' : '編輯版面'}
@@ -556,8 +593,11 @@ export function App() {
           <WebsiteView state={state} update={update} editMode={editMode}
             orientation={orientation} />
         )}
-        {effectiveTab === 'settings' && <SettingsView state={state} update={update} />}
+        {effectiveTab === 'settings' && (
+          <SettingsView state={state} update={update} onStartGuide={startGuide} />
+        )}
       </main>
+      {guideOpen && <OnboardingGuide onClose={closeGuide} />}
     </div>
   );
 }
