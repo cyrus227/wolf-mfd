@@ -39,7 +39,7 @@ brake_now.mp3,phrase,Brake now.
 blueprint_drop_reminder.mp3,phrase,Blueprint drop reminder. This contract can drop a blueprint you do not have.
 deploy_landing_gear.mp3,phrase,Deploy landing gear.
 proximity_warning.mp3,phrase,Collision alert.
-qt_spool_ready.mp3,phrase,Quantum systems ready.
+qt_spool_ready.mp3,phrase,Ready.
 eta.mp3,phrase,Estimated arrival
 engines.mp3,phrase,Engines.
 crimestat_gained.mp3,phrase,Crime stat increased.

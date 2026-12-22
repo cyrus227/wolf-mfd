@@ -10,7 +10,9 @@ import { Simulator } from '../../shared/simulator';
 import { defaultUpdateStatus } from '../../shared/updater';
 import { voiceEngine } from '../audio/wolfVoiceEngine';
 import { ShipMfdView } from './ShipMfdView';
-import { SuitHudView } from './SuitHudView';
+import { SuitHudView, formatCompactAuec } from './SuitHudView';
+import { shortenLocationName } from '../../shared/location';
+import { MfdTooltipLayer } from './MfdTooltip';
 import { RECORDER_GRID_LABELS, RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
@@ -268,15 +270,25 @@ export function App() {
   const editItems = resolvePageLayout(
     state.settings.layoutProfiles, orientation, editOuterPage,
   );
+  // Tab row (TASK-010M2B): left auto/ship/suit/recorder, right
+  // controls/website/settings + compact aUEC on the far right.
   const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
     { id: 'auto', label: 'AUTO', icon: <AutoTabIcon /> },
     { id: 'ship', label: 'SHIP MFD', icon: <Rocket size={16} /> },
     { id: 'suit', label: 'SUIT HUD', icon: <User size={16} /> },
-    { id: 'controls', label: '控制', icon: <SlidersHorizontal size={16} /> },
     { id: 'recorder', label: '飛行紀錄', icon: <History size={16} /> },
+    { id: 'controls', label: '控制', icon: <SlidersHorizontal size={16} /> },
     { id: 'website', label: '網站', icon: <Globe size={16} /> },
     { id: 'settings', label: '設定', icon: <SettingsIcon size={16} /> },
   ], []);
+  const tabButton = (t: (typeof tabs)[number]) => (
+    <button key={t.id} type="button"
+      className={`tab-btn tab ${tab === t.id ? 'active' : ''}`}
+      title={t.label} aria-label={t.label}
+      onClick={() => switchTab(t.id)}>
+      {t.icon}
+    </button>
+  );
 
   const switchTab = (id: Tab) => setTab(id);
   const hasUpdate = state.updater.state === 'available'
@@ -284,13 +296,14 @@ export function App() {
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
   return (
     <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>
+      <MfdTooltipLayer />
       <header className="topbar">
         <div className="brand">
           <img className="brand-mark" src={wolfIcon} alt="Wolf MFD" />
-          <div>
-            <h1>WOLF MFD <VersionBadge hasUpdate={hasUpdate} open={updaterOpen}
-              onToggle={() => setUpdaterOpen((v) => !v)} /></h1>
-            <small>TELEMETRY · STAR CITIZEN</small>
+          <div className="brand-text">
+            <h1>WOLF MFD</h1>
+            <VersionBadge hasUpdate={hasUpdate} open={updaterOpen}
+              onToggle={() => setUpdaterOpen((v) => !v)} />
           </div>
         </div>
         {updaterOpen && (
@@ -305,16 +318,30 @@ export function App() {
             <UpdaterPopupContent updater={state.updater} />
           </div>
         )}
-        {snap.source === 'grpc' && snap.connected ? (
-          <span className="conn-dot ok" role="img" aria-label="gRPC connected"
-            title={`${state.connection.grpcMessage} · ${snap.hz.toFixed(0)} Hz`} />
-        ) : snap.source === 'simulator' ? (
-          <span className="status-chip warn conn-sim" title="Simulator 模式"><b>SIM</b></span>
-        ) : (
-          <span className="status-chip warn conn-offline" title={state.connection.grpcMessage}>
-            <span className="conn-dot warn" /> <b>未連線</b>
-          </span>
-        )}
+        {(() => {
+          const connState = snap.source === 'grpc' && snap.connected
+            ? '已連線' : snap.source === 'simulator' ? 'Simulator 模式' : '未連線';
+          const sourceLabel = snap.source === 'grpc' ? 'gRPC'
+            : snap.source === 'simulator' ? 'Simulator' : 'Offline';
+          const connTitle = [
+            `狀態：${connState}`,
+            `來源：${sourceLabel}`,
+            ...(state.connection.grpcMessage
+              ? [state.connection.grpcMessage] : []),
+            `速率：${snap.hz.toFixed(0)} Hz`,
+            ...(snap.gameState ? [`遊戲狀態：${snap.gameState}`] : []),
+          ].join('\n');
+          return snap.source === 'grpc' && snap.connected ? (
+            <span className="conn-dot ok" role="img" aria-label="gRPC connected"
+              title={connTitle} />
+          ) : snap.source === 'simulator' ? (
+            <span className="status-chip warn conn-sim" title={connTitle}><b>SIM</b></span>
+          ) : (
+            <span className="status-chip warn conn-offline" title={connTitle}>
+              <span className="conn-dot warn" /> <b>未連線</b>
+            </span>
+          );
+        })()}
         {(() => {
           const zone = snap.zoneStatus;
           const zoneCls = zone.armistice === true ? ' zone-armistice'
@@ -326,15 +353,18 @@ export function App() {
           const info = snap.locationInfo;
           const hierarchyText = info && info.hierarchy.length
             ? info.hierarchy.join(' › ') : null;
-          const locText = hierarchyText
-            ? `目前位置：${hierarchyText}`
-            : snap.location ? `目前位置：${snap.location}` : '無位置資料';
           const jurisdictionText = info?.jurisdiction
             ? `管轄：${info.jurisdiction}` : '管轄：--';
+          const locTitle = [
+            snap.location ? `目前位置：${snap.location}` : '無位置資料',
+            ...(hierarchyText ? [`層級：${hierarchyText}`] : []),
+            jurisdictionText,
+            zoneText,
+          ].join('\n');
           return (
             <span className={`status-chip location-chip${zoneCls}`}
-              title={`${locText} · ${jurisdictionText} · ${zoneText}`}>
-              <MapPin size={12} /> <b>{snap.location ?? '--'}</b>
+              title={locTitle}>
+              <MapPin size={12} /> <b>{shortenLocationName(snap.location)}</b>
             </span>
           );
         })()}
@@ -357,10 +387,20 @@ export function App() {
               title={`伺服器降級 · Server FPS ${fpsText} · 封包遺失 ${lossText}%`} />
           );
         })()}
-        {(() => {
+        {!(editMode && layoutEditable) && (() => {
           const shard = parseShardDisplay(snap.shardName, snap.shardId);
-          const shardTitle = snap.shardName || snap.shardId
-            ? `${snap.shardName ?? ''}${snap.shardId ? ` · Shard ID: ${snap.shardId}` : ''}`
+          const hasShard = Boolean(snap.shardName || snap.shardId);
+          const debug = snap.debugInfo;
+          const shardTitle = hasShard
+            ? [
+              `區域：${shard.regionLabel ?? '--'}`,
+              ...(snap.shardName ? [`Shard：${snap.shardName}`] : []),
+              ...(snap.shardId ? [`Shard ID：${snap.shardId}`] : []),
+              ...(debug ? [
+                `Server FPS：${debug.serverFps !== null ? debug.serverFps.toFixed(1) : '--'}`,
+                `封包遺失：${debug.networkPacketLossPercent !== null ? `${debug.networkPacketLossPercent.toFixed(1)}%` : '--'}`,
+              ] : []),
+            ].join('\n')
             : '無 shard 資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
           return (
             <span className={`status-chip shard-chip${shard.regionLabel ? ' region-chip' : ''}`} title={shardTitle}>
@@ -368,12 +408,6 @@ export function App() {
             </span>
           );
         })()}
-        <button type="button" className="btn"
-          title="標記此刻：擷取前後 3 分鐘黑盒子紀錄（Simulator 模式不建立紀錄）"
-          onClick={() => void doMarkMoment()}>
-          <Bookmark size={14} /> {markFeedback
-            || (state.blackboxSummary.capturing ? '擷取中' : '標記')}
-        </button>
         <button type="button" className="btn combat-focus-btn"
           title="戰鬥專注" aria-label="戰鬥專注"
           aria-pressed={state.settings.combatFocus}
@@ -381,62 +415,78 @@ export function App() {
           onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
           <GunIcon />
         </button>
-        <button type="button" className="btn" title="靜音 Ctrl+Shift+M"
+        <button type="button" className="btn mute-btn" title="靜音 Ctrl+Shift+M"
+          aria-label="靜音"
           onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
           {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
         </button>
-        {layoutEditable && (
+        <span className="topbar-right-cluster">
+          {editMode && layoutEditable && (
+            <GridEditTopbarControls
+              hidden={editItems.filter((i) => i.hidden).map((i) => ({
+                id: i.id, label: editLabels[i.id] ?? i.id,
+                canRestore: restoreGridItem(
+                  editItems, i.id, getGridSpec(orientation, editOuterPage),
+                ).ok,
+              }))}
+              onRestore={(id) => {
+                const result = restoreGridItem(
+                  editItems, id, getGridSpec(orientation, editOuterPage),
+                );
+                if (result.ok) {
+                  update({
+                    layoutProfiles: withLayoutPage(
+                      state.settings.layoutProfiles, orientation,
+                      editOuterPage, result.items,
+                    ),
+                  });
+                }
+              }}
+              onReset={() => update({
+                layoutProfiles: resetLayoutPages(
+                  state.settings.layoutProfiles, orientation,
+                  editInnerPage ? [editOuterPage, editInnerPage] : [editOuterPage],
+                ),
+              })} />
+          )}
+          {layoutEditable && (
+            <button type="button"
+              className={`btn grid-lock-btn${editMode ? ' active' : ''}`}
+              aria-pressed={editMode}
+              aria-label={editMode ? '鎖定版面' : '編輯版面'}
+              title={editMode ? '鎖定版面' : '編輯版面（拖曳/調整大小）'}
+              onClick={() => setEditMode((v) => !v)}>
+              {editMode ? <Unlock size={14} /> : <Lock size={14} />}
+            </button>
+          )}
           <button type="button"
-            className={`btn grid-lock-btn${editMode ? ' active' : ''}`}
-            aria-pressed={editMode}
-            aria-label={editMode ? '鎖定版面' : '編輯版面'}
-            title={editMode ? '鎖定版面' : '編輯版面（拖曳/調整大小）'}
-            onClick={() => setEditMode((v) => !v)}>
-            {editMode ? <Unlock size={14} /> : <Lock size={14} />}
+            className={`btn mark-btn${state.blackboxSummary.capturing ? ' capturing' : ''}`}
+            aria-label="標記"
+            title={markFeedback
+              ? `標記：${markFeedback}`
+              : state.blackboxSummary.capturing
+                ? '標記：擷取中…'
+                : '標記此刻：擷取前後 3 分鐘黑盒子紀錄（Simulator 模式不建立紀錄）'}
+            onClick={() => void doMarkMoment()}>
+            <Bookmark size={14} />
           </button>
-        )}
-        {editMode && layoutEditable && (
-          <GridEditTopbarControls
-            hidden={editItems.filter((i) => i.hidden).map((i) => ({
-              id: i.id, label: editLabels[i.id] ?? i.id,
-              canRestore: restoreGridItem(
-                editItems, i.id, getGridSpec(orientation, editOuterPage),
-              ).ok,
-            }))}
-            onRestore={(id) => {
-              const result = restoreGridItem(
-                editItems, id, getGridSpec(orientation, editOuterPage),
-              );
-              if (result.ok) {
-                update({
-                  layoutProfiles: withLayoutPage(
-                    state.settings.layoutProfiles, orientation,
-                    editOuterPage, result.items,
-                  ),
-                });
-              }
-            }}
-            onReset={() => update({
-              layoutProfiles: resetLayoutPages(
-                state.settings.layoutProfiles, orientation,
-                editInnerPage ? [editOuterPage, editInnerPage] : [editOuterPage],
-              ),
-            })} />
-        )}
-        <span className="window-controls">
-          <button type="button" className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>
-          <button type="button" className="win-btn" title="最大化／還原" onClick={() => void window.mfdApi?.windowMaximizeToggle()}><Square size={12} /></button>
-          <button type="button" className="win-btn win-close" title="關閉（結束程式）" onClick={() => void window.mfdApi?.windowClose()}><X size={14} /></button>
+          <span className="window-controls">
+            <button type="button" className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>
+            <button type="button" className="win-btn" title="最大化／還原" onClick={() => void window.mfdApi?.windowMaximizeToggle()}><Square size={12} /></button>
+            <button type="button" className="win-btn win-close" title="關閉（結束程式）" onClick={() => void window.mfdApi?.windowClose()}><X size={14} /></button>
+          </span>
         </span>
         <nav className="tabs">
-          {tabs.map((t) => (
-            <button key={t.id} type="button"
-              className={`tab-btn tab ${tab === t.id ? 'active' : ''}`}
-              title={t.label} aria-label={t.label}
-              onClick={() => switchTab(t.id)}>
-              {t.icon}
-            </button>
-          ))}
+          <span className="tabs-left">{tabs.slice(0, 4).map(tabButton)}</span>
+          <span className="tabs-right">
+            {tabs.slice(4).map(tabButton)}
+            <span className="topbar-auec"
+              title={snap.walletAuec === null
+                ? 'aUEC --'
+                : `aUEC ${Math.round(snap.walletAuec).toLocaleString('en-US')}`}>
+              aUEC {formatCompactAuec(snap.walletAuec)}
+            </span>
+          </span>
         </nav>
       </header>
 

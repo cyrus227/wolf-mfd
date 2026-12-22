@@ -404,12 +404,6 @@ export function SuitHudView({
       <section className={`panel vitals-panel${spot('vitals')}`}>
         <h2 className="vitals-header">
           <span><Activity size={15} /> SUIT VITALS</span>
-          <span className="vitals-auec"
-            title={state.snapshot.walletAuec === null
-              ? 'aUEC --'
-              : `aUEC ${Math.round(state.snapshot.walletAuec).toLocaleString('en-US')}`}>
-            aUEC {formatCompactAuec(state.snapshot.walletAuec)}
-          </span>
         </h2>
         <div className="ecg-row">
           <EcgCanvas bpm={c.heartRateBpm} />

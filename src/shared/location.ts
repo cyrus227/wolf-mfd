@@ -104,3 +104,29 @@ export function parseZoneStatusLogLine(line: string): ZoneStatusPatch | null {
   if (/\bLeft\s+(?:the\s+)?Monitored\s+Space\b/i.test(line)) return { monitored: false };
   return null;
 }
+
+/**
+ * Short location display name for the topbar chip (TASK-010M2B).
+ * Long multi-word names collapse to initials + last word:
+ * "People's Service Station Alpha" -> "PSS Alpha",
+ * "Shubin Mining Facility SCD-1" -> "SMF SCD-1".
+ * Blank/null -> '--'; still-too-long results truncate with '…'.
+ */
+export function shortenLocationName(
+  name: string | null, maxLen = 18,
+): string {
+  if (!name || !name.trim()) return '--';
+  const trimmed = name.trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length >= 3) {
+    const initials = words.slice(0, -1).map((word) => {
+      const cleaned = word.replace(/['’]s$/i, '').replace(/[^A-Za-z0-9]/g, '');
+      return cleaned ? cleaned[0].toUpperCase() : '';
+    }).join('');
+    const shortened = `${initials} ${words[words.length - 1]}`.trim();
+    if (shortened.length <= maxLen) return shortened;
+    return `${shortened.slice(0, Math.max(0, maxLen - 1))}…`;
+  }
+  return `${trimmed.slice(0, Math.max(0, maxLen - 1))}…`;
+}

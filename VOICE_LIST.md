@@ -119,12 +119,12 @@ Pronunciation note: `vtol.mp3` is pronounced "Vee-tol" (/ˈviː.tɒl/), not spel
 | `blueprint_drop_reminder.mp3` | Blueprint drop reminder. This contract can drop a blueprint you do not have. |
 | `deploy_landing_gear.mp3` | Deploy landing gear. |
 | `proximity_warning.mp3` | Collision alert. |
-| `qt_spool_ready.mp3` | Quantum systems ready. |
+| `qt_spool_ready.mp3` | Ready. |
 | `eta.mp3` | Estimated arrival |
 | `engines.mp3` | Engines. |
 | `crimestat_gained.mp3` | Crime stat increased. |
 
-The `shield_face_down` cue composes direction + `shields` + `down` when a shield face drops to 0% (5.0 directional faces: front/rear/left/right; single-face bubble shields compose `shields` + `down`; unknown-letter faces carry no clips and are spoken by system TTS). The `qt_t_minus` cue composes modular clips once each at 30 s, 10 s, and 5/4/3/2/1 s before quantum arrival (any missing clip falls back to system TTS for the whole line). The `qt_spool_ready` clip fires once when quantum and spool both become ready, with the text "Quantum systems ready.". The `eta` clip is step one of the `qt_traveling` two-step ETA announcement; the live duration follows via system TTS. The `engines` clip fires for `engines_still_on` when leaving a landed ship whose engines are still running. The `contract_timeout_low` cue composes `contract_timeout` + `num_5`/`num_2` + `minutes` once each at 5 minutes and 2 minutes before a tracked contract times out, and `crimestat_gained` fires when CrimeStat increases. All cues in this file are default-on. There is no server-degraded voice cue.
+The `shield_face_down` cue composes direction + `shields` + `down` when a shield face drops to 0% (5.0 directional faces: front/rear/left/right; single-face bubble shields compose `shields` + `down`; unknown-letter faces carry no clips and are spoken by system TTS). The `qt_t_minus` cue composes modular clips once each at 30 s, 10 s, and 5/4/3/2/1 s before quantum arrival (any missing clip falls back to system TTS for the whole line). The `qt_spool_ready` clip fires once when quantum and spool both become ready, with the text "Ready.". The `eta` clip is step one of the `qt_traveling` two-step ETA announcement; the live duration follows via system TTS. The `engines` clip fires for `engines_still_on` when leaving a landed ship whose engines are still running. The `contract_timeout_low` cue composes `contract_timeout` + `num_5`/`num_2` + `minutes` once each at 5 minutes and 2 minutes before a tracked contract times out, and `crimestat_gained` fires when CrimeStat increases. All cues in this file are default-on. There is no server-degraded voice cue.
 
 ## Number fragments (29) + percent (1)
 

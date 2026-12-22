@@ -105,7 +105,9 @@ describe('item 2: compact aUEC in SuitHudView', () => {
     expect(formatCompactAuec(-1_234)).toBe('-1.23K');
   });
 
-  it('ShipMfdView has no aUEC; SuitHudView header shows compact + title', () => {
+  // TASK-010M2B: compact aUEC moved from Suit vitals header to the
+  // topbar tab row far right (full amount in title).
+  it('Ship/Suit views have no aUEC; App tab row shows compact + title', () => {
     const ship = render(React.createElement(ShipMfdView, {
       state: makeState((s) => { s.snapshot.walletAuec = 7_219_181; }),
     }));
@@ -114,9 +116,12 @@ describe('item 2: compact aUEC in SuitHudView', () => {
       state: makeState((s) => { s.snapshot.walletAuec = 7_219_181; }),
     }));
     expect(suit).toContain('SUIT VITALS');
-    expect(suit).toContain('aUEC 7.21M');
-    expect(suit).toContain('title="aUEC 7,219,181"');
-    expect(suit.indexOf('SUIT VITALS')).toBeLessThan(suit.indexOf('aUEC 7.21M'));
+    expect(suit).not.toContain('vitals-auec');
+    expect(suit).not.toContain('aUEC');
+    const app = read('src/renderer/mfd/App.tsx');
+    expect(app).toContain('className="topbar-auec"');
+    expect(app).toContain('aUEC {formatCompactAuec(snap.walletAuec)}');
+    expect(formatCompactAuec(7_219_181)).toBe('7.21M');
   });
 });
 
@@ -138,13 +143,17 @@ describe('item 3: icon-only topbar tabs + combat gun', () => {
     expect(app).toContain('<SettingsIcon size={16} />');
   });
 
-  it('combat focus gun immediately right of 標記, title/aria/pressed', () => {
-    const mark = app.indexOf(": '標記')}");
+  // TASK-010M2B order: shard -> combat gun -> mute -> right cluster
+  // (edit controls / lock / icon-only mark) -> window controls.
+  it('combat focus gun before mute, mark icon-only in right cluster', () => {
     const gun = app.indexOf('<GunIcon />');
     const mute = app.indexOf('title="靜音');
-    expect(mark).toBeGreaterThan(-1);
-    expect(gun).toBeGreaterThan(mark);
+    const mark = app.indexOf('mark-btn');
+    expect(gun).toBeGreaterThan(-1);
     expect(gun).toBeLessThan(mute);
+    expect(mark).toBeGreaterThan(mute);
+    expect(app).toContain('aria-label="標記"');
+    expect(app).not.toContain(": '標記')}");
     expect(app).toContain('title="戰鬥專注" aria-label="戰鬥專注"');
     expect(app).toContain('aria-pressed={state.settings.combatFocus}');
     expect(app).toContain('viewBox="0 0 24 24"');

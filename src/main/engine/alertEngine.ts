@@ -12,7 +12,7 @@ export { formatEtaDurationSpeech, formatEtaSpeech } from '../../shared/types';
 const COMBAT_KEYS = new Set<VoiceCueKey>([
   'shields_low', 'shields_critical', 'shield_face_down', 'hull_critical', 'pull_up', 'terrain',
   'sink_rate', 'missile_lock', 'high_g', 'oxygen_critical', 'health_low', 'brake_now',
-  'countermeasures_low', 'proximity_warning',
+  'countermeasures_low', 'proximity_warning', 'player_death',
 ]);
 
 interface RuleState {
@@ -159,6 +159,14 @@ export class AlertEngine {
   // engines_still_on：船上快取落地/引擎狀態，下船邊緣判定（下船幀船體資料已失效）。
   private lastLandedInShip: boolean | null = null;
   private lastEnginesOnInShip: boolean | null = null;
+  // TASK-010M2B 5s latch: seat-exit transition frames can carry
+  // protobuf-default false for isLanded/engines right before inShip
+  // flips false; remember when each was last truly true in-ship.
+  private lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+  private lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+  // TASK-010M2B: death voice timestamp (runtime notifyPlayerDeath);
+  // health_low suppressed for 10s so it never interrupts player_death.
+  private lastPlayerDeathAt = Number.NEGATIVE_INFINITY;
   private enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
   // TASK-010L: VTOL callout suppressed within 500 ms of a power action
   // (MFD PWR/THR button via notifyPowerAction, or telemetry-side
@@ -174,6 +182,11 @@ export class AlertEngine {
   // TASK-010M1: jump-start ETA captured once per jump (first traveling
   // frame with non-null etaSeconds) for short-jump countdown skips.
   private qtJumpEtaInitialized = false;
+
+  /** Player death voice fired (runtime): suppress health_low 10s. */
+  notifyPlayerDeath(now = Date.now()): void {
+    this.lastPlayerDeathAt = Math.max(this.lastPlayerDeathAt, now);
+  }
 
   /** MFD PWR/THR/flight-ready action executed: suppress VTOL callout. */
   notifyPowerAction(now = Date.now()): void {
@@ -228,6 +241,9 @@ export class AlertEngine {
     this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
     this.lastLandedInShip = null;
     this.lastEnginesOnInShip = null;
+    this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+    this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+    this.lastPlayerDeathAt = Number.NEGATIVE_INFINITY;
     this.enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
     this.lastPowerActionAt = Number.NEGATIVE_INFINITY;
     this.prevPwrAnnunciator = null;
@@ -402,6 +418,8 @@ export class AlertEngine {
       this.prevMinShieldInNonNav = null;
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;
+      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
       // Sync power trackers only; gated toggles open no suppression window.
       this.prevPwrAnnunciator = snapshot.ship.annunciators.pwr
         ?? this.prevPwrAnnunciator;
@@ -457,6 +475,8 @@ export class AlertEngine {
       this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;
+      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
       // 換船：起落架提醒 cooldown 與收輪抑制一併重置，新船可立即提醒。
       this.rules.delete('deploy_landing_gear');
       this.gearRetractedAt = Number.NEGATIVE_INFINITY;
@@ -701,7 +721,7 @@ export class AlertEngine {
       const spoolReady = isQtSpoolReady(s);
       if (spoolReady && this.qtSpoolReadyPrev === false) {
         const alert = makeAlert('qt_spool_ready', 'INFO', '', null, now);
-        alert.speechEnOverride = 'Quantum systems ready.';
+        alert.speechEnOverride = 'Ready.';
         alert.voiceClips = ['qt_spool_ready'];
         out.push(alert);
       }
@@ -848,7 +868,10 @@ export class AlertEngine {
       c.nutritionPercent !== null && c.nutritionPercent < t.nutritionLowPercent,
       `食物 ${c.nutritionPercent?.toFixed(0)}%`, c.nutritionPercent, now, 3000, 180000, { gate: this.zeroMute.nutrition });
     this.check(out, 'health_low', 'CRITICAL',
-      c.healthPercent !== null && c.healthPercent < t.healthLowPercent,
+      c.healthPercent !== null && c.healthPercent > 0
+        && c.healthPercent < t.healthLowPercent
+        && snapshot.actorDead !== true
+        && now - this.lastPlayerDeathAt >= 10_000,
       `血量 ${c.healthPercent?.toFixed(0)}%`, c.healthPercent, now, 1000, 30000, { gate: this.zeroMute.health });
     this.check(out, 'radiation_warning', 'CAUTION',
       e.radiation !== null && e.radiation > t.radiationHigh,
@@ -918,9 +941,14 @@ export class AlertEngine {
       // 覆寫（否則下船邊緣判定失效）。清除只發生在 reset/換船/gated/
       // 下船邊緣處理後。
       if (s.isLanded !== null) this.lastLandedInShip = s.isLanded;
+      if (s.isLanded === true) this.lastLandedTrueAt = now;
       const engineSubs = s.subsystems.filter((sub) =>
         /引擎|engines?|thrusters?/i.test(sub.name ?? ''));
       const thr = s.annunciators.thr;
+      if ((thr !== null && thr !== 'off')
+        || engineSubs.some((sub) => sub.on === true)) {
+        this.lastEnginesOnTrueAt = now;
+      }
       if (thr !== null || engineSubs.some((sub) => sub.on !== null)) {
         if ((thr !== null && thr !== 'off') || engineSubs.some((sub) => sub.on === true)) {
           this.lastEnginesOnInShip = true;
@@ -930,7 +958,11 @@ export class AlertEngine {
       }
     }
     if (this.prevInShip === true && snapshot.inShip === false) {
-      if (this.lastLandedInShip === true && this.lastEnginesOnInShip === true
+      const landed = this.lastLandedInShip === true
+        || now - this.lastLandedTrueAt <= 5000;
+      const enginesOn = this.lastEnginesOnInShip === true
+        || now - this.lastEnginesOnTrueAt <= 5000;
+      if (landed && enginesOn
         && now - this.enginesStillOnLastFired >= 15_000) {
         this.enginesStillOnLastFired = now;
         const alert = makeAlert('engines_still_on', 'INFO', '引擎未關', null, now);
@@ -940,6 +972,8 @@ export class AlertEngine {
       }
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;
+      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
     }
     if (snapshot.inShip !== null) this.prevInShip = snapshot.inShip;
 
