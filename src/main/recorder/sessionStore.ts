@@ -4,6 +4,7 @@ import {
   ActivityEvent, FlightSession, HourlyEarning, RunSegment, TelemetrySnapshot,
 } from '../../shared/types';
 import { shardChipLabel } from '../../shared/shard';
+import { isTelemetryGated } from '../../shared/types';
 
 // 飛行與活動紀錄器：aUEC 淨收支 / 每小時收益（每滿 1 小時結算一次，不即時跳動）、
 // 任務關聯與收支標籤、Run Timer、事件時間軸、30 秒 auto-flush（atomic write）、
@@ -25,6 +26,8 @@ export function computePerHour(net: number | null, startedAt: number, endedAt: n
 }
 
 export const HOUR_MS = 3600000;
+/** TASK-010S3: same-direction AUEC_CHANGE merge sliding window. */
+export const AUEC_MERGE_WINDOW_MS = 60_000;
 
 /** 依收支事件推算某時刻餘額（startAuec + 該時刻前所有 AUEC_CHANGE）。 */
 export function balanceAt(session: Pick<FlightSession, 'startAuec' | 'events'>, at: number): number | null {
@@ -36,21 +39,46 @@ export function balanceAt(session: Pick<FlightSession, 'startAuec' | 'events'>, 
   return bal;
 }
 
+/** Balance at an active-time mark; unstamped legacy events use wall time. */
+export function balanceAtActive(
+  session: Pick<FlightSession, 'startedAt' | 'startAuec' | 'events'>,
+  activeMs: number,
+  wallAt: number,
+): number | null {
+  if (session.startAuec === null) return null;
+  let bal = session.startAuec;
+  for (const e of session.events) {
+    if (e.type !== 'AUEC_CHANGE' || e.auecDelta === undefined) continue;
+    const at = typeof e.activeDurationMs === 'number'
+      ? e.activeDurationMs <= activeMs : e.timestamp <= wallAt;
+    if (at) bal += e.auecDelta;
+  }
+  return bal;
+}
+
 /**
  * 每小時結算：自 session 開始起算，每滿 1 小時一筆（該小時淨收支 = aUEC/hr）。
  * 未滿 1 小時回傳空陣列；顯示端以最後一筆為「每小時收益」，不即時估算。
  */
 export function computeHourlyEarnings(
-  session: Pick<FlightSession, 'startedAt' | 'startAuec' | 'events'>,
+  session: Pick<FlightSession, 'startedAt' | 'startAuec' | 'events'>
+    & Partial<Pick<FlightSession, 'activeDurationMs'>>,
   now: number,
 ): HourlyEarning[] {
-  const fullHours = Math.floor((now - session.startedAt) / HOUR_MS);
+  // TASK-010S3: hourly settlement counts active in-game time only;
+  // paused (disconnect/FRONT_END/LOADING/MFD closed) time never
+  // completes an hour. Legacy sessions without the field use wall time.
+  const elapsed = typeof session.activeDurationMs === 'number'
+    ? session.activeDurationMs : now - session.startedAt;
+  const fullHours = Math.floor(elapsed / HOUR_MS);
   const out: HourlyEarning[] = [];
   for (let i = 1; i <= fullHours; i++) {
     const startedAt = session.startedAt + (i - 1) * HOUR_MS;
     const endedAt = session.startedAt + i * HOUR_MS;
-    const startAuec = balanceAt(session, startedAt);
-    const endAuec = balanceAt(session, endedAt);
+    // Hour 1 starts at startAuec directly: income at active 0 counts.
+    const startAuec = i === 1 ? session.startAuec
+      : balanceAtActive(session, (i - 1) * HOUR_MS, startedAt);
+    const endAuec = balanceAtActive(session, i * HOUR_MS, endedAt);
     out.push({
       index: i, startedAt, endedAt, startAuec, endAuec,
       netAuec: computeNet(startAuec, endAuec),
@@ -79,6 +107,11 @@ export function normalizeSession(session: FlightSession): FlightSession {
   return {
     ...session,
     hourlyEarnings: Array.isArray(session.hourlyEarnings) ? session.hourlyEarnings : [],
+    paused: session.paused !== false,
+    activeDurationMs: typeof session.activeDurationMs === 'number'
+      && Number.isFinite(session.activeDurationMs) && session.activeDurationMs >= 0
+      ? session.activeDurationMs
+      : (session.endedAt ? Math.max(0, session.endedAt - session.startedAt) : 0),
     events: Array.isArray(session.events) ? session.events : [],
     runs: Array.isArray(session.runs) ? session.runs : [],
     locationsVisited: Array.isArray(session.locationsVisited)
@@ -119,6 +152,7 @@ export class SessionRecorder {
   current: FlightSession | null = null;
   activeRun: RunSegment | null = null;
   private lastAuec: number | null = null;
+  private lastActiveSnapshotAt: number | null = null;
   /** 最近完成/獎勵的任務，供正收入自動關聯（解析不到不填，不編造）。 */
   private lastMission: { name: string | null; missionId: string | null; at: number; rewardAuec: number | null } | null = null;
 
@@ -126,26 +160,55 @@ export class SessionRecorder {
     this.current = {
       id: uid(now), startedAt: now, endedAt: null, shipName,
       startAuec: auec, endAuec: auec, netAuec: null, auecPerHour: null, hourlyEarnings: [],
+      activeDurationMs: 0, paused: true,
       maxSpeedMps: 0, maxG: 0, alertCount: 0, events: [], runs: [],
       lastLocation: null, locationsVisited: [], lastContractTitle: null,
       shardLabel: null, minServerFps: null,
     };
     this.lastAuec = auec;
     this.lastMission = null;
+    this.lastActiveSnapshotAt = null;
     return this.current;
   }
 
   restore(session: FlightSession): void {
-    this.current = { ...normalizeSession(session), recovered: true, endedAt: null };
+    this.current = {
+      ...normalizeSession(session), recovered: true, endedAt: null, paused: true,
+    };
     this.lastAuec = session.endAuec;
+    this.lastActiveSnapshotAt = null; // restored paused
     const openRun = session.runs.find((r) => r.endedAt === null);
     this.activeRun = openRun ?? null;
+  }
+
+  /** TASK-010S3: accumulate active in-game time (runtime-gated). */
+  addActiveTime(ms: number): void {
+    if (!this.current || !Number.isFinite(ms) || ms <= 0) return;
+    this.current.activeDurationMs = (this.current.activeDurationMs ?? 0) + ms;
+  }
+
+  /** Pause marker: next active snapshot starts a fresh interval. */
+  pauseActive(): void {
+    this.lastActiveSnapshotAt = null;
+    if (this.current) this.current.paused = true;
   }
 
   /** 每個 snapshot 更新統計；aUEC 變動時自動寫入收支時間軸。 */
   update(snapshot: TelemetrySnapshot): void {
     if (!this.current) this.start(snapshot.timestamp, snapshot.shipName, snapshot.walletAuec);
     const s = this.current!;
+    // TASK-010S3: active time only while live gRPC connected+ungated.
+    const active = snapshot.source === 'grpc' && snapshot.connected
+      && !isTelemetryGated(snapshot);
+    if (active) {
+      s.paused = false;
+      if (this.lastActiveSnapshotAt !== null) {
+        this.addActiveTime(snapshot.timestamp - this.lastActiveSnapshotAt);
+      }
+      this.lastActiveSnapshotAt = snapshot.timestamp;
+    } else {
+      this.pauseActive();
+    }
     if (snapshot.shipName) s.shipName = snapshot.shipName;
     // 5.0 context 本機紀錄：location / tracked contract / shard / server FPS。
     // 永不記錄 player_name / telemetryPassphrase（snapshot 本身亦不含）。
@@ -179,6 +242,7 @@ export class SessionRecorder {
           id: uid(snapshot.timestamp), timestamp: snapshot.timestamp, type: 'AUEC_CHANGE',
           title: delta > 0 ? `aUEC 收入 +${Math.round(delta).toLocaleString('en-US')}` : `aUEC 支出 ${Math.round(delta).toLocaleString('en-US')}`,
           auecDelta: delta, auecBalance: snapshot.walletAuec,
+          activeDurationMs: s.activeDurationMs ?? 0,
           label: mission?.name ?? '未分類',
           missionName: mission?.name ?? undefined,
           missionId: mission?.missionId ?? undefined,
@@ -203,6 +267,41 @@ export class SessionRecorder {
 
   addEvent(event: ActivityEvent): void {
     if (!this.current) this.start(event.timestamp);
+    // TASK-010S3: 1-min sliding-window merge for consecutive
+    // same-direction AUEC_CHANGE; window resets on every merge.
+    if (event.type === 'AUEC_CHANGE' && event.auecDelta) {
+      const prev = [...this.current!.events].reverse()
+        .find((e) => e.type === 'AUEC_CHANGE' && e.auecDelta);
+      const prevAt = prev ? (prev.updatedAt ?? prev.timestamp) : null;
+      if (prev && prevAt !== null && !prev.labelEdited
+        && Math.sign(prev.auecDelta!) === Math.sign(event.auecDelta)
+        && event.timestamp - prevAt >= 0
+        && event.timestamp - prevAt <= AUEC_MERGE_WINDOW_MS) {
+        prev.auecDelta = prev.auecDelta! + event.auecDelta;
+        prev.auecBalance = event.auecBalance ?? prev.auecBalance;
+        prev.updatedAt = event.timestamp;
+        prev.timestamp = event.timestamp;
+        prev.activeDurationMs = event.activeDurationMs ?? prev.activeDurationMs;
+        prev.title = prev.auecDelta > 0
+          ? `aUEC 收入 +${Math.round(prev.auecDelta).toLocaleString('en-US')}`
+          : `aUEC 支出 ${Math.round(prev.auecDelta).toLocaleString('en-US')}`;
+        if ((!prev.label || prev.label === '未分類')
+          && event.label && event.label !== '未分類') {
+          prev.label = event.label;
+          prev.missionName = event.missionName ?? prev.missionName;
+          prev.missionId = event.missionId ?? prev.missionId;
+        }
+        if ((!prev.label || prev.label === '未分類') && prev.auecDelta > 0) {
+          const mission = this.matchMission(event.timestamp, prev.auecDelta);
+          if (mission) {
+            prev.label = mission.name;
+            prev.missionName = mission.name;
+            prev.missionId = mission.missionId ?? prev.missionId;
+          }
+        }
+        return;
+      }
+    }
     // 同一任務的完成/獎勵通知可能重複出現（通知佇列）：15 秒內同 missionId+type 去重。
     if ((event.type === 'MISSION_COMPLETED' || event.type === 'MISSION_REWARD') && event.missionId) {
       const dup = this.current!.events.some((e) =>
@@ -294,8 +393,10 @@ export class SessionRecorder {
   finish(now = Date.now()): FlightSession | null {
     if (!this.current) return null;
     if (this.activeRun) this.endRun(now);
+    this.current.paused = true;
     const done = finalizeSession(this.current, now);
     this.current = null;
+    this.lastActiveSnapshotAt = null;
     this.lastAuec = null;
     this.lastMission = null;
     return done;

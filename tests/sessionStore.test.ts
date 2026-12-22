@@ -7,7 +7,9 @@ import { emptySnapshot } from '../src/shared/types';
 
 function snapAt(now: number, auec: number) {
   const s = emptySnapshot(now);
-  s.source = 'simulator';
+  s.source = 'grpc';
+  s.connected = true;
+  s.gameState = 'IN_GAME';
   s.inShip = true;
   s.shipName = 'Cutlass Black';
   s.walletAuec = auec;
@@ -95,6 +97,8 @@ describe('sessionStore / aUEC 計算', () => {
     rec.update(snapAt(0, 0));
     rec.update(snapAt(1000, 10000));
     rec.update(snapAt(3601000, 25000));
+    // TASK-010S3: hourly counts active time; top up to 3 active hours.
+    rec.addActiveTime(3 * 3600000 - (rec.current!.activeDurationMs ?? 0));
     const hourly = computeHourlyEarnings(rec.current!, 3 * 3600000);
     expect(hourly.map((h) => h.netAuec)).toEqual([10000, 15000, 0]);
   });

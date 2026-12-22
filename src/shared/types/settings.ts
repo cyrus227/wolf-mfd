@@ -275,7 +275,12 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     // 版面 profile 嚴格 sanitize：只接受 portrait/landscape 與合法
     // LayoutPageId，逐頁以 gridLayout 引擎驗證，永不 spread 原始值。
     layoutProfiles: sanitizeLayoutProfiles(partial.layoutProfiles),
-    onboardingDone: partial.onboardingDone === true,
+    // TASK-010S3: never reset on upgrade — explicit true stays true;
+    // a pre-onboarding settings file (other keys, no field) is an
+    // existing install, not a first launch.
+    onboardingDone: partial.onboardingDone === true
+      || (partial.onboardingDone === undefined
+        && Object.keys(partial).length > 0),
   };
 }
 

@@ -183,6 +183,7 @@ export function App() {
   // TASK-010Q onboarding: auto-open once when onboardingDone is false;
   // manual reopen from Settings is never auto-closed by the effect.
   const [guideOpen, setGuideOpen] = useState(false);
+  const [tourPanel, setTourPanel] = useState<'connection' | 'voice' | 'window' | null>(null);
   // Returning users must not see a guide flash from fallback settings
   // before the first IPC state hydrates; browser preview is hydrated.
   const [settingsHydrated, setSettingsHydrated] = useState(
@@ -274,12 +275,14 @@ export function App() {
   }, [settingsHydrated, state.settings.onboardingDone]);
   const closeGuide = () => {
     guideManualRef.current = false;
+    guideAutoShownRef.current = true;
     setGuideOpen(false);
+    setTourPanel(null);
+    setTab('auto');
     update({ onboardingDone: true });
   };
   const startGuide = () => {
     guideManualRef.current = true;
-    setTab('auto');
     setGuideOpen(true);
   };
 
@@ -336,7 +339,7 @@ export function App() {
     || state.updater.state === 'needs-dependency-confirm';
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
   return (
-    <div className={`mfd-root${fitPage ? ' fit-mode' : ''}`}>
+    <div className={`mfd-root${fitPage ? ' fit-mode' : ''}${guideOpen ? ' onboarding-active' : ''}`}>
       <MfdTooltipLayer />
       <header className="topbar">
         <div className="brand">
@@ -600,10 +603,17 @@ export function App() {
             orientation={orientation} />
         )}
         {effectiveTab === 'settings' && (
-          <SettingsView state={state} update={update} onStartGuide={startGuide} />
+          <SettingsView state={state} update={update} onStartGuide={startGuide}
+            tourPanel={guideOpen ? tourPanel : null} />
         )}
       </main>
-      {guideOpen && <OnboardingGuide onClose={closeGuide} />}
+      {guideOpen && (
+        <OnboardingGuide onClose={closeGuide}
+          onStepChange={(step) => {
+            setTab(step.tab);
+            setTourPanel(step.panel ?? null);
+          }} />
+      )}
     </div>
   );
 }

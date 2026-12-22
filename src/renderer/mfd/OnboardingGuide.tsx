@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-// TASK-010Q: skippable 4-step first-launch guide. The card is a compact
+// TASK-010Q/S3: skippable 5-step first-launch guide into Settings. The card is a compact
 // dark-holo overlay; the active step's target element gets a glowing
 // cyan outline (.onboarding-highlight) that is always cleaned up on
 // step change, close, and unmount. Skip is prominent on every step.
@@ -11,22 +11,39 @@ export interface OnboardingStep {
   descriptionZh: string;
   /** CSS selector of the element to highlight for this step. */
   target: string;
+  /** TASK-010S3: tab the guide navigates to for this step. */
+  tab: 'settings' | 'auto';
+  /** Settings panel to expand for this step (settings tab only). */
+  panel?: 'connection' | 'voice' | 'window';
 }
 
 export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
-    id: 'telemetry',
+    id: 'connection',
     titleZh: 'Telemetry 連線',
-    descriptionZh: '前往「設定 → 連線與日誌」完成 SC 5.0 Telemetry 連線精靈，'
+    descriptionZh: '在「連線與日誌」完成 SC 5.0 Telemetry 連線精靈，'
       + '再看頂欄狀態燈確認已連線。',
-    target: '[data-tour="tab-settings"]',
+    target: '[data-tour="panel-connection"]',
+    tab: 'settings',
+    panel: 'connection',
   },
   {
     id: 'voice',
     titleZh: '語音警報與自訂語音包',
-    descriptionZh: '在「設定 → 語音警告」開關各項提醒、試播語音，'
+    descriptionZh: '在「語音警告」開關各項提醒、試播語音，'
       + '並把自訂音檔放入 custom-audio 資料夾覆寫預設語音。',
-    target: '[data-tour="tab-settings"]',
+    target: '[data-tour="panel-voice"]',
+    tab: 'settings',
+    panel: 'voice',
+  },
+  {
+    id: 'window',
+    titleZh: '視窗與疊加層',
+    descriptionZh: '在「視窗 / 疊加層 / 系統列」設定主螢幕關鍵警告疊加層、'
+      + '系統列與快捷鍵。',
+    target: '[data-tour="panel-window"]',
+    tab: 'settings',
+    panel: 'window',
   },
   {
     id: 'focus-mute',
@@ -34,6 +51,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     descriptionZh: '頂欄槍械圖示開啟戰鬥專注，只保留關鍵戰鬥警報；'
       + '喇叭圖示可一鍵靜音（Ctrl+Shift+M）。',
     target: '[data-tour="focus-mute"]',
+    tab: 'auto',
   },
   {
     id: 'edit',
@@ -41,12 +59,15 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     descriptionZh: '點擊頂欄鎖頭圖示解鎖後，可拖曳、縮放、隱藏還原'
       + '與重設各分頁卡片與按鈕。',
     target: '[data-tour="edit-lock"]',
+    tab: 'auto',
   },
 ];
 
-export function OnboardingGuide({ onClose, initialStep = 0 }: {
+export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
   /** Called on Skip, Escape, and Done alike; caller persists onboardingDone. */
   onClose: () => void;
+  /** TASK-010S3: caller navigates tab/panel per step. */
+  onStepChange?: (step: OnboardingStep) => void;
   initialStep?: number;
 }) {
   const [step, setStep] = useState(() => Math.max(
@@ -57,11 +78,28 @@ export function OnboardingGuide({ onClose, initialStep = 0 }: {
 
   // Highlight the active target; cleanup removes it on step change,
   // close, and unmount so no stale outline can survive the guide.
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
   useEffect(() => {
-    const el = document.querySelector(current.target);
-    el?.classList.add('onboarding-highlight');
-    return () => { el?.classList.remove('onboarding-highlight'); };
-  }, [current.target]);
+    onStepChangeRef.current?.(current);
+    // Target may mount after the tab/panel switch; retry next frame.
+    let el = document.querySelector(current.target);
+    let raf = 0;
+    if (!el) {
+      raf = requestAnimationFrame(() => {
+        el = document.querySelector(current.target);
+        el?.classList.add('onboarding-highlight');
+        el?.scrollIntoView?.({ block: 'nearest' });
+      });
+    } else {
+      el.classList.add('onboarding-highlight');
+      el.scrollIntoView?.({ block: 'nearest' });
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      el?.classList.remove('onboarding-highlight');
+    };
+  }, [current]);
 
   // Latest onClose via ref: the keydown listener registers once and
   // never re-binds on telemetry-tick re-renders.

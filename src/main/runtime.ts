@@ -217,16 +217,36 @@ export class WolfRuntime {
     };
   }
 
-  /** 程式結束：黑盒子擷取中直接寫檔，session 結算入歷史並清未結束檔。 */
+  /**
+   * TASK-010S3: normal quit pauses the session — flush
+   * current-session.json and keep it for restore on next startup
+   * (activeDurationMs preserved). Archiving is manual only
+   * (newSession / 結束並開新場次).
+   */
   finishOnQuit(now = Date.now()): FlightSession | null {
     this.blackbox?.finalizeNow(now);
+    this.recorder.pauseActive();
+    if (this.recorder.current) {
+      this.fileStore.flushCurrent(this.recorder.current);
+    }
+    return this.recorder.current;
+  }
+
+  /** TASK-010S3: archive current session and start a fresh one. */
+  newSession(now = Date.now()): FlightSession {
     const done = this.recorder.finish(now);
     if (done) {
       this.historyState = [done, ...this.historyState].slice(0, 200);
       this.fileStore.saveHistory(this.historyState);
-      this.fileStore.clearCurrent();
     }
-    return done;
+    const seed = this.lastSnapshotState?.source === 'grpc'
+      ? this.lastSnapshotState : null;
+    const fresh = this.recorder.start(
+      now, seed?.shipName ?? null, seed?.walletAuec ?? null,
+    );
+    this.fileStore.flushCurrent(fresh);
+    this.broadcast(true);
+    return fresh;
   }
 
   /** 手動標記此刻（±3 分鐘黑盒子擷取）；Simulator 中不建立紀錄。 */
@@ -603,6 +623,10 @@ export class WolfRuntime {
       if (snap.source === 'grpc' && !gated) this.blackbox.addSample(sampleFromSnapshot(snap), snap.debugInfo);
       this.blackbox.poll(now);
     }
+    // TASK-010S3: active time accumulates in recorder.update only
+    // while live gRPC connected+ungated; any other tick pauses it.
+    const activeNow = snap.source === 'grpc' && snap.connected && !gated;
+    if (!activeNow) this.recorder.pauseActive();
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
     if (snap.source !== 'simulator' && !gated) this.recorder.update(snap);
     if (snap.inShip === true) this.lastInShipAt = now;

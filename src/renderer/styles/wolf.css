@@ -2517,3 +2517,24 @@ button.bb-btn.btn-unsupported:disabled,
 @media (prefers-reduced-motion: reduce) {
   .win-btn { transition: none; }
 }
+
+/* ===== TASK-010S3 onboarding settings panels ===== */
+/* Tour wrapper divs around settings sections highlight as one panel. */
+[data-tour="panel-connection"].onboarding-highlight,
+[data-tour="panel-voice"].onboarding-highlight,
+[data-tour="panel-window"].onboarding-highlight {
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tour="panel-connection"], [data-tour="panel-voice"],
+  [data-tour="panel-window"] { transition: none; animation: none; }
+}
+
+/* TASK-010S3 review: .content z-index:1 trapped the tour highlight
+   (z-index:1001) behind the overlay (z-index:1000). While the guide
+   is open, drop the content stacking trap so the highlighted panel
+   renders crisp above the dimmed, non-clickable backdrop. */
+.mfd-root.onboarding-active .content { z-index: auto; }
+.mfd-root.onboarding-active .onboarding-highlight {
+  position: relative; z-index: 1001; pointer-events: none;
+}

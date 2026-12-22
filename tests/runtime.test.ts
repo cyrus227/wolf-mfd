@@ -183,7 +183,7 @@ describe('WolfRuntime', () => {
     expect(runtime.buildState([], T0 + 1000).blueprintReminder?.missingCount).toBe(1);
   });
 
-  it('5. updateEventLabel current + historical；finishOnQuit 持久化 finished session 並清 unfinished current file', () => {
+  it('5. updateEventLabel current + historical；finishOnQuit 暫停保留 current，newSession 才封存', () => {
     const historical: FlightSession = {
       id: 'hist-1', startedAt: T0 - 7_200_000, endedAt: T0 - 3_600_000,
       shipName: null, startAuec: 1000, endAuec: 2000, netAuec: 1000,
@@ -220,16 +220,25 @@ describe('WolfRuntime', () => {
     expect(histEv.labelEdited).toBe(true);
     expect(fileStore.loadHistory()[0].events[0].label).toBe('Salvage');
 
-    // finishOnQuit：finished session 入歷史持久化，unfinished current file 清除。
-    const done = runtime.finishOnQuit(T0 + 60_000);
-    expect(done?.id).toBe(currentId);
-    expect(done?.endedAt).toBe(T0 + 60_000);
-    expect(runtime.currentSession).toBeNull();
+    // TASK-010S3 finishOnQuit：暫停並 flush current，不封存不清檔。
+    const paused = runtime.finishOnQuit(T0 + 60_000);
+    expect(paused?.id).toBe(currentId);
+    expect(paused?.endedAt).toBeNull();
+    expect(runtime.currentSession?.id).toBe(currentId);
+    expect(runtime.history.map((s) => s.id)).toEqual(['hist-1']);
+    expect(fs.existsSync(currentFile)).toBe(true);
+    expect(fileStore.loadUnfinished()?.id).toBe(currentId);
+
+    // newSession：封存入歷史並開新場次，current file 換成新 session。
+    const fresh = runtime.newSession(T0 + 120_000);
+    expect(fresh.id).not.toBe(currentId);
+    expect(fresh.activeDurationMs).toBe(0);
+    expect(runtime.currentSession?.id).toBe(fresh.id);
     expect(runtime.history.map((s) => s.id)).toEqual([currentId, 'hist-1']);
     const persisted = fileStore.loadHistory();
     expect(persisted.map((s) => s.id)).toEqual([currentId, 'hist-1']);
-    expect(persisted[0].endedAt).toBe(T0 + 60_000);
-    expect(fs.existsSync(currentFile)).toBe(false);
+    expect(persisted[0].endedAt).toBe(T0 + 120_000);
+    expect(fileStore.loadUnfinished()?.id).toBe(fresh.id);
   });
 
   it('6. setWebsiteImport 持久化 website-import.json，新 instance loadWebsiteImport 還原', () => {

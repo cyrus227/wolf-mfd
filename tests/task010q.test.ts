@@ -164,15 +164,16 @@ describe('TASK-010Q Controls + Settings search UI', () => {
 });
 
 describe('TASK-010Q onboarding guide', () => {
-  it('exactly 4 steps: telemetry, voice, focus-mute, edit', () => {
-    expect(ONBOARDING_STEPS).toHaveLength(4);
+  it('exactly 5 steps: connection, voice, window, focus-mute, edit', () => {
+    expect(ONBOARDING_STEPS).toHaveLength(5);
     expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual([
-      'telemetry', 'voice', 'focus-mute', 'edit',
+      'connection', 'voice', 'window', 'focus-mute', 'edit',
     ]);
-    expect(ONBOARDING_STEPS[0].target).toBe('[data-tour="tab-settings"]');
-    expect(ONBOARDING_STEPS[1].target).toBe('[data-tour="tab-settings"]');
-    expect(ONBOARDING_STEPS[2].target).toBe('[data-tour="focus-mute"]');
-    expect(ONBOARDING_STEPS[3].target).toBe('[data-tour="edit-lock"]');
+    expect(ONBOARDING_STEPS[0].target).toBe('[data-tour="panel-connection"]');
+    expect(ONBOARDING_STEPS[1].target).toBe('[data-tour="panel-voice"]');
+    expect(ONBOARDING_STEPS[2].target).toBe('[data-tour="panel-window"]');
+    expect(ONBOARDING_STEPS[3].target).toBe('[data-tour="focus-mute"]');
+    expect(ONBOARDING_STEPS[4].target).toBe('[data-tour="edit-lock"]');
     for (const step of ONBOARDING_STEPS) {
       expect(step.titleZh.length).toBeGreaterThan(0);
       expect(step.descriptionZh.length).toBeGreaterThan(0);
@@ -184,7 +185,7 @@ describe('TASK-010Q onboarding guide', () => {
       onClose: () => undefined,
     }));
     expect(html).toContain('onboarding-card');
-    expect(html).toContain('1 / 4');
+    expect(html).toContain('1 / 5');
     expect(html).toContain(ONBOARDING_STEPS[0].titleZh);
     expect(html).toContain('略過');
     expect(html).toContain('onboarding-skip');
@@ -193,12 +194,12 @@ describe('TASK-010Q onboarding guide', () => {
     expect(html).not.toContain('>完成<');
   });
 
-  it('SSR step 4: 完成 + 上一步, still includes 略過', () => {
+  it('SSR step 5: 完成 + 上一步, still includes 略過', () => {
     const html = render(React.createElement(OnboardingGuide, {
-      onClose: () => undefined, initialStep: 3,
+      onClose: () => undefined, initialStep: 4,
     }));
-    expect(html).toContain('4 / 4');
-    expect(html).toContain(ONBOARDING_STEPS[3].titleZh);
+    expect(html).toContain('5 / 5');
+    expect(html).toContain(ONBOARDING_STEPS[4].titleZh);
     expect(html).toContain('>完成<');
     expect(html).toContain('上一步');
     expect(html).toContain('略過');

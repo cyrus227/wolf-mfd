@@ -123,6 +123,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   ipcMain.handle('recorder:endRun', () => {
     runtime.endRun();
   });
+  ipcMain.handle('recorder:newSession', () => {
+    runtime.newSession();
+  });
   ipcMain.handle('recorder:export', (_e, format: 'json' | 'csv') => {
     const all = runtime.currentSession ? [runtime.currentSession, ...runtime.history] : runtime.history;
     const dir = path.join(getUserDataDir(), 'exports');
