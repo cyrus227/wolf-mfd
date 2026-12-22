@@ -688,7 +688,7 @@ describe('TASK-007B 警報修訂', () => {
   it('Zero-Mute：reset() 清除 gate', () => {
     const engine = new AlertEngine();
     const mk = (now: number) => shipSnap((x) => {
-      x.ship.shields = [0, 100, 100, 100];
+      x.ship.shields = [0]; // single-face overall shields_critical
     }, now);
     engine.evaluate(mk(0), defaultSettings(), 0);
     engine.reset();

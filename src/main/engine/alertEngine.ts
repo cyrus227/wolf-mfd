@@ -138,6 +138,7 @@ export class AlertEngine {
   private shieldFaceLowLastFired: number[] = [];
   private shieldFaceCritLastFired: number[] = [];
   private shieldFaceSeenPositive: boolean[] = [];
+  private shieldFaceZeroMuted: boolean[] = [];
   // QT cues：狀態轉換邊緣 + qt_t_minus 30/10 秒各一次（離開 traveling/換目的地重置）。
   private prevQtState: string | null = null;
   private qtTMinusFired = new Set<number>();
@@ -228,6 +229,13 @@ export class AlertEngine {
       (v) => { this.prevThrusterOn = v; });
   }
 
+  private clearShieldFaceTrackers(): void {
+    this.shieldFaceSeenPositive = [];
+    this.shieldFaceZeroMuted = [];
+    this.shieldFaceLowLastFired = [];
+    this.shieldFaceCritLastFired = [];
+  }
+
   reset(): void {
     this.rules.clear();
     this.prev = { gearDown: null, vtol: null, masterMode: null, quantumReady: null, quantumActive: null, missileLock: null };
@@ -243,9 +251,7 @@ export class AlertEngine {
     this.sawNoiseAbove1 = false;
     this.prevShipName = null;
     this.prevShieldFaces = null;
-    this.shieldFaceLowLastFired = [];
-    this.shieldFaceCritLastFired = [];
-    this.shieldFaceSeenPositive = [];
+    this.clearShieldFaceTrackers();
     this.prevQtState = null;
     this.qtTMinusFired.clear();
     this.qtDestination = null;
@@ -427,10 +433,20 @@ export class AlertEngine {
         && this.prevQtState !== 'traveling') {
         this.lastHitAt = Number.NEGATIVE_INFINITY;
       }
+      if (this.prevShieldFaces !== null
+        && this.prevShieldFaces.length !== snapshot.ship.shields.length) {
+        this.clearShieldFaceTrackers();
+      }
       this.prevShieldFaces = snapshot.ship.shields.length ? [...snapshot.ship.shields] : null;
-      snapshot.ship.shields.forEach((face, i) => {
-        if (face > 0) this.shieldFaceSeenPositive[i] = true;
-      });
+      if (snapshot.ship.shields.length === 2
+        || snapshot.ship.shields.length === 4) {
+        snapshot.ship.shields.forEach((face, i) => {
+          if (face > 0) {
+            this.shieldFaceSeenPositive[i] = true;
+            this.shieldFaceZeroMuted[i] = false;
+          }
+        });
+      }
       this.prevQtState = snapshot.ship.quantumTravel?.state ?? null;
       if (this.prevQtState !== 'traveling') this.qtTMinusFired.clear();
       // 邊緣追蹤同步：VTOL null 不跨幀攜帶、spool 邊緣與模式轉換不補播。
@@ -475,6 +491,7 @@ export class AlertEngine {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
       this.prevShieldFaces = null;
+      this.clearShieldFaceTrackers();
       this.prevQtState = null;
       this.qtTMinusFired.clear();
       this.prev.vtol = null;
@@ -493,9 +510,7 @@ export class AlertEngine {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
       this.prevShieldFaces = null;
-      this.shieldFaceLowLastFired = [];
-      this.shieldFaceCritLastFired = [];
-      this.shieldFaceSeenPositive = [];
+      this.clearShieldFaceTrackers();
       this.prevQtState = null;
       this.qtTMinusFired.clear();
       this.prev.vtol = null;
@@ -636,6 +651,10 @@ export class AlertEngine {
       // 2/4-face ships; 1-face bubble and unknown counts are covered
       // by overall shields_low/shields_critical (no double-fire).
       const faces = s.shields;
+      if (this.prevShieldFaces !== null
+        && this.prevShieldFaces.length !== faces.length) {
+        this.clearShieldFaceTrackers();
+      }
       if (!shieldSuppressed && multiFaceShields
         && this.prevShieldFaces !== null) {
         const dirEn = faces.length === 4
@@ -647,9 +666,11 @@ export class AlertEngine {
           if (!this.shieldFaceSeenPositive[i]) continue;
           const dir = dirEn[i].toLowerCase();
           if (face < t.shieldCriticalPercent
+            && !this.shieldFaceZeroMuted[i]
             && now - (this.shieldFaceCritLastFired[i]
               ?? Number.NEGATIVE_INFINITY) >= 20000) {
             this.shieldFaceCritLastFired[i] = now;
+            if (face <= 0) this.shieldFaceZeroMuted[i] = true;
             const alert = makeAlert('shield_face_down', 'CRITICAL',
               `${dirZh[i]}護盾 ${face.toFixed(0)}%`, face, now);
             alert.titleZh = `${dirZh[i]}護盾危急`;
@@ -661,7 +682,7 @@ export class AlertEngine {
             && now - (this.shieldFaceLowLastFired[i]
               ?? Number.NEGATIVE_INFINITY) >= 45000
             && now - (this.shieldFaceCritLastFired[i]
-              ?? Number.NEGATIVE_INFINITY) >= 45000) {
+              ?? Number.NEGATIVE_INFINITY) >= 20000) {
             this.shieldFaceLowLastFired[i] = now;
             const alert = makeAlert('shield_face_down', 'CAUTION',
               `${dirZh[i]}護盾 ${face.toFixed(0)}%`, face, now);
@@ -672,9 +693,14 @@ export class AlertEngine {
           }
         }
       }
-      faces.forEach((face, i) => {
-        if (face > 0) this.shieldFaceSeenPositive[i] = true;
-      });
+      if (multiFaceShields) {
+        faces.forEach((face, i) => {
+          if (face > 0) {
+            this.shieldFaceSeenPositive[i] = true;
+            this.shieldFaceZeroMuted[i] = false;
+          }
+        });
+      }
       this.prevShieldFaces = faces.length ? [...faces] : null;
 
       // QT 狀態轉換 + 到達倒數（5.0 quantum_travel）。

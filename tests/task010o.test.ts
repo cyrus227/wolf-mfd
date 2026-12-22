@@ -146,6 +146,38 @@ describe('TASK-010O 2-level directional shields', () => {
     ))).not.toContain('shield_face_down');
   });
 
+  it('steady 0% face fires CRITICAL once, silent until recovery', () => {
+    const engine = new AlertEngine();
+    engine.evaluate(snap([100, 100, 100, 100], 0), defaultSettings(), 0);
+    const first = engine.evaluate(
+      snap([0, 100, 100, 100], 1000), defaultSettings(), 1000,
+    );
+    expect(first.filter((a) => a.key === 'shield_face_down')).toHaveLength(1);
+    for (const now of [26000, 51000]) {
+      expect(keys(engine.evaluate(
+        snap([0, 100, 100, 100], now), defaultSettings(), now,
+      )), String(now)).not.toContain('shield_face_down');
+    }
+    // Recovery > 0% clears zero-mute; dropping again re-warns.
+    engine.evaluate(snap([50, 100, 100, 100], 52000), defaultSettings(), 52000);
+    expect(keys(engine.evaluate(
+      snap([0, 100, 100, 100], 53000), defaultSettings(), 53000,
+    ))).toContain('shield_face_down');
+  });
+
+  it('leaving ship clears trackers: re-board same ship at 0% silent', () => {
+    const engine = new AlertEngine();
+    engine.evaluate(snap([100, 100, 100, 100], 0), defaultSettings(), 0);
+    const off = snap([100, 100, 100, 100], 1000);
+    off.inShip = false;
+    engine.evaluate(off, defaultSettings(), 1000);
+    for (const now of [2000, 3000, 30000]) {
+      expect(keys(engine.evaluate(
+        snap([0, 0, 0, 0], now), defaultSettings(), now,
+      )), String(now)).not.toContain('shield_face_down');
+    }
+  });
+
   it('1-face bubble overall shields_low/critical fire normally', () => {
     const low = new AlertEngine();
     low.evaluate(snap([100], 0), defaultSettings(), 0);
