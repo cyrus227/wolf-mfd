@@ -409,27 +409,6 @@ export function App() {
             <b>CS {snap.crimeStat}</b>
           </span>
         )}
-        {!(editMode && layoutEditable) && (() => {
-          const shard = parseShardDisplay(snap.shardName, snap.shardId);
-          const hasShard = Boolean(snap.shardName || snap.shardId);
-          const debug = snap.debugInfo;
-          const shardTitle = hasShard
-            ? [
-              `區域：${shard.regionLabel ?? '--'}`,
-              ...(snap.shardName ? [`Shard：${snap.shardName}`] : []),
-              ...(snap.shardId ? [`Shard ID：${snap.shardId}`] : []),
-              ...(debug ? [
-                `Server FPS：${debug.serverFps !== null ? debug.serverFps.toFixed(1) : '--'}`,
-                `封包遺失：${debug.networkPacketLossPercent !== null ? `${debug.networkPacketLossPercent.toFixed(1)}%` : '--'}`,
-              ] : []),
-            ].join('\n')
-            : '無 shard 資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
-          return (
-            <span className={`status-chip shard-chip${shard.regionLabel ? ' region-chip' : ''}`} title={shardTitle}>
-              <b>{shardChipLabel(snap.shardName, snap.shardId)}</b>
-            </span>
-          );
-        })()}
         {(() => {
           // Always-visible server status light (TASK-010N): dim/off
           // when no debug metrics, green nominal, amber degraded,
@@ -456,6 +435,27 @@ export function App() {
           return (
             <span className={`server-status-dot ${state}${degraded ? ' server-degraded-dot' : ''}`}
               role="img" aria-label="伺服器狀態" title={title} />
+          );
+        })()}
+        {!(editMode && layoutEditable) && (() => {
+          const shard = parseShardDisplay(snap.shardName, snap.shardId);
+          const hasShard = Boolean(snap.shardName || snap.shardId);
+          const debug = snap.debugInfo;
+          const shardTitle = hasShard
+            ? [
+              `區域：${shard.regionLabel ?? '--'}`,
+              ...(snap.shardName ? [`Shard：${snap.shardName}`] : []),
+              ...(snap.shardId ? [`Shard ID：${snap.shardId}`] : []),
+              ...(debug ? [
+                `Server FPS：${debug.serverFps !== null ? debug.serverFps.toFixed(1) : '--'}`,
+                `封包遺失：${debug.networkPacketLossPercent !== null ? `${debug.networkPacketLossPercent.toFixed(1)}%` : '--'}`,
+              ] : []),
+            ].join('\n')
+            : '無 shard 資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
+          return (
+            <span className={`status-chip shard-chip${shard.regionLabel ? ' region-chip' : ''}`} title={shardTitle}>
+              <b>{shardChipLabel(snap.shardName, snap.shardId)}</b>
+            </span>
           );
         })()}
         <span className="topbar-focus-mute" data-tour="focus-mute">
@@ -523,9 +523,9 @@ export function App() {
             <Bookmark size={14} />
           </button>
           <span className="window-controls">
-            <button type="button" className="win-btn" title="最小化" onClick={() => void window.mfdApi?.windowMinimize()}><Minus size={14} /></button>
-            <button type="button" className="win-btn" title="最大化／還原" onClick={() => void window.mfdApi?.windowMaximizeToggle()}><Square size={12} /></button>
-            <button type="button" className="win-btn win-close" title="關閉（結束程式）" onClick={() => void window.mfdApi?.windowClose()}><X size={14} /></button>
+            <button type="button" className="win-btn" title="最小化" onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMinimize(); }}><Minus size={14} /></button>
+            <button type="button" className="win-btn" title="最大化／還原" onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMaximizeToggle(); }}><Square size={12} /></button>
+            <button type="button" className="win-btn win-close" title="關閉（結束程式）" onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowClose(); }}><X size={14} /></button>
           </span>
         </span>
         <nav className="tabs">

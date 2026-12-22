@@ -20,7 +20,7 @@ import {
   mergeSettings,
 } from '../src/shared/types';
 
-// TASK-010R: overlay foreground gate + QT ETA/DIST, QT fuel arrival
+// TASK-010R/S1: overlay foreground gate + QT ETA/destination, QT fuel
 // marker, oxygen default 70%.
 
 const read = (p: string) => readFileSync(
@@ -104,15 +104,18 @@ describe('TASK-010R overlay foreground gate', () => {
 });
 
 describe('TASK-010R overlay QT HUD', () => {
-  it('traveling + foreground: ETA and DIST top-center readout', () => {
+  it('traveling + foreground: ETA above destination, no DIST', () => {
     const html = render(React.createElement(OverlayApp, {
       initialState: makeOverlayState({ gameForeground: true }),
     }));
     expect(html).toContain('overlay-qt');
     expect(html).toContain('ETA');
     expect(html).toContain('02:05');
-    expect(html).toContain('DIST');
-    expect(html).toContain('12.60 Mm');
+    expect(html).toContain('overlay-qt-dest');
+    expect(html).toContain('Test Destination');
+    expect(html).not.toContain('DIST');
+    expect(html.indexOf('ETA'))
+      .toBeLessThan(html.indexOf('Test Destination'));
   });
 
   it('gated off: no banner, vignette, or QT HUD visible', () => {
@@ -144,10 +147,10 @@ describe('TASK-010R overlay QT HUD', () => {
     expect(test).toContain('overlay-qt');
   });
 
-  it('DIST linger wiring: 5000 ms timer, cleared on travel/unmount', () => {
+  it('destination linger wiring: 5000 ms, cleared on travel/unmount', () => {
     const src = read('src/renderer/overlay/OverlayApp.tsx');
     expect(src).toContain('5000');
-    expect(src).toContain('lingerDistM');
+    expect(src).toContain('lingerDest');
     expect(src).toContain('wasTravelingRef');
     expect(src).toContain('clearTimeout(lingerTimerRef.current)');
     expect(src).toContain("a.id.startsWith('test-')");

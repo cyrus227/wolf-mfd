@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertEvent, AppState } from '../../shared/types';
-import {
-  formatQtDistance, formatQtEta, shouldShowOverlay,
-} from '../../shared/qtFormat';
+import { formatQtEta, shouldShowOverlay } from '../../shared/qtFormat';
+import { shortenLocationName } from '../../shared/location';
 
 // 主螢幕遊戲內關鍵警告疊加層：平常全透明，CRITICAL 時上方中央 Wolf MFD 橫幅 + 邊緣光暈。
 // 視窗本身 click-through / focusable false（main/windows.ts），不搶焦點、不注入遊戲。
 // TASK-010R: live overlay only while StarCitizen.exe is foreground
-// (Simulator / Ctrl+Shift+T test bypass); QT ETA/DIST top-center while
-// traveling, DIST lingering 5 s after travel ends.
+// (Simulator / Ctrl+Shift+T test bypass). TASK-010S1: QT ETA above
+// the destination name (2x, no distance label) while traveling; the
+// destination lingers 5 s after travel ends.
 
 export interface OverlayAppProps {
   /** Test/SSR seed; live state arrives via IPC onState. */
@@ -24,11 +24,11 @@ export function OverlayApp(props: OverlayAppProps) {
   const [enabled, setEnabled] = useState(true);
   const [touchdownSec, setTouchdownSec] = useState<number | null>(null);
   const [testActiveUntil, setTestActiveUntil] = useState(0);
-  const [lingerDistM, setLingerDistM] = useState<number | null>(null);
+  const [lingerDest, setLingerDest] = useState<string | null>(null);
   const testTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lingerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasTravelingRef = useRef(false);
-  const lastDistRef = useRef<number | null>(null);
+  const lastDestRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.body.classList.add('overlay-body');
@@ -54,29 +54,29 @@ export function OverlayApp(props: OverlayAppProps) {
         if (testTimerRef.current) clearTimeout(testTimerRef.current);
         testTimerRef.current = setTimeout(() => setTestActiveUntil(0), durationMs);
       }
-      // QT DIST linger: remember latest distance while traveling;
-      // on leaving traveling keep only DIST for 5000 ms.
+      // QT destination linger: remember last non-empty destination
+      // while traveling; on leaving traveling keep only the
+      // destination name for 5000 ms (ETA hides immediately).
       const qt = state.snapshot.ship.quantumTravel;
       if (qt?.state === 'traveling') {
         if (lingerTimerRef.current) clearTimeout(lingerTimerRef.current);
         lingerTimerRef.current = null;
-        setLingerDistM(null);
-        if (qt.remainingDistanceM !== null
-          && Number.isFinite(qt.remainingDistanceM)) {
-          lastDistRef.current = qt.remainingDistanceM;
+        setLingerDest(null);
+        if (qt.destinationName?.trim()) {
+          lastDestRef.current = qt.destinationName.trim();
         }
         wasTravelingRef.current = true;
       } else if (wasTravelingRef.current) {
         wasTravelingRef.current = false;
-        if (lastDistRef.current !== null) {
-          setLingerDistM(lastDistRef.current);
+        if (lastDestRef.current !== null) {
+          setLingerDest(lastDestRef.current);
           if (lingerTimerRef.current) clearTimeout(lingerTimerRef.current);
           lingerTimerRef.current = setTimeout(() => {
             lingerTimerRef.current = null;
-            setLingerDistM(null);
+            setLingerDest(null);
           }, 5000);
         }
-        lastDistRef.current = null;
+        lastDestRef.current = null;
       }
       const critical = [...state.newAlerts].reverse().find((a) => a.level === 'CRITICAL');
       if (critical && state.settings.overlayEnabled) {
@@ -119,26 +119,23 @@ export function OverlayApp(props: OverlayAppProps) {
   const vignetteNow = appState?.settings.overlayVignette ?? vignette;
   const show = visible && enabledNow && alert !== null;
   const showTouchdown = !show && enabledNow && touchdownSec !== null;
-  const showQt = enabledNow && (traveling || lingerDistM !== null);
+  const destRaw = traveling ? qt?.destinationName : lingerDest;
+  const destName = destRaw?.trim() ? shortenLocationName(destRaw) : null;
+  const showQt = enabledNow && (traveling || destName !== null);
   return (
     <div className="overlay-root">
       <div className={`overlay-vignette ${show && vignetteNow ? 'show' : ''}`} />
       {showQt && (
         <div className="overlay-qt" role="status" aria-label="Quantum travel">
           {traveling && (
-            <span className="overlay-qt-item">
+            <span className="overlay-qt-item overlay-qt-eta">
               <span className="overlay-qt-label">ETA</span>
               <b>{formatQtEta(qt?.etaSeconds ?? null)}</b>
             </span>
           )}
-          <span className="overlay-qt-item">
-            <span className="overlay-qt-label">DIST</span>
-            <b>
-              {formatQtDistance(
-                traveling ? (qt?.remainingDistanceM ?? null) : lingerDistM,
-              )}
-            </b>
-          </span>
+          {destName !== null && (
+            <div className="overlay-qt-dest">{destName}</div>
+          )}
         </div>
       )}
       {showTouchdown && (

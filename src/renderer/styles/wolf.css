@@ -2376,7 +2376,7 @@ button.bb-btn:disabled { opacity: 0.72; }
 }
 /* Focus/mute pair keeps the topbar 16px rhythm as one tour target. */
 .topbar-focus-mute {
-  display: inline-flex; align-items: center; gap: 16px;
+  display: inline-flex; align-items: center; gap: 5px;
 }
 /* Onboarding overlay + card: bottom-anchored, never clips at 768x1336. */
 .onboarding-overlay {
@@ -2457,11 +2457,13 @@ button.bb-btn:disabled { opacity: 0.72; }
 }
 
 /* ===== TASK-010R overlay QT HUD + QT fuel burn segment ===== */
-/* Compact top-center QT ETA/DIST readout (dark holo, click-through). */
+/* Compact top-center QT ETA + destination readout (dark holo,
+   click-through). TASK-010S1: ETA above destination name. */
 .overlay-qt {
   position: absolute; top: 18px; left: 50%;
   transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: 22px;
+  display: inline-flex; flex-direction: column; align-items: center;
+  gap: 2px;
   padding: 7px 18px;
   background: rgba(5, 9, 15, 0.82);
   border: 1px solid var(--hairline-strong); border-radius: 2px;
@@ -2479,10 +2481,39 @@ button.bb-btn:disabled { opacity: 0.72; }
   font-family: var(--font-display); font-size: 11px; font-weight: 600;
   letter-spacing: 0.22em; color: var(--cyan);
 }
+/* Destination name at 2x the ETA text size, no DIST/DEST label. */
+.overlay-qt-dest {
+  font-family: var(--font-display); font-size: 34px; font-weight: 700;
+  letter-spacing: 0.06em; line-height: 1.15; color: var(--text-primary);
+  text-align: center;
+}
 /* QT fuel burn segment + estimated-arrival tick on the CircleDial. */
 .circle-dial-burn-arc { stroke: rgba(56, 232, 255, 0.28); }
 .circle-dial-marker-border { stroke: #000000; }
 .circle-dial-marker { stroke: #d8f6ff; }
 @media (prefers-reduced-motion: reduce) {
   .overlay-qt { transition: none; animation: none; }
+}
+
+/* ===== TASK-010S1 topbar flush-right + win-btn focus + hatch ===== */
+/* Row 2 (.tabs) spans full width: the 126px window-controls
+   clearance applies only to row 1's right cluster, never row 2. */
+.mfd-root .topbar { padding-right: 11px; }
+.topbar-right-cluster { margin-right: 118px; }
+/* Mouse click must not leave a persistent focus ring on window
+   buttons (App also blurs on click); keyboard focus stays visible. */
+.win-btn:focus:not(:focus-visible) { outline: none; }
+/* Unsupported hatch must beat generic disabled dimming. */
+button.bb-btn.btn-unsupported:disabled,
+.btn-unsupported:disabled {
+  opacity: 0.9;
+  color: var(--text-muted);
+  cursor: not-allowed;
+  background-color: var(--surface-recessed);
+  background-image: repeating-linear-gradient(
+    -45deg, transparent 0 5px, rgba(160, 175, 195, 0.30) 5px 8px
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .win-btn { transition: none; }
 }
