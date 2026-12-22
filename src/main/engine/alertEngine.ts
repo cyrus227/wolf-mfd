@@ -181,6 +181,9 @@ export class AlertEngine {
   // health_low suppressed for 10s so it never interrupts player_death.
   private lastPlayerDeathAt = Number.NEGATIVE_INFINITY;
   private enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
+  // TASK-010S2: last crew role seen in ship, for leave-seat exclusion
+  // (role is often already null on the ACTOR_LEAVE_SEAT frame).
+  private lastCrewRoleInShip: string | null = null;
   // TASK-010L: VTOL callout suppressed within 500 ms of a power action
   // (MFD PWR/THR button via notifyPowerAction, or telemetry-side
   // annunciator/subsystem toggle detected in evaluate).
@@ -277,6 +280,7 @@ export class AlertEngine {
     this.lastEnginesOnInShip = null;
     this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
     this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+    this.lastCrewRoleInShip = null;
     this.lastPlayerDeathAt = Number.NEGATIVE_INFINITY;
     this.enginesStillOnLastFired = Number.NEGATIVE_INFINITY;
     this.lastPowerActionAt = Number.NEGATIVE_INFINITY;
@@ -558,6 +562,7 @@ export class AlertEngine {
       this.lastEnginesOnInShip = null;
       this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
       this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastCrewRoleInShip = null;
       // Sync power trackers only; gated toggles open no suppression window.
       this.prevPwrAnnunciator = snapshot.ship.annunciators.pwr
         ?? this.prevPwrAnnunciator;
@@ -624,6 +629,7 @@ export class AlertEngine {
       this.lastEnginesOnInShip = null;
       this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
       this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastCrewRoleInShip = null;
       // 換船：起落架提醒 cooldown 與收輪抑制一併重置，新船可立即提醒。
       this.rules.delete('deploy_landing_gear');
       this.gearRetractedAt = Number.NEGATIVE_INFINITY;
@@ -947,8 +953,11 @@ export class AlertEngine {
       const notCrew = c.crewRole !== 'gunner' && c.crewRole !== 'crew';
 
       // deploy_landing_gear：低空 + 低速或下降 + 未放輪（收輪後 2 分鐘抑制、cooldown 5 分鐘）。
+      // TASK-010S2: ground/gravlev/boat vehicles never get gear reminders.
+      const nonSpaceship = s.vehicleType === 'ground'
+        || s.vehicleType === 'gravlev' || s.vehicleType === 'boat';
       this.check(out, 'deploy_landing_gear', 'CAUTION',
-        notCrew && s.gearDown === false
+        notCrew && !nonSpaceship && s.gearDown === false
           && ra !== null && ra < t.gearReminderAltitudeM
           && ((spd !== null && spd < 60) || (vs !== null && vs < -0.5))
           && now - this.gearRetractedAt >= 120000,
@@ -1097,8 +1106,33 @@ export class AlertEngine {
         }
       }
     }
-    // engines_still_on：船上快取落地/引擎狀態；落地且引擎未關時下船提醒。
-    if (snapshot.inShip === true) {
+    // engines_still_on: evaluated BEFORE cache updates so a
+    // leave-seat frame with defaulted fields cannot overwrite the
+    // pre-exit cache. TASK-010S2: native ACTOR_LEAVE_SEAT replaces the
+    // inShip true->false heuristic. Turret (gunner) and copilot
+    // (crew) seats never trigger; combatFocus filtering below is
+    // unchanged (INFO filtered out in combat focus).
+    if (snapshot.actorLeftSeat === true) {
+      const role = c.crewRole ?? this.lastCrewRoleInShip;
+      const landed = this.lastLandedInShip === true
+        || now - this.lastLandedTrueAt <= 5000;
+      const enginesOn = this.lastEnginesOnInShip === true
+        || now - this.lastEnginesOnTrueAt <= 5000;
+      if (role !== 'gunner' && role !== 'crew' && landed && enginesOn
+        && now - this.enginesStillOnLastFired >= 15_000) {
+        this.enginesStillOnLastFired = now;
+        const alert = makeAlert('engines_still_on', 'INFO', '引擎未關', null, now);
+        alert.speechEnOverride = 'Engines.';
+        alert.voiceClips = ['engines'];
+        out.push(alert);
+      }
+      this.lastLandedInShip = null;
+      this.lastEnginesOnInShip = null;
+      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+      this.lastCrewRoleInShip = null;
+    } else if (snapshot.inShip === true) {
+      // 船上快取落地/引擎狀態供離座判定。
       // 離座過渡幀欄位常變 null：只以非 null 值更新快取，永不以 null
       // 覆寫（否則下船邊緣判定失效）。清除只發生在 reset/換船/gated/
       // 下船邊緣處理後。
@@ -1122,24 +1156,7 @@ export class AlertEngine {
           this.lastEnginesOnInShip = false;
         }
       }
-    }
-    if (this.prevInShip === true && snapshot.inShip === false) {
-      const landed = this.lastLandedInShip === true
-        || now - this.lastLandedTrueAt <= 5000;
-      const enginesOn = this.lastEnginesOnInShip === true
-        || now - this.lastEnginesOnTrueAt <= 5000;
-      if (landed && enginesOn
-        && now - this.enginesStillOnLastFired >= 15_000) {
-        this.enginesStillOnLastFired = now;
-        const alert = makeAlert('engines_still_on', 'INFO', '引擎未關', null, now);
-        alert.speechEnOverride = 'Engines.';
-        alert.voiceClips = ['engines'];
-        out.push(alert);
-      }
-      this.lastLandedInShip = null;
-      this.lastEnginesOnInShip = null;
-      this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
-      this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+      if (c.crewRole !== null) this.lastCrewRoleInShip = c.crewRole;
     }
     if (snapshot.inShip !== null) this.prevInShip = snapshot.inShip;
 

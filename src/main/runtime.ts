@@ -116,6 +116,10 @@ export class WolfRuntime {
   // onGrpcSnapshot so the 250ms tick() cannot miss it.
   private pendingActorDead = false;
   private pendingActorDeadInShip: boolean | null = null;
+  // TASK-010S2: ACTOR_LEAVE_SEAT is likewise a 1-frame burst; latch
+  // it (with the seat role) until the next tick consumes it.
+  private pendingActorLeftSeat = false;
+  private pendingActorLeftSeatRole: string | null = null;
   private grpcStatusState: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
   private gameLogPathState = '';
   private gameLogWatchingState = false;
@@ -267,9 +271,16 @@ export class WolfRuntime {
 
   onGrpcSnapshot(snap: TelemetrySnapshot): void {
     this.latestGrpc = snap;
-    if (snap.actorDead === true) {
+    // Gated (FRONT_END/LOADING) frames never latch events: a bogus
+    // ACTOR_DEAD / LEAVE_SEAT there is not a real in-game event. An
+    // event latched in-game still survives a later LOADING frame.
+    if (snap.actorDead === true && !isTelemetryGated(snap)) {
       this.pendingActorDead = true;
       this.pendingActorDeadInShip = snap.inShip;
+    }
+    if (snap.actorLeftSeat === true && !isTelemetryGated(snap)) {
+      this.pendingActorLeftSeat = true;
+      this.pendingActorLeftSeatRole = snap.character.crewRole;
     }
   }
 
@@ -282,8 +293,12 @@ export class WolfRuntime {
     }
     if (status.state !== 'connected') {
       this.wasGrpcConnected = false;
-      this.pendingActorDead = false;
-      this.pendingActorDeadInShip = null;
+      // TASK-010S2: pendingActorDead is NOT cleared on disconnect —
+      // a latched ACTOR_DEAD is a real death and must survive an
+      // immediate LOADING/disconnect transition. Leave-seat is
+      // cleared (stale seat context after reconnect).
+      this.pendingActorLeftSeat = false;
+      this.pendingActorLeftSeatRole = null;
       // 斷線/未連線即清已發現動作（client 亦會推送 EMPTY，此為第二道防線）。
       if (this.actionsStateState !== EMPTY_ACTIONS_STATE) {
         this.actionsStateState = EMPTY_ACTIONS_STATE;
@@ -591,15 +606,38 @@ export class WolfRuntime {
     // 模擬快照不寫入紀錄器：避免模擬 aUEC/船名/極速混入實測 session 與橋接資料。
     if (snap.source !== 'simulator' && !gated) this.recorder.update(snap);
     if (snap.inShip === true) this.lastInShipAt = now;
-    if (snap.source === 'grpc' && !gated
-      && (this.pendingActorDead || snap.actorDead)) {
+    // TASK-010S2: death delivery is never gated — an ACTOR_DEAD
+    // followed immediately by LOADING must still reach overlay/voice
+    // this tick. Game.log <Actor Death> arrives via onActivity.
+    const pendingBefore = this.pendingNewAlerts.length;
+    // Latched death consumes unconditionally (survives LOADING /
+    // disconnect); an unlatched actorDead on this tick's snapshot
+    // only counts from a live, ungated gRPC frame.
+    if (snap.source !== 'simulator'
+      && (this.pendingActorDead
+        || (snap.source === 'grpc' && !gated && snap.actorDead))) {
       const deathInShip = this.pendingActorDead
         ? this.pendingActorDeadInShip : snap.inShip;
       this.pendingActorDead = false;
       this.pendingActorDeadInShip = null;
       this.emitDeathVoice(now, deathInShip);
     }
+    // TASK-010S2: replay latched leave-seat into this tick's snapshot
+    // so alertEngine sees the event exactly once. Gunner/crew seats
+    // are excluded here and again in alertEngine (last-role cache).
+    if (this.pendingActorLeftSeat
+      && snap.source === 'grpc' && !gated) {
+      const role = this.pendingActorLeftSeatRole
+        ?? snap.character.crewRole;
+      if (role !== 'gunner' && role !== 'crew') {
+        snap.actorLeftSeat = true;
+      }
+      this.pendingActorLeftSeat = false;
+      this.pendingActorLeftSeatRole = null;
+    }
     const alerts = this.alertEngine.evaluate(snap, this.settingsStore.settings, now);
+    // One-shot event: never replay from a stalled latestGrpc frame.
+    snap.actorLeftSeat = false;
     for (const a of alerts) this.pushAlert(a);
     if (!gated && this.greetingGate.poll(now)) {
       this.pushAlert({
@@ -610,13 +648,17 @@ export class WolfRuntime {
       this.broadcast(true);
       return snap;
     }
-    this.broadcast(alerts.length > 0);
+    // Force broadcast whenever this tick produced alerts (death
+    // included) so 5 Hz throttling never delays overlay/voice.
+    this.broadcast(this.pendingNewAlerts.length > pendingBefore);
     return snap;
   }
 
   resetEstimators(): void {
     this.pendingActorDead = false;
     this.pendingActorDeadInShip = null;
+    this.pendingActorLeftSeat = false;
+    this.pendingActorLeftSeatRole = null;
     this.alertEngine.reset();
     this.vitals.reset();
     this.shipTrend.reset();
