@@ -13,6 +13,7 @@ import {
   isEmoteAction, isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
 import { ActionButton, toggleStateForAction, toggleStateForSlot } from './ActionButton';
+import { fuzzyMatch } from '../../shared/fuzzySearch';
 
 // 控制分頁（TASK-010F）：Weapon Settings + Flight Assist + 其他已發現動作。
 // Emotes 在 Suit HUD；Radar Ping 不設按鈕。危險動作長按 2 秒確認。
@@ -36,11 +37,28 @@ export function ControlsView({
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState('');
+  const hasQuery = query.trim().length > 0;
   const resolved = resolveControlSlots(CONTROLS_TAB_SLOTS, actionsState.actions);
-  const weapons = resolved.filter((r) => r.slot.group === 'weapons');
-  const flightAssist = resolved.filter((r) => r.slot.group === 'flightAssist');
+  const slotMatches = ({ slot, action }: ResolvedControlSlot) => fuzzyMatch(query, [
+    slot.labelZh, slot.labelEn, slot.id,
+    action?.actionName,
+    // Runtime discovery may carry a display name beyond the typed shape.
+    (action as { displayName?: string } | null)?.displayName,
+    action?.category,
+  ]);
+  const weapons = resolved
+    .filter((r) => r.slot.group === 'weapons' && slotMatches(r));
+  const flightAssist = resolved
+    .filter((r) => r.slot.group === 'flightAssist' && slotMatches(r));
   const extra = getExtraDiscoveredActions(actionsState.actions)
-    .filter((a) => !isEmoteAction(a) && a.actionName !== 'v_invoke_ping');
+    .filter((a) => !isEmoteAction(a) && a.actionName !== 'v_invoke_ping')
+    .filter((a) => fuzzyMatch(query, [
+      a.actionName,
+      (a as { displayName?: string }).displayName,
+      a.category,
+    ]));
+  const matchCount = weapons.length + flightAssist.length + extra.length;
   const extraByCategory = new Map<string, typeof extra>();
   for (const a of extra) {
     const key = a.category || '未分類';
@@ -116,9 +134,10 @@ export function ControlsView({
       <section className="panel controls-panel">
         <h2>OTHER DISCOVERED</h2>
         {extra.length === 0
-          ? <p className="controls-empty">--</p>
+          ? (hasQuery ? null : <p className="controls-empty">--</p>)
           : [...extraByCategory.entries()].map(([category, actions]) => (
-            <details key={category} className="controls-category">
+            <details key={category} className="controls-category"
+              open={hasQuery ? true : undefined}>
               <summary>{category}（{actions.length}）</summary>
               <div className="control-grid">
                 {actions.map((a) => {
@@ -171,6 +190,18 @@ export function ControlsView({
         </span>
       )}
       <div className="controls-toolbar">
+        <span className="search-box">
+          <input type="text" className="search-input" value={query}
+            placeholder="搜尋控制項目（中/英）..."
+            aria-label="搜尋控制項目"
+            onChange={(e) => setQuery(e.target.value)} />
+          {query.length > 0 && (
+            <button type="button" className="search-clear" aria-label="清除搜尋"
+              onClick={() => setQuery('')}>
+              ×
+            </button>
+          )}
+        </span>
         <span className="controls-discovery">
           已發現 {actionsState.actions.length} 個動作
           {actionsState.error ? ` · 發現失敗：${actionsState.error}` : ''}
@@ -181,6 +212,9 @@ export function ControlsView({
           <RefreshCw size={14} /> {refreshing ? '掃描中…' : '重新掃描'}
         </button>
       </div>
+      {hasQuery && matchCount === 0 && (
+        <p className="search-empty" role="status">找不到符合的控制項目</p>
+      )}
       <GridCanvas ariaLabel="Controls layout"
         spec={getGridSpec(orientation, 'controls')}
         items={resolvePageLayout(profiles, orientation, 'controls')}

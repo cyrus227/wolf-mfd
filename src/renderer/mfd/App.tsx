@@ -15,6 +15,7 @@ import { shortenLocationName } from '../../shared/location';
 import { MfdTooltipLayer } from './MfdTooltip';
 import { RECORDER_GRID_LABELS, RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
+import { OnboardingGuide } from './OnboardingGuide';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
 import { WEBSITE_GRID_LABELS, WebsiteView } from './WebsiteView';
 import { CONTROLS_GRID_LABELS, ControlsView } from './ControlsView';
@@ -179,6 +180,11 @@ export function App() {
   const [updaterOpen, setUpdaterOpen] = useState(false);
   // TASK-010J：版面編輯模式預設鎖定，永不持久化為解鎖。
   const [editMode, setEditMode] = useState(false);
+  // TASK-010Q onboarding: auto-open once when onboardingDone is false;
+  // manual reopen from Settings is never auto-closed by the effect.
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideAutoShownRef = useRef(false);
+  const guideManualRef = useRef(false);
   const orientation = useOrientationProfile();
   useEffect(() => {
     if (!updaterOpen) return;
@@ -243,6 +249,27 @@ export function App() {
     void window.mfdApi?.updateSettings(partial);
   };
 
+  useEffect(() => {
+    if (state.settings.onboardingDone === true) {
+      if (!guideManualRef.current) setGuideOpen(false);
+      return;
+    }
+    if (!guideAutoShownRef.current) {
+      guideAutoShownRef.current = true;
+      setGuideOpen(true);
+    }
+  }, [state.settings.onboardingDone]);
+  const closeGuide = () => {
+    guideManualRef.current = false;
+    setGuideOpen(false);
+    update({ onboardingDone: true });
+  };
+  const startGuide = () => {
+    guideManualRef.current = true;
+    setTab('auto');
+    setGuideOpen(true);
+  };
+
   const snap = state.snapshot;
   const effectiveTab = tab === 'auto' ? (snap.inShip ? 'ship' : 'suit') : tab;
   // TASK-010K: every tab except Settings is grid-editable.
@@ -285,6 +312,7 @@ export function App() {
     <button key={t.id} type="button"
       className={`tab-btn tab ${tab === t.id ? 'active' : ''}`}
       title={t.label} aria-label={t.label}
+      data-tour={t.id === 'settings' ? 'tab-settings' : undefined}
       onClick={() => switchTab(t.id)}>
       {t.icon}
     </button>
@@ -423,18 +451,20 @@ export function App() {
               role="img" aria-label="伺服器狀態" title={title} />
           );
         })()}
-        <button type="button" className="btn combat-focus-btn"
-          title="戰鬥專注" aria-label="戰鬥專注"
-          aria-pressed={state.settings.combatFocus}
-          style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
-          onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
-          <GunIcon />
-        </button>
-        <button type="button" className="btn mute-btn" title="靜音 Ctrl+Shift+M"
-          aria-label="靜音"
-          onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
-          {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-        </button>
+        <span className="topbar-focus-mute" data-tour="focus-mute">
+          <button type="button" className="btn combat-focus-btn"
+            title="戰鬥專注" aria-label="戰鬥專注"
+            aria-pressed={state.settings.combatFocus}
+            style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
+            onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
+            <GunIcon />
+          </button>
+          <button type="button" className="btn mute-btn" title="靜音 Ctrl+Shift+M"
+            aria-label="靜音"
+            onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
+            {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+        </span>
         <span className="topbar-right-cluster">
           {editMode && layoutEditable && (
             <GridEditTopbarControls
@@ -465,7 +495,7 @@ export function App() {
               })} />
           )}
           {layoutEditable && (
-            <button type="button"
+            <button type="button" data-tour="edit-lock"
               className={`btn grid-lock-btn${editMode ? ' active' : ''}`}
               aria-pressed={editMode}
               aria-label={editMode ? '鎖定版面' : '編輯版面'}
@@ -556,8 +586,11 @@ export function App() {
           <WebsiteView state={state} update={update} editMode={editMode}
             orientation={orientation} />
         )}
-        {effectiveTab === 'settings' && <SettingsView state={state} update={update} />}
+        {effectiveTab === 'settings' && (
+          <SettingsView state={state} update={update} onStartGuide={startGuide} />
+        )}
       </main>
+      {guideOpen && <OnboardingGuide onClose={closeGuide} />}
     </div>
   );
 }

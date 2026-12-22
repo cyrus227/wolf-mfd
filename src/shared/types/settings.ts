@@ -123,6 +123,8 @@ export interface AppSettings {
   emoteSlots: (string | null)[];
   /** Grid-snapping 版面 profile：直式/橫式各自保存（TASK-010J）。 */
   layoutProfiles: LayoutProfilesSettings;
+  /** 首次啟動使用引導是否已完成／略過（TASK-010Q；缺欄位 = 未完成）。 */
+  onboardingDone?: boolean;
 }
 
 export const DEFAULT_EMOTE_SLOTS: (string | null)[] = [
@@ -182,6 +184,7 @@ export function defaultSettings(): AppSettings {
     actionsEnabled: true,
     emoteSlots: [...DEFAULT_EMOTE_SLOTS],
     layoutProfiles: { portrait: {}, landscape: {} },
+    onboardingDone: false,
   };
 }
 
@@ -267,6 +270,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     // 版面 profile 嚴格 sanitize：只接受 portrait/landscape 與合法
     // LayoutPageId，逐頁以 gridLayout 引擎驗證，永不 spread 原始值。
     layoutProfiles: sanitizeLayoutProfiles(partial.layoutProfiles),
+    onboardingDone: partial.onboardingDone === true,
   };
 }
 
