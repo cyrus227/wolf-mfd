@@ -80,8 +80,7 @@ describe('AlertEngine P2 shield suppression guards', () => {
     expect(shieldKeys(at(engine, 'SCM', 0, 4000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 13000))).toEqual([]);
     // 寬限後 debounce 500ms -> critical（zeroMute 未被 NAV 0% 觸發）
-    at(engine, 'SCM', 0, 14100);
-    expect(shieldKeys(at(engine, 'SCM', 0, 14800))).toContain('shields_critical');
+    expect(shieldKeys(at(engine, 'SCM', 0, 14100))).toContain('shield_face_down'); // TASK-010O directional
   });
 
   it('NAV 0% -> SCM 寬限內回滿 100% -> 無 shields_restored 誤報', () => {
@@ -98,8 +97,7 @@ describe('AlertEngine P2 shield suppression guards', () => {
     at(engine, 'NAVIGATION', 100, 0);
     expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 2000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 11000))).toEqual([]);
-    at(engine, 'SCM_GUNS', 0, 12100);
-    expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 12800))).toContain('shields_critical');
+    expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 12100))).toContain('shield_face_down'); // TASK-010O directional
   });
 });
 

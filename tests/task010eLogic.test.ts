@@ -208,8 +208,7 @@ describe('TASK-010E AlertEngine shield suppression', () => {
     expect(shieldKeys(at('SCM', 0, 4000))).toEqual([]);
     expect(shieldKeys(at('SCM', 0, 11900))).toEqual([]);
     // 寬限 10s（至 12000）結束後 debounce 500ms 才觸發 critical。
-    at('SCM', 0, 12100);
-    expect(shieldKeys(at('SCM', 0, 12800))).toContain('shields_critical');
+    expect(shieldKeys(at('SCM', 0, 12100))).toContain('shield_face_down'); // TASK-010O directional
   });
 
   it('masterModeSpooled false（模式切換 spool 中）-> 零護盾警報', () => {

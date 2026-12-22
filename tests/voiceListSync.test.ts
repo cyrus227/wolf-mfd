@@ -93,19 +93,19 @@ describe('voice list counts and MD/CSV parity', () => {
     expect(mainFiles.size).toBe(74);
   });
 
-  it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 19 entries in order', () => {
-    expect(optionalMd).toHaveLength(19);
-    expect(optionalCsv).toHaveLength(19);
+  it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 20 entries in order', () => {
+    expect(optionalMd).toHaveLength(20);
+    expect(optionalCsv).toHaveLength(20);
     expect(optionalCsv.map(({ file, text }) => ({ file, text }))).toEqual(optionalMd);
-    expect(optionalFiles.size).toBe(19);
+    expect(optionalFiles.size).toBe(20);
   });
 
   it('category partition matches the locked spec', () => {
     expect(categoryCounts(mainCsv)).toEqual({
-      modular_state: 8, modular_subject: 23, phrase: 13, number: 29, percent: 1,
+      modular_state: 6, modular_subject: 25, phrase: 13, number: 29, percent: 1,
     });
     expect(categoryCounts(optionalCsv)).toEqual({
-      modular_state: 2, modular_subject: 1, phrase: 16,
+      modular_state: 3, modular_subject: 1, phrase: 16,
     });
     for (const entry of [...mainCsv, ...optionalCsv]) {
       expect(VALID_CATEGORIES.has(entry.category), entry.file).toBe(true);
@@ -136,7 +136,8 @@ describe('voice list counts and MD/CSV parity', () => {
     }
     // Modular replacements are present in the main list.
     for (const file of [
-      'down.mp3', 'front.mp3', 'rear.mp3', 'left.mp3', 'right.mp3',
+      'front.mp3', 'rear.mp3', 'left.mp3', 'right.mp3',
+      'shields_critical.mp3', 'hull_critical.mp3',
       'arrival.mp3', 'seconds.mp3', 'contract_timeout.mp3', 'minutes.mp3',
     ]) {
       expect(mainFiles.has(file), file).toBe(true);
@@ -194,11 +195,13 @@ describe('voice list sync with code constants', () => {
         ).toBe(true);
       }
     }
-    // 共享片段只在主清單，不在 optional 重複。
-    for (const shared of ['quantum.mp3', 'warning.mp3']) {
-      expect(mainFiles.has(shared), shared).toBe(true);
-      expect(optionalFiles.has(shared), shared).toBe(false);
-    }
+    // 共享片段只在主清單，不在 optional 重複；warning 只供
+    // default-OFF high_g，移至 optional（TASK-010O）。
+    expect(mainFiles.has('quantum.mp3')).toBe(true);
+    expect(optionalFiles.has('quantum.mp3')).toBe(false);
+    expect(optionalFiles.has('warning.mp3')).toBe(true);
+    expect(mainFiles.has('warning.mp3')).toBe(false);
+    expect(mainFiles.has('down.mp3')).toBe(false);
   });
 
   it('every GAME_DUPLICATED_CUES key is in optional with text === speechEn', () => {
@@ -226,6 +229,10 @@ describe('voice list sync with code constants', () => {
     expect(mainByFile.get('qt_spool_ready.mp3')?.text).toBe('Ready.');
     expect(mainByFile.get('eta.mp3')?.text).toBe('Estimated arrival');
     expect(mainByFile.get('engines.mp3')?.text).toBe('Engines.');
+    expect(mainByFile.get('shields_critical.mp3')?.text).toBe('Shields critical!');
+    expect(mainByFile.get('hull_critical.mp3')?.text).toBe('Hull critical!');
+    expect(mainByFile.get('blueprint_drop_reminder.mp3')?.text)
+      .toBe('Blueprint available.');
     expect(mainFiles.has('traveling.mp3')).toBe(false);
     expect(optionalFiles.has('traveling.mp3')).toBe(false);
   });

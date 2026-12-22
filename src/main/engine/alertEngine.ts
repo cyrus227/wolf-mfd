@@ -131,9 +131,14 @@ export class AlertEngine {
   private gearRetractedAt = Number.NEGATIVE_INFINITY;
   // countermeasures_low：曾高於門檻才算「耗低」；離船/換船重置。
   private zeroMute = newZeroMuteGates();
-  // shield_face_down：逐面 >0 -> 0 邊緣（開機已 0 不播），逐面 20 秒 cooldown。
+  // shield_face_down（TASK-010O 2-level directional）：multi-face
+  // per-face CAUTION (45s) / CRITICAL (20s); per-face positive
+  // baseline so startup/offline 0% never spams.
   private prevShieldFaces: number[] | null = null;
-  private shieldFaceLastFired: number[] = [];
+  private shieldFaceLowLastFired: number[] = [];
+  private shieldFaceCritLastFired: number[] = [];
+  private shieldFaceSeenPositive: boolean[] = [];
+  private shieldFaceZeroMuted: boolean[] = [];
   // QT cues：狀態轉換邊緣 + qt_t_minus 30/10 秒各一次（離開 traveling/換目的地重置）。
   private prevQtState: string | null = null;
   private qtTMinusFired = new Set<number>();
@@ -224,6 +229,13 @@ export class AlertEngine {
       (v) => { this.prevThrusterOn = v; });
   }
 
+  private clearShieldFaceTrackers(): void {
+    this.shieldFaceSeenPositive = [];
+    this.shieldFaceZeroMuted = [];
+    this.shieldFaceLowLastFired = [];
+    this.shieldFaceCritLastFired = [];
+  }
+
   reset(): void {
     this.rules.clear();
     this.prev = { gearDown: null, vtol: null, masterMode: null, quantumReady: null, quantumActive: null, missileLock: null };
@@ -239,7 +251,7 @@ export class AlertEngine {
     this.sawNoiseAbove1 = false;
     this.prevShipName = null;
     this.prevShieldFaces = null;
-    this.shieldFaceLastFired = [];
+    this.clearShieldFaceTrackers();
     this.prevQtState = null;
     this.qtTMinusFired.clear();
     this.qtDestination = null;
@@ -421,7 +433,20 @@ export class AlertEngine {
         && this.prevQtState !== 'traveling') {
         this.lastHitAt = Number.NEGATIVE_INFINITY;
       }
+      if (this.prevShieldFaces !== null
+        && this.prevShieldFaces.length !== snapshot.ship.shields.length) {
+        this.clearShieldFaceTrackers();
+      }
       this.prevShieldFaces = snapshot.ship.shields.length ? [...snapshot.ship.shields] : null;
+      if (snapshot.ship.shields.length === 2
+        || snapshot.ship.shields.length === 4) {
+        snapshot.ship.shields.forEach((face, i) => {
+          if (face > 0) {
+            this.shieldFaceSeenPositive[i] = true;
+            this.shieldFaceZeroMuted[i] = false;
+          }
+        });
+      }
       this.prevQtState = snapshot.ship.quantumTravel?.state ?? null;
       if (this.prevQtState !== 'traveling') this.qtTMinusFired.clear();
       // 邊緣追蹤同步：VTOL null 不跨幀攜帶、spool 邊緣與模式轉換不補播。
@@ -466,6 +491,7 @@ export class AlertEngine {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
       this.prevShieldFaces = null;
+      this.clearShieldFaceTrackers();
       this.prevQtState = null;
       this.qtTMinusFired.clear();
       this.prev.vtol = null;
@@ -484,7 +510,7 @@ export class AlertEngine {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
       this.prevShieldFaces = null;
-      this.shieldFaceLastFired = [];
+      this.clearShieldFaceTrackers();
       this.prevQtState = null;
       this.qtTMinusFired.clear();
       this.prev.vtol = null;
@@ -583,11 +609,15 @@ export class AlertEngine {
       this.prevHullPercent = s.hullPercent;
 
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
+      // TASK-010O: directional ships hear per-face callouts instead
+      // of duplicate overall shields_low/shields_critical.
+      const multiFaceShields = s.shields.length === 2
+        || s.shields.length === 4;
       this.check(out, 'shields_critical', 'CRITICAL',
-        !shieldSuppressed && minShield !== null && minShield < t.shieldCriticalPercent,
+        !shieldSuppressed && !multiFaceShields && minShield !== null && minShield < t.shieldCriticalPercent,
         `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 500, 20000, { gate: this.zeroMute.shields });
       this.check(out, 'shields_low', 'CAUTION',
-        !shieldSuppressed && minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
+        !shieldSuppressed && !multiFaceShields && minShield !== null && minShield >= t.shieldCriticalPercent && minShield < t.shieldLowPercent,
         `最低護盾面 ${minShield?.toFixed(0)}%`, minShield, now, 1000, 45000,
         { gate: this.zeroMute.shields, blockedByCooldownOf: ['shields_critical'] });
       this.check(out, 'hull_critical', 'CRITICAL',
@@ -617,33 +647,59 @@ export class AlertEngine {
         }
       }
 
-      // shield_face_down（5.0 方向護盾）：逐面 >0 -> <=0 才播，開機/首次觀測已 0 不播。
+      // shield_face_down 2-level directional (TASK-010O): only on
+      // 2/4-face ships; 1-face bubble and unknown counts are covered
+      // by overall shields_low/shields_critical (no double-fire).
       const faces = s.shields;
-      if (!shieldSuppressed && this.prevShieldFaces !== null) {
-        const dirEn = faces.length === 4 ? ['Front', 'Rear', 'Left', 'Right']
-          : faces.length === 2 ? ['Front', 'Rear'] : null;
-        const dirZh = faces.length === 4 ? ['前', '後', '左', '右']
-          : faces.length === 2 ? ['前', '後'] : null;
-        for (let i = 0; i < Math.min(faces.length, this.prevShieldFaces.length); i++) {
-          if (this.prevShieldFaces[i] > 0 && faces[i] <= 0
-            && now - (this.shieldFaceLastFired[i] ?? Number.NEGATIVE_INFINITY) >= 20000) {
-            this.shieldFaceLastFired[i] = now;
-            const speech = faces.length === 1 ? 'Shields down.'
-              : dirEn ? `${dirEn[i]} shield down.`
-                : `Shield ${String.fromCharCode(65 + i)} down.`;
-            // Modular clips only: unknown-letter faces omit voiceClips so
-            // TTS speaks the exact "Shield A down." override.
-            const clips = faces.length === 1 ? ['shields', 'down']
-              : dirEn ? [dirEn[i].toLowerCase(), 'shields', 'down']
-                : null;
+      if (this.prevShieldFaces !== null
+        && this.prevShieldFaces.length !== faces.length) {
+        this.clearShieldFaceTrackers();
+      }
+      if (!shieldSuppressed && multiFaceShields
+        && this.prevShieldFaces !== null) {
+        const dirEn = faces.length === 4
+          ? ['Front', 'Rear', 'Left', 'Right'] : ['Front', 'Rear'];
+        const dirZh = faces.length === 4
+          ? ['前', '後', '左', '右'] : ['前', '後'];
+        for (let i = 0; i < faces.length; i++) {
+          const face = faces[i];
+          if (!this.shieldFaceSeenPositive[i]) continue;
+          const dir = dirEn[i].toLowerCase();
+          if (face < t.shieldCriticalPercent
+            && !this.shieldFaceZeroMuted[i]
+            && now - (this.shieldFaceCritLastFired[i]
+              ?? Number.NEGATIVE_INFINITY) >= 20000) {
+            this.shieldFaceCritLastFired[i] = now;
+            if (face <= 0) this.shieldFaceZeroMuted[i] = true;
             const alert = makeAlert('shield_face_down', 'CRITICAL',
-              faces.length === 1 ? '護盾失效' : `${dirZh ? dirZh[i] : String.fromCharCode(65 + i)}護盾面失效`,
-              0, now);
-            alert.speechEnOverride = speech;
-            if (clips) alert.voiceClips = clips;
+              `${dirZh[i]}護盾 ${face.toFixed(0)}%`, face, now);
+            alert.titleZh = `${dirZh[i]}護盾危急`;
+            alert.speechEnOverride = `${dirEn[i]} shields critical!`;
+            alert.voiceClips = [dir, 'shields_critical'];
+            out.push(alert);
+          } else if (face >= t.shieldCriticalPercent
+            && face < t.shieldLowPercent
+            && now - (this.shieldFaceLowLastFired[i]
+              ?? Number.NEGATIVE_INFINITY) >= 45000
+            && now - (this.shieldFaceCritLastFired[i]
+              ?? Number.NEGATIVE_INFINITY) >= 20000) {
+            this.shieldFaceLowLastFired[i] = now;
+            const alert = makeAlert('shield_face_down', 'CAUTION',
+              `${dirZh[i]}護盾 ${face.toFixed(0)}%`, face, now);
+            alert.titleZh = `${dirZh[i]}護盾偏低`;
+            alert.speechEnOverride = `${dirEn[i]} shields.`;
+            alert.voiceClips = [dir, 'shields'];
             out.push(alert);
           }
         }
+      }
+      if (multiFaceShields) {
+        faces.forEach((face, i) => {
+          if (face > 0) {
+            this.shieldFaceSeenPositive[i] = true;
+            this.shieldFaceZeroMuted[i] = false;
+          }
+        });
       }
       this.prevShieldFaces = faces.length ? [...faces] : null;
 

@@ -307,7 +307,7 @@ describe('item 7: voice preview .mp3 coverage', () => {
     expect(previewClipsForCue('contract_timeout_low'))
       .toEqual(['contract_timeout', 'num_5', 'minutes']);
     expect(previewClipsForCue('shield_face_down'))
-      .toEqual(['front', 'shields', 'down']);
+      .toEqual(['front', 'shields_critical']);
     expect(previewClipsForCue('qt_t_minus'))
       .toEqual(['quantum', 'arrival', 'num_30', 'seconds']);
     expect(previewClipsForCue('qt_traveling')).toEqual(['eta']);

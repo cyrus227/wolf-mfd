@@ -92,18 +92,17 @@ describe('TASK-010H2 landed shield suppression', () => {
     expect(keys(engine.evaluate(
       shieldSnap(3000, [0, 0, 0, 0], true), settings(), 3000,
     ))).not.toContain('shields_critical');
-    engine.evaluate(shieldSnap(4000, [0, 0, 0, 0], false), settings(), 4000);
     expect(keys(engine.evaluate(
-      shieldSnap(5000, [0, 0, 0, 0], false), settings(), 5000,
-    ))).toContain('shields_critical');
+      shieldSnap(4000, [0, 0, 0, 0], false), settings(), 4000,
+    ))).toContain('shield_face_down'); // TASK-010O directional
 
     const control = new AlertEngine();
     control.evaluate(shieldSnap(0, [100, 100, 100, 100], false), settings(), 0);
-    control.evaluate(shieldSnap(1000, [0, 100, 100, 100], false), settings(), 1000);
     const out = control.evaluate(
-      shieldSnap(2000, [0, 100, 100, 100], false), settings(), 2000,
+      shieldSnap(1000, [0, 100, 100, 100], false), settings(), 1000,
     );
-    expect(keys(out)).toContain('shields_critical');
+    expect(keys(out)).toContain('shield_face_down'); // TASK-010O directional
+    expect(keys(out)).not.toContain('shields_critical');
   });
 
   it('damage bypass during NAV grace still respects landed suppression', () => {
