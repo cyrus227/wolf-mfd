@@ -83,7 +83,7 @@ export function ControlsView({
       <ActionButton key={slot.id}
         actionName={action?.actionName ?? slot.id}
         label={slot.labelZh}
-        isActive={toggleStateForSlot(slot.id, snap)}
+        isActive={toggleStateForSlot(slot.id, snap, action?.actionName)}
         className="control-btn"
         disabled={!enabled}
         title={controlDisabledReason(input) || undefined}
@@ -117,9 +117,21 @@ export function ControlsView({
                 {actions.map((a) => {
                   const input = enableInput(a);
                   const enabled = isControlButtonEnabled(input) && !busy;
+                  // Orange middle LED for gear/vtol/transform in transit.
+                  const transitioning =
+                    (/landing_system|gear/i.test(a.actionName)
+                      && (snap.ship.gearState === 'deploying'
+                        || snap.ship.gearState === 'retracting'))
+                    || (/vtol/i.test(a.actionName)
+                      && (snap.ship.vtolState === 'deploying'
+                        || snap.ship.vtolState === 'retracting'))
+                    || (/transform|configuration|wing_fold/i.test(a.actionName)
+                      && (snap.ship.transformation === 'deploying'
+                        || snap.ship.transformation === 'retracting'));
                   return (
                     <ActionButton key={a.actionName} actionName={a.actionName}
                       isActive={toggleStateForAction(a.actionName, snap)}
+                      transitioning={transitioning}
                       className="control-btn"
                       disabled={!enabled}
                       title={controlDisabledReason(input) || undefined}

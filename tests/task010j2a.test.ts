@@ -209,7 +209,7 @@ describe('items 5-7: unified deck, labels, missile lock removal', () => {
     const expected = [
       'power-core', 'power-weapons', 'power-thrusters', 'power-shields',
       'gear', 'vtol', 'master-mode', 'qt',
-      'sys-lights', 'sys-doors', 'sys-mode', 'ifcs-coupled',
+      'sys-lights', 'sys-doors', 'sys-transform', 'ifcs-coupled',
       'ifcs-gsafe', 'ifcs-limiter', 'ifcs-lamp', 'ifcs-atc',
     ];
     for (const orientation of ['portrait', 'landscape'] as const) {
@@ -235,11 +235,11 @@ describe('items 5-7: unified deck, labels, missile lock removal', () => {
     expect(buttons).toHaveLength(16);
     expect(buttons.map((b) => b.text)).toEqual([
       'PWR', 'WPN', 'THR', 'SHLD', 'GEAR', 'VTOL', 'SCM', 'QT',
-      'LGHT', 'DOOR', 'MODE', 'CPLD', 'GSAFE', 'LIM', 'LAMP', 'ATC',
+      'LGHT', 'DOOR', 'XFORM', 'CPLD', 'GSAFE', 'SPED', 'LAMP', 'ATC',
     ]);
     const originals = [
       '電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Master Mode',
-      '量子 QT', '燈光', '艙門/門鎖', '模式', 'Coupled', 'G-Safe',
+      '量子 QT', '燈光', '艙門/門鎖', 'Transform', 'Coupled', 'G-Safe',
       'Speed Limiter', '夜視', '呼叫塔台',
     ];
     buttons.forEach((b, i) => {

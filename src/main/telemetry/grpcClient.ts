@@ -345,7 +345,7 @@ function ifcsFrom(candidates: unknown[], vehicle: unknown): IfcsState {
     }
     return pickBool(vehicle, aliases);
   };
-  return {
+  const out: IfcsState = {
     coupled: field(['ifcs_coupled', 'coupled', 'coupled_mode', 'is_coupled']),
     esp: field(['ifcs_esp', 'esp', 'esp_enabled']),
     gSafe: field(['ifcs_g_safe', 'g_safe', 'gsafe', 'gSafe', 'g_safe_enabled']),
@@ -354,6 +354,29 @@ function ifcsFrom(candidates: unknown[], vehicle: unknown): IfcsState {
     proximityAssist: field(['ifcs_proximity_assist', 'proximity_assist', 'proximityAssist', 'prox_assist']),
     lightAmplification: field(['flight_light_amplification', 'light_amplification', 'lightAmplification', 'light_amp']),
   };
+  // TASK-010M2A flight.settings: Availability ({available, active})
+  // fields resolve via ifcsBool active-first; plain bools via asBool.
+  // Optional fields are only set when present (absent = unknown, same
+  // as emptySnapshot's null default; consumers null-coalesce).
+  const extra: [keyof IfcsState, string][] = [
+    ['gravityCompensation', 'ifcs_gravity_compensation'],
+    ['proximityAssistLanding', 'ifcs_proximity_assist_landing'],
+    ['stability', 'ifcs_stability'],
+    ['core', 'ifcs_core'],
+    ['windCompensation', 'ifcs_wind_compensation'],
+    ['commandBehaviour', 'ifcs_command_behaviour'],
+    ['spacebrakeEnablesBoost', 'ifcs_spacebreak_enables_boost'],
+    ['gSafeDisabledByBoost', 'ifcs_g_safe_disabled_by_boost'],
+    ['advancedHudScm', 'advanced_hud_enabled_scm'],
+    ['advancedHudNav', 'advanced_hud_enabled_nav'],
+    ['advancedHudLabels', 'advanced_hud_labels'],
+    ['coursePrediction', 'course_prediction'],
+  ];
+  for (const [key, alias] of extra) {
+    const v = field([alias]);
+    if (v !== null) out[key] = v;
+  }
+  return out;
 }
 
 function countermeasuresFrom(cm: unknown, vehicle: unknown): CountermeasuresState {
@@ -383,6 +406,24 @@ function countermeasuresFrom(cm: unknown, vehicle: unknown): CountermeasuresStat
 }
 
 function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
+  // TASK-010M2A weapons.settings.* booleans (null when absent).
+  const settingsOf = (src: unknown) => {
+    const st = isObj(src) && isObj(src.settings) ? src.settings : null;
+    const get = (key: string): boolean | null => (st ? asBool(st[key]) : null);
+    const all = {
+      staggeredFire: get('staggered_fire'),
+      precisionLines: get('precision_lines'),
+      useLagPips: get('use_lag_pips'),
+      useSinglePips: get('use_single_pips'),
+      useFadingPips: get('use_fading_pips'),
+      fallbackConvergenceDistance: get('fallback_convergence_distance'),
+      magnifiedUi: get('magnified_ui'),
+    };
+    // Only present settings are set (absent = unknown; see ifcsFrom).
+    return Object.fromEntries(
+      Object.entries(all).filter(([, v]) => v !== null),
+    ) as typeof all;
+  };
   if (Array.isArray(w)) {
     const readyKnown = w.some((i) => isObj(i) && ('ready_to_fire' in i || 'ready' in i || 'is_ready' in i));
     const first = w.find((i) => isObj(i)) as AnyObj | undefined;
@@ -393,6 +434,7 @@ function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
       readyCount: readyKnown
         ? w.filter((i) => isObj(i) && asBool(i.ready_to_fire ?? i.ready ?? i.is_ready) === true).length
         : null,
+      ...settingsOf(vehicle),
     };
   }
   if (isObj(w)) {
@@ -406,6 +448,7 @@ function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
         readyCount: w.weapons.filter(
           (i) => isObj(i) && asBool(i.ready_to_fire ?? i.ready ?? i.is_ready) === true,
         ).length,
+        ...settingsOf(w),
       };
     }
     return {
@@ -413,6 +456,7 @@ function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
       gimbalsLocked: asBool(w.gimbals_locked ?? w.gimbal_locked ?? w.gimbalsLocked ?? w.locked),
       count: asCount(w.count ?? w.total ?? w.weapon_count),
       readyCount: asCount(w.ready_count ?? w.readyCount ?? w.ready),
+      ...settingsOf(w),
     };
   }
   return {
@@ -420,6 +464,7 @@ function weaponsFrom(w: unknown, vehicle: unknown): WeaponsState {
     gimbalsLocked: pickBool(vehicle, ['gimbals_locked', 'gimbal_locked', 'gimbalsLocked']),
     count: pickNumber(vehicle, ['weapon_count', 'weapons_count']),
     readyCount: pickNumber(vehicle, ['weapons_ready_count', 'ready_weapon_count']),
+    ...settingsOf(vehicle),
   };
 }
 
@@ -653,6 +698,7 @@ export function mapGrpcMessage(
       ?? pickBool(vehicle ?? msg, ['gear_down', 'gearDown', 'landing_gear', 'landingGearDeployed']),
     gearState: deploymentState(getPath(fState, 'gear')),
     vtol: deploymentBool(getPath(fState, 'vtol')) ?? pickBool(vehicle ?? msg, ['vtol', 'vtol_engaged', 'vtolEngaged']),
+    vtolState: deploymentState(getPath(fState, 'vtol')),
     masterMode: (() => {
       const rawMasterMode = getPath(vState, 'master_mode');
       // master_mode 為物件時只認 mode 欄位：UNSPECIFIED 經 asMappedEnum 回 null，
@@ -758,6 +804,18 @@ export function mapGrpcMessage(
       vehicle ?? msg,
     ),
   };
+  // TASK-010M2A turret night vision: msg.turret.light_amplification
+  // merges into LAMP state when a turret frame is present (on if either
+  // source is on; known-off only when a source reports off).
+  if (isObj(getPath(msg, 'turret'))) {
+    const turretLight = asBool(getPath(msg, 'turret.light_amplification'));
+    if (turretLight !== null) {
+      const shipLight = snap.ship.ifcs.lightAmplification;
+      snap.ship.ifcs.lightAmplification = shipLight === true || turretLight === true
+        ? true
+        : (shipLight ?? turretLight);
+    }
+  }
   // 引擎/電力關閉時燃料回傳 0（實機）：視為未知，不觸發 fuel 語音、不顯示 0%。
   const powerOff = snap.ship.subsystems.some((x) => (x.name === '引擎' || x.name === '電力核心') && x.on === false);
   if (powerOff && snap.ship.h2FuelPercent === 0) snap.ship.h2FuelPercent = null;

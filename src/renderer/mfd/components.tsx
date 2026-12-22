@@ -1,10 +1,20 @@
 import React from 'react';
 import { fmtNum } from '../../shared/types';
 
-export function Bar({ value, warnBelow = 25, critBelow = 10 }: { value: number | null; warnBelow?: number; critBelow?: number }) {
+export function Bar({ value, warnBelow = 25, critBelow = 10, hideTip = false }: {
+  value: number | null; warnBelow?: number; critBelow?: number;
+  /** Shield bars pass hideTip: no white tip indicator (TASK-010M2A). */
+  hideTip?: boolean;
+}) {
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
   const cls = value !== null && value < critBelow ? 'bar crit' : value !== null && value < warnBelow ? 'bar warn' : 'bar';
-  return <div className={cls}><div style={{ width: `${pct}%` }} /></div>;
+  return (
+    <div className={cls}>
+      <div style={{ width: `${pct}%` }}>
+        {!hideTip && pct > 0 && <span className="bar-tip" aria-hidden="true" />}
+      </div>
+    </div>
+  );
 }
 
 export function VitalBar({ label, value, unit = '%', estimateMinutes, warnBelow = 25, critBelow = 10 }: {
@@ -89,13 +99,15 @@ const finiteOrNull = (v: number | null | undefined): number | null => (
 );
 
 /** 圓形百分比 dial：短標籤 + 數值在圈內；null/NaN 顯示 -- 且軌道不亮。 */
-export function CircleDial({ label, value, warnBelow, critBelow, subtext, className }: {
+export function CircleDial({ label, value, warnBelow, critBelow, subtext, className, hideTip = false }: {
   label: string;
   value: number | null;
   warnBelow?: number;
   critBelow?: number;
   subtext?: string;
   className?: string;
+  /** Shield dial passes hideTip: no white tip indicator (TASK-010M2A). */
+  hideTip?: boolean;
 }) {
   const v = finiteOrNull(value);
   const pct = v === null ? 0 : Math.max(0, Math.min(100, v));
@@ -119,6 +131,18 @@ export function CircleDial({ label, value, warnBelow, critBelow, subtext, classN
             strokeDasharray={`${(circumference * pct) / 100} ${circumference}`}
             transform="rotate(-90 40 40)" />
         )}
+        {!hideTip && v !== null && pct > 0 && (() => {
+          // White radial tip bar across the arc's leading edge.
+          const rad = ((-90 + 3.6 * pct) * Math.PI) / 180;
+          const ux = Math.cos(rad);
+          const uy = Math.sin(rad);
+          return (
+            <line className="meter-tip"
+              x1={40 + (r - 4.5) * ux} y1={40 + (r - 4.5) * uy}
+              x2={40 + (r + 4.5) * ux} y2={40 + (r + 4.5) * uy}
+              stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+          );
+        })()}
         <text x="40" y={subtext ? 34 : 38} textAnchor="middle" dominantBaseline="central"
           className={`circle-dial-value${crit ? ' crit-glow' : ''}`}
           fill="currentColor" style={crit ? undefined : { color }}>
@@ -175,6 +199,11 @@ export function ThermometerGauge({ label, value, min, max, color, className }: {
           <rect x="21" y={tubeBottom - fillHeight} width="5" height={fillHeight} rx="2.5"
             fill={fillColor} />
         )}
+        {ratio > 0 && (
+          <line className="meter-tip" x1="19.5" x2="27.5"
+            y1={tubeBottom - fillHeight} y2={tubeBottom - fillHeight}
+            stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+        )}
         <circle cx="23.5" cy="103" r="11" fill="var(--surface-recessed)"
           stroke="var(--hairline-strong)" />
         <circle cx="23.5" cy="103" r="7.5"
@@ -216,6 +245,18 @@ export function EnvArcGauge({ label, value, unit, min, max, decimals = 0, crit =
             stroke={color} strokeWidth="7" strokeLinecap="round"
             strokeDasharray={`${arcLength * ratio} ${arcLength}`} />
         )}
+        {ratio > 0 && (() => {
+          // White radial tip bar across the semicircle's leading edge.
+          const rad = Math.PI * ratio;
+          const ux = -Math.cos(rad);
+          const uy = -Math.sin(rad);
+          return (
+            <line className="meter-tip"
+              x1={42 + (r - 4.5) * ux} y1={46 + (r - 4.5) * uy}
+              x2={42 + (r + 4.5) * ux} y2={46 + (r + 4.5) * uy}
+              stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+          );
+        })()}
         <text x="42" y="36" textAnchor="middle" dominantBaseline="central"
           className={`env-arc-value${crit && v !== null ? ' crit-glow' : ''}`}
           fill="currentColor" style={crit && v !== null ? undefined : { color }}>

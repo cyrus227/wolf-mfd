@@ -2147,3 +2147,77 @@ button.bb-btn:disabled { opacity: 0.72; }
 .control-btn .action-btn-main, .subsystem-btn .action-btn-main {
   align-items: center;
 }
+
+/* ===== TASK-010M2A cockpit LEDs/meters ===== */
+/* Orange middle-state strip LED (transitioning), subtle pulse. */
+.action-led.led-mid {
+  background: var(--warn);
+  box-shadow: 0 0 6px var(--warn);
+  opacity: 1;
+  animation: ledMidPulse 1s ease-in-out infinite alternate;
+}
+@keyframes ledMidPulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-led.led-mid { animation: none; }
+}
+/* Cockpit header: title left, non-grid full-text MODE button right. */
+.cockpit-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px;
+}
+.cockpit-header h2 { margin: 0; }
+.cockpit-mode-btn {
+  flex: none; padding: 4px 12px; cursor: pointer;
+  background: var(--surface-recessed); color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  font-family: var(--font-display); font-size: 12px; font-weight: 600;
+  letter-spacing: 0.08em; line-height: 1.3;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.cockpit-mode-btn:hover:not(:disabled) {
+  color: var(--text-primary); border-color: var(--cyan-line);
+}
+.cockpit-mode-btn:active:not(:disabled) { background: var(--cyan-soft); }
+.cockpit-mode-btn:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.cockpit-mode-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) {
+  .cockpit-mode-btn { transition: none; }
+}
+/* SHIP QT INFO borderless like the shield slot; HULL height parity
+   between NAV (is-qt) and SCM modes. */
+.shield-qt-slot.qt-slot {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.shield-hull-row.is-qt .hull-vbar {
+  height: min(100cqh, calc(100cqw - 54px));
+}
+/* White tip indicator bars on meter fills (shield meters excluded). */
+.meter-tip { pointer-events: none; }
+.bar > div { position: relative; }
+.bar-tip {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 2px;
+  background: #ffffff; pointer-events: none;
+}
+.hull-vbar-fill { position: relative; }
+.hull-vbar-tip {
+  position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: #ffffff; pointer-events: none;
+}
+/* ControlsView buttons: centered text and LED strip. */
+.control-btn {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.control-btn .action-btn-main {
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+}

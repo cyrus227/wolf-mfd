@@ -59,7 +59,7 @@ const shipDeckSpec: GridSpec = {
   defaults: [
     'power-core', 'power-weapons', 'power-thrusters', 'power-shields',
     'gear', 'vtol', 'master-mode', 'qt',
-    'sys-lights', 'sys-doors', 'sys-mode', 'ifcs-coupled',
+    'sys-lights', 'sys-doors', 'sys-transform', 'ifcs-coupled',
     'ifcs-gsafe', 'ifcs-limiter', 'ifcs-lamp', 'ifcs-atc',
   ].map((id, i) => item(id, (i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1)),
 };

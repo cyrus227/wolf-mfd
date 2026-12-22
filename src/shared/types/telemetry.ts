@@ -45,6 +45,21 @@ export interface IfcsState {
   speedLimiter: Nullable<boolean>;
   proximityAssist: Nullable<boolean>;
   lightAmplification: Nullable<boolean>;
+  // TASK-010M2A flight.settings states. Optional in the type so
+  // out-of-scope literal constructors (simulator) keep compiling;
+  // emptySnapshot/grpc mapping always populate them (null = unknown).
+  gravityCompensation?: Nullable<boolean>;
+  proximityAssistLanding?: Nullable<boolean>;
+  stability?: Nullable<boolean>;
+  core?: Nullable<boolean>;
+  windCompensation?: Nullable<boolean>;
+  commandBehaviour?: Nullable<boolean>;
+  spacebrakeEnablesBoost?: Nullable<boolean>;
+  gSafeDisabledByBoost?: Nullable<boolean>;
+  advancedHudScm?: Nullable<boolean>;
+  advancedHudNav?: Nullable<boolean>;
+  advancedHudLabels?: Nullable<boolean>;
+  coursePrediction?: Nullable<boolean>;
 }
 
 export interface CountermeasuresState {
@@ -57,6 +72,14 @@ export interface WeaponsState {
   gimbalsLocked: Nullable<boolean>;
   count: Nullable<number>;
   readyCount: Nullable<number>;
+  // TASK-010M2A weapons.settings states (optional in type, see IfcsState).
+  staggeredFire?: Nullable<boolean>;
+  precisionLines?: Nullable<boolean>;
+  useLagPips?: Nullable<boolean>;
+  useSinglePips?: Nullable<boolean>;
+  useFadingPips?: Nullable<boolean>;
+  fallbackConvergenceDistance?: Nullable<boolean>;
+  magnifiedUi?: Nullable<boolean>;
 }
 
 /** 起落架部署狀態（VehicleComponentDeploymentState 1-4）；未知 null。 */
@@ -107,6 +130,8 @@ export interface ShipState {
   /** 部署過渡狀態（DEPLOYING/RETRACTING 顯示用）；與 gearDown 分離，不影響警報引擎。 */
   gearState: Nullable<GearDeploymentState>;
   vtol: Nullable<boolean>;
+  /** VTOL 部署過渡狀態（orange middle LED 用）；缺欄位 null。 */
+  vtolState?: Nullable<GearDeploymentState>;
   /** 例如 'SCM' / 'NAV' / 'NAVIGATION' / 'STEALTH'，欄位不存在時 null。 */
   masterMode: Nullable<string>;
   /** vehicle.state.master_mode.spooled；缺欄位 null。 */
@@ -293,7 +318,7 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
     ship: {
       headingDeg: null, radarAltitudeM: null, altitudeM: null, verticalSpeedMps: null,
       speedMps: null, gForce: null, shields: [], shieldLevelPercent: null, hullPercent: null, h2FuelPercent: null,
-      qtFuelPercent: null, boostPercent: null, gearDown: null, gearState: null, vtol: null,
+      qtFuelPercent: null, boostPercent: null, gearDown: null, gearState: null, vtol: null, vtolState: null,
       masterMode: null, masterModeSpooled: null, quantumTravel: null,
       quantumReady: null, quantumActive: null, missileLock: null,
       subsystems: [],
@@ -306,9 +331,20 @@ export function emptySnapshot(now = Date.now()): TelemetrySnapshot {
       ifcs: {
         coupled: null, esp: null, gSafe: null, cruise: null,
         speedLimiter: null, proximityAssist: null, lightAmplification: null,
+        gravityCompensation: null, proximityAssistLanding: null,
+        stability: null, core: null, windCompensation: null,
+        commandBehaviour: null, spacebrakeEnablesBoost: null,
+        gSafeDisabledByBoost: null, advancedHudScm: null,
+        advancedHudNav: null, advancedHudLabels: null,
+        coursePrediction: null,
       },
       countermeasures: { decoy: null, noise: null },
-      weapons: { presetName: null, gimbalsLocked: null, count: null, readyCount: null },
+      weapons: {
+        presetName: null, gimbalsLocked: null, count: null, readyCount: null,
+        staggeredFire: null, precisionLines: null, useLagPips: null,
+        useSinglePips: null, useFadingPips: null,
+        fallbackConvergenceDistance: null, magnifiedUi: null,
+      },
     },
     character: {
       healthPercent: null, heartRateBpm: null, bodyTempC: null,

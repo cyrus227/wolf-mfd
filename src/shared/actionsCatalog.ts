@@ -182,6 +182,14 @@ export const SHIP_MFD_CONTROL_SLOTS: ControlSlot[] = [
     matchPatterns: [/^v_doors/],
   },
   {
+    id: 'transform', labelZh: '變形 / 構型', labelEn: 'TRANSFORM', group: 'systems',
+    candidateActionNames: [
+      'v_toggle_configuration', 'v_transform_toggle',
+      'v_flight_configuration_toggle',
+    ],
+    matchPatterns: [/transform|configuration|wing_fold|hull_config/i],
+  },
+  {
     id: 'power', labelZh: '電力', labelEn: 'POWER', group: 'systems',
     candidateActionNames: ['v_power_toggle', 'v_toggle_power', 'v_power_all_toggle'],
     // 錨定結尾：不可搶 v_power_toggle_weapons/thrusters/shields 子系統動作。
