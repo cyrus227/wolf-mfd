@@ -105,7 +105,7 @@ describe('TASK-010H2 landed shield suppression', () => {
     expect(keys(out)).not.toContain('shields_critical');
   });
 
-  it('damage bypass during NAV grace still respects landed suppression', () => {
+  it('>5% drop during NAV latch still respects landed suppression', () => {
     const engine = new AlertEngine();
     engine.evaluate(shieldSnap(0, [100, 100, 100, 100], false, 'NAVIGATION'), settings(), 0);
     engine.evaluate(shieldSnap(1000, [90, 90, 90, 90], true), settings(), 1000);

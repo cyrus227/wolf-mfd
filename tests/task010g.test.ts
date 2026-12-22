@@ -3,7 +3,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  AlertEngine, SHIELD_MODE_TRANSITION_GRACE_MS, formatEtaSpeech, isQtSpoolReady,
+  AlertEngine, SHIELD_FULL_PCT, SHIELD_TRANSITION_DROP_PCT,
+  formatEtaSpeech, isQtSpoolReady,
 } from '../src/main/engine/alertEngine';
 import { formatDebugLog, normalizeLiveState } from '../src/main/debugLog';
 import {
@@ -56,7 +57,7 @@ describe('TASK-010G menuOpen never gates', () => {
   });
 });
 
-describe('TASK-010G shield grace 10s + damage bypass', () => {
+describe('TASK-010G/R2 shield transition latch (no timeout)', () => {
   const at = (
     engine: AlertEngine, mode: string, shields: number, now: number,
   ) => engine.evaluate(snap((s) => {
@@ -65,35 +66,37 @@ describe('TASK-010G shield grace 10s + damage bypass', () => {
     s.ship.shields = [shields, shields, shields, shields];
   }, now), defaultSettings(), now);
 
-  it('grace is 10s: steady 0% at t+8s still suppressed, alerts after grace', () => {
-    expect(SHIELD_MODE_TRANSITION_GRACE_MS).toBe(10_000);
+  it('no timeout: steady 0% stays suppressed at t+8s and t+60s', () => {
+    expect(SHIELD_FULL_PCT).toBe(99.5);
+    expect(SHIELD_TRANSITION_DROP_PCT).toBe(5);
     const engine = new AlertEngine();
     at(engine, 'NAVIGATION', 100, 0);
     expect(shieldKeys(at(engine, 'SCM', 0, 1000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 9000))).toEqual([]); // t+8s
-    expect(shieldKeys(at(engine, 'SCM', 0, 11_500))).toContain('shield_face_down'); // TASK-010O directional
+    expect(shieldKeys(at(engine, 'SCM', 0, 61_000))).toEqual([]); // t+60s
   });
 
-  it('damage during grace cancels it immediately', () => {
+  it('>5% drop during latch unmutes immediately', () => {
     const engine = new AlertEngine();
     at(engine, 'NAVIGATION', 100, 0);
     expect(shieldKeys(at(engine, 'SCM', 100, 1000))).toEqual([]);
-    // t+2s: 100 -> 80 = taking a hit, grace cancelled.
+    // t+2s: 100 -> 80 = >5% drop, latch unmuted (80% itself silent).
     expect(shieldKeys(at(engine, 'SCM', 80, 3000))).toEqual([]);
-    // Subsequent drop below critical alerts without waiting for 10s.
+    // Subsequent drop below critical alerts immediately.
     expect(shieldKeys(at(engine, 'SCM', 5, 4000))).toContain('shield_face_down'); // TASK-010O directional
   });
 
-  it('small jitter (<=0.5) below critical during grace does not cancel', () => {
+  it('small jitter (<=5%) below critical during latch does not unmute', () => {
     const engine = new AlertEngine();
     at(engine, 'NAVIGATION', 100, 0);
     // SCM at 10% (at critical threshold), jitter to 9.6% (below
-    // shieldCriticalPercent): <=0.5 drop must NOT cancel the 10s grace,
+    // shieldCriticalPercent): <=5% drop must NOT unmute the latch,
     // so even past the 500ms debounce there is no shields_critical.
     expect(shieldKeys(at(engine, 'SCM', 10, 1000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 9.6, 3000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 9.6, 4000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 9.6, 10_900))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 9.6, 61_000))).toEqual([]);
   });
 });
 
@@ -144,7 +147,7 @@ describe('TASK-010G ship power OFF/ON guards', () => {
     seen.push(...shieldKeys(at(0, false, 1000))); // power ON t+0, still 0%
     seen.push(...shieldKeys(at(0, false, 2000))); // past debounce, still 0%
     seen.push(...shieldKeys(at(20, false, 5000))); // t+4s recharge 20%
-    seen.push(...shieldKeys(at(50, false, 12_000))); // t+11s, grace over
+    seen.push(...shieldKeys(at(50, false, 12_000))); // t+11s, still latched
     seen.push(...shieldKeys(at(100, false, 16_000))); // t+15s full
     seen.push(...shieldKeys(at(100, false, 19_000))); // held 3s
     expect(seen).toEqual([]);

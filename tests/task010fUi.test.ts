@@ -57,33 +57,35 @@ describe('AlertEngine P2 shield suppression guards', () => {
     s.ship.shields = [shields, shields, shields, shields];
   }).snapshot, defaultSettings(), now);
 
-  it('開機即 NAV 0%（從未見正值）-> 切 SCM 寬限後仍 0% 維持靜音', () => {
+  it('開機即 NAV 0%（從未見正值）-> 切 SCM latch 後仍 0% 維持靜音', () => {
     const engine = new AlertEngine();
     expect(shieldKeys(at(engine, 'NAVIGATION', 0, 0))).toEqual([]);
     expect(shieldKeys(at(engine, 'NAVIGATION', 0, 2000))).toEqual([]);
-    // NAV -> SCM grace 10s (至 14000) 內仍抑制
+    // NAV -> SCM latch: no timeout, steady 0% silent indefinitely
     expect(shieldKeys(at(engine, 'SCM', 0, 4000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 13000))).toEqual([]);
-    // 寬限解除不得誤標 seenPositive：zeroMute 靜音，debounce 後仍無警報
+    // latch 不得誤標 seenPositive：zeroMute 靜音，仍無警報
     expect(shieldKeys(at(engine, 'SCM', 0, 14100))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 14800))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 20000))).toEqual([]);
   });
 
-  it('曾見 >0% 後 NAV 0% -> 切 SCM 寬限後仍 0% 真警報', () => {
+  it('曾見 >0% 後 NAV 0% -> 切 SCM latch 靜音；回充跌 >5% 才警報', () => {
     const engine = new AlertEngine();
     // NAV 滿盾：抑制期間正值標記 seenPositive
     expect(shieldKeys(at(engine, 'NAVIGATION', 100, 0))).toEqual([]);
     // NAV 0% 不觸發 zeroMute/shieldWasLow
     expect(shieldKeys(at(engine, 'NAVIGATION', 0, 2000))).toEqual([]);
-    // NAV -> SCM grace 10s (至 14000) 內仍抑制（0% 穩定、無受擊下降）
+    // NAV -> SCM latch: steady 0% silent with no timeout
     expect(shieldKeys(at(engine, 'SCM', 0, 4000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM', 0, 13000))).toEqual([]);
-    // 寬限後 debounce 500ms -> critical（zeroMute 未被 NAV 0% 觸發）
-    expect(shieldKeys(at(engine, 'SCM', 0, 14100))).toContain('shield_face_down'); // TASK-010O directional
+    expect(shieldKeys(at(engine, 'SCM', 0, 60000))).toEqual([]);
+    // Recharge then >5% drop unmutes; critical drop warns at once.
+    expect(shieldKeys(at(engine, 'SCM', 50, 61000))).toEqual([]);
+    expect(shieldKeys(at(engine, 'SCM', 0, 62000))).toContain('shield_face_down'); // TASK-010O directional
   });
 
-  it('NAV 0% -> SCM 寬限內回滿 100% -> 無 shields_restored 誤報', () => {
+  it('NAV 0% -> SCM latch 內回滿 100% -> 無 shields_restored 誤報', () => {
     const engine = new AlertEngine();
     at(engine, 'NAVIGATION', 0, 0);
     at(engine, 'SCM', 100, 2000);
@@ -92,12 +94,12 @@ describe('AlertEngine P2 shield suppression guards', () => {
     expect(shieldKeys(at(engine, 'SCM', 100, 12000))).toEqual([]);
   });
 
-  it('NAV -> SCM_GUNS（非 NAV）同樣啟動 10s 寬限', () => {
+  it('NAV -> SCM_GUNS（非 NAV）同樣啟動 transition latch', () => {
     const engine = new AlertEngine();
     at(engine, 'NAVIGATION', 100, 0);
     expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 2000))).toEqual([]);
     expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 11000))).toEqual([]);
-    expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 12100))).toContain('shield_face_down'); // TASK-010O directional
+    expect(shieldKeys(at(engine, 'SCM_GUNS', 0, 60000))).toEqual([]);
   });
 });
 
