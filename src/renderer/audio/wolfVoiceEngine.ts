@@ -276,14 +276,43 @@ interface QueueItem {
   force: boolean;
 }
 
+/** Number clip keys (VOICE_LIST.csv num_0..num_100): 42 -> num_40+num_2. */
+function numberClipKeys(n: number): string[] {
+  if (n < 20 || n === 100 || n % 10 === 0) return [`num_${n}`];
+  return [`num_${Math.floor(n / 10) * 10}`, `num_${n % 10}`];
+}
+
+/**
+ * QT ETA duration as modular .mp3 clip keys (TASK-010M1):
+ * 125 -> ['num_2', 'minutes', 'num_5', 'seconds'],
+ * 42 -> ['num_40', 'num_2', 'seconds'], 60 -> ['num_1', 'minutes'].
+ * Reuses the plural minutes/seconds clips even for 1 (no extra files).
+ * Minutes cap at 100 (num_100 is the largest number clip).
+ */
+export function etaDurationClipKeys(etaSeconds: number | null): string[] {
+  if (etaSeconds === null || !Number.isFinite(etaSeconds) || etaSeconds <= 0) {
+    return [];
+  }
+  const total = Math.max(1, Math.round(etaSeconds));
+  const mins = Math.min(100, Math.floor(total / 60));
+  const secs = total % 60;
+  const keys: string[] = [];
+  if (mins > 0) keys.push(...numberClipKeys(mins), 'minutes');
+  if (secs > 0) keys.push(...numberClipKeys(secs), 'seconds');
+  return keys;
+}
+
 /**
  * 兩段式 QT ETA 播報：先播 "ETA"（自訂 eta 片段優先，缺檔且 TTS fallback
  * 開啟時唸 'ETA'），播完才讀即時 etaSeconds（live provider 優先，缺席用
- * alert.value）再唸時長。generation 過期（被 CRITICAL 中斷）不唸時長。
+ * alert.value）再唸時長。時長優先播模組化 .mp3 片段（playDurationClips，
+ * 與 TTS fallback 開關無關）；片段缺失才落回 TTS（fallback 開啟時）。
+ * generation 過期（被 CRITICAL 中斷）不唸時長。
  * 自訂 eta 與 TTS fallback 皆無時不播任何聲音（不落回 legacy 片段）。
  */
 export async function playQtEtaTwoStep(opts: {
   playEtaClip: () => Promise<boolean>;
+  playDurationClips?: (keys: string[]) => Promise<boolean>;
   speak: (text: string) => Promise<void>;
   speechSynthesisFallback: boolean;
   etaProvider?: (() => number | null) | null;
@@ -296,8 +325,15 @@ export async function playQtEtaTwoStep(opts: {
   }
   if (opts.isCurrent && !opts.isCurrent()) return;
   const liveEta = opts.etaProvider?.() ?? opts.fallbackEta;
-  if (liveEta !== null && liveEta > 0 && opts.speechSynthesisFallback) {
-    await opts.speak(formatEtaDurationSpeech(liveEta));
+  if (liveEta !== null && liveEta > 0) {
+    const keys = etaDurationClipKeys(liveEta);
+    let playedDuration = false;
+    if (opts.playDurationClips && keys.length > 0) {
+      playedDuration = await opts.playDurationClips(keys);
+    }
+    if (!playedDuration && opts.speechSynthesisFallback) {
+      await opts.speak(formatEtaDurationSpeech(liveEta));
+    }
   }
 }
 
@@ -544,6 +580,22 @@ export class WolfVoiceEngine {
     if (alert.key === 'qt_traveling') {
       await playQtEtaTwoStep({
         playEtaClip: () => this.playCustomKey(ctx, input, 'eta'),
+        // Duration .mp3 clips: all-or-nothing (pre-check availability so
+        // a missing clip falls back to TTS without a partial duration),
+        // played sequentially; stale generation stops early.
+        playDurationClips: async (keys) => {
+          for (const key of keys) {
+            if (gen !== this.generation) return false;
+            const custom = await window.mfdApi?.getCustomAudio(key)
+              .catch(() => null);
+            if (!custom) return false;
+          }
+          for (const key of keys) {
+            if (gen !== this.generation) return false;
+            if (!await this.playCustomKey(ctx, input, key)) return false;
+          }
+          return gen === this.generation;
+        },
         speak: (text) => this.speakText(text, settings, { gen, bypassDedupe: true }),
         speechSynthesisFallback: settings.speechSynthesisFallback,
         etaProvider: this.qtEtaProvider,

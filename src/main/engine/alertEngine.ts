@@ -166,6 +166,14 @@ export class AlertEngine {
   private lastPowerActionAt = Number.NEGATIVE_INFINITY;
   private prevPwrAnnunciator: string | null = null;
   private prevThrusterOn: boolean | null = null;
+  // TASK-010M1: last detected hit (annunciator / shield / hull drop);
+  // proximity_warning suppressed for 3 minutes after a hit.
+  private lastHitAt = Number.NEGATIVE_INFINITY;
+  private prevShieldLevelPercent: number | null = null;
+  private prevHullPercent: number | null = null;
+  // TASK-010M1: jump-start ETA captured once per jump (first traveling
+  // frame with non-null etaSeconds) for short-jump countdown skips.
+  private qtJumpEtaInitialized = false;
 
   /** MFD PWR/THR/flight-ready action executed: suppress VTOL callout. */
   notifyPowerAction(now = Date.now()): void {
@@ -224,6 +232,10 @@ export class AlertEngine {
     this.lastPowerActionAt = Number.NEGATIVE_INFINITY;
     this.prevPwrAnnunciator = null;
     this.prevThrusterOn = null;
+    this.lastHitAt = Number.NEGATIVE_INFINITY;
+    this.prevShieldLevelPercent = null;
+    this.prevHullPercent = null;
+    this.qtJumpEtaInitialized = false;
     this.zeroMute = newZeroMuteGates();
   }
 
@@ -373,6 +385,11 @@ export class AlertEngine {
     // 邊緣追蹤照常同步，避免解除 gating 後補播暫停期間的 stale 轉換。
     if (isTelemetryGated(snapshot)) {
       this.syncContextTrackers(snapshot, now);
+      // QT travel starting while gated still clears post-hit suppression.
+      if (snapshot.ship.quantumTravel?.state === 'traveling'
+        && this.prevQtState !== 'traveling') {
+        this.lastHitAt = Number.NEGATIVE_INFINITY;
+      }
       this.prevShieldFaces = snapshot.ship.shields.length ? [...snapshot.ship.shields] : null;
       this.prevQtState = snapshot.ship.quantumTravel?.state ?? null;
       if (this.prevQtState !== 'traveling') this.qtTMinusFired.clear();
@@ -391,6 +408,11 @@ export class AlertEngine {
       this.prevThrusterOn = snapshot.ship.subsystems.find((sub) =>
         /thrusters?|engines?|引擎/i.test(sub.name ?? ''))?.on
         ?? this.prevThrusterOn;
+      // Hit trackers sync only: gated frames never register a hit, and
+      // ungating must not compare against a stale pre-gate value.
+      this.prevShieldLevelPercent = snapshot.ship.shieldLevelPercent;
+      this.prevHullPercent = snapshot.ship.hullPercent;
+      if (this.prevQtState !== 'traveling') this.qtJumpEtaInitialized = false;
       return [];
     }
     const out: AlertEvent[] = [];
@@ -414,6 +436,9 @@ export class AlertEngine {
       this.prevMinShieldInNonNav = null;
       this.prevPowerOff = false;
       this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+      this.prevShieldLevelPercent = null;
+      this.prevHullPercent = null;
+      this.qtJumpEtaInitialized = false;
     }
     if (snapshot.shipName !== null && this.prevShipName !== null
       && snapshot.shipName !== this.prevShipName) {
@@ -436,6 +461,10 @@ export class AlertEngine {
       this.rules.delete('deploy_landing_gear');
       this.gearRetractedAt = Number.NEGATIVE_INFINITY;
       this.prevGearDown = null;
+      this.lastHitAt = Number.NEGATIVE_INFINITY;
+      this.prevShieldLevelPercent = null;
+      this.prevHullPercent = null;
+      this.qtJumpEtaInitialized = false;
     }
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
@@ -489,6 +518,29 @@ export class AlertEngine {
     updateZeroMuteGate(this.zeroMute.health, c.healthPercent, now);
 
     if (snapshot.inShip) {
+      // TASK-010M1 hit detection: runs before prevShieldFaces / prev
+      // shield+hull are overwritten and before proximity_warning is
+      // evaluated, so a same-frame hit suppresses collision immediately.
+      // Shield drops only count powered + non-NAV (mode switch / power
+      // cycle shield collapse is not a hit); hull drop always counts.
+      const hitLamp = s.annunciators.hit;
+      const shieldDropCounts = !powerOff && !isNavMasterMode(s.masterMode);
+      const facesNow = s.shields;
+      const hitDetected =
+        hitLamp === 'minor_on' || hitLamp === 'minor_flashing'
+        || hitLamp === 'major_on' || hitLamp === 'major_flashing'
+        || (shieldDropCounts && s.shieldLevelPercent !== null
+          && this.prevShieldLevelPercent !== null
+          && this.prevShieldLevelPercent - s.shieldLevelPercent > 0.5)
+        || (shieldDropCounts && this.prevShieldFaces !== null
+          && facesNow.length === this.prevShieldFaces.length
+          && facesNow.some((face, i) => this.prevShieldFaces![i] - face > 0.5))
+        || (s.hullPercent !== null && this.prevHullPercent !== null
+          && this.prevHullPercent - s.hullPercent > 0.5);
+      if (hitDetected) this.lastHitAt = Math.max(this.lastHitAt, now);
+      this.prevShieldLevelPercent = s.shieldLevelPercent;
+      this.prevHullPercent = s.hullPercent;
+
       const minShield = s.shields.length ? Math.min(...s.shields) : null;
       this.check(out, 'shields_critical', 'CRITICAL',
         !shieldSuppressed && minShield !== null && minShield < t.shieldCriticalPercent,
@@ -557,25 +609,36 @@ export class AlertEngine {
       // QT 狀態轉換 + 到達倒數（5.0 quantum_travel）。
       const qt = s.quantumTravel;
       const qtState = qt?.state ?? null;
+      // QT travel start (incl. first observation already traveling)
+      // clears the 3-minute post-hit collision suppression immediately.
+      if (qtState === 'traveling' && this.prevQtState !== 'traveling') {
+        this.lastHitAt = Number.NEGATIVE_INFINITY;
+      }
       if (qtState !== null && this.prevQtState !== null && qtState !== this.prevQtState) {
         if (qtState === 'aligning') out.push(makeAlert('qt_aligning', 'INFO', qt?.destinationName ?? '', null, now));
         else if (qtState === 'traveling') {
-          const alert = makeAlert('qt_traveling', 'INFO',
-            qt?.destinationName ?? '', qt?.etaSeconds ?? null, now);
-          // 兩段式 ETA：語音層先播 "ETA" 再讀即時 etaSeconds；value 為
-          // 轉換當幀 ETA（可為 null，語音層以 live provider 為準）。
-          // 首幀 etaSeconds 為 null 也記錄播報時刻，30 秒跳過一致生效。
-          this.qtEtaAnnouncedAt = now;
-          if (qt?.etaSeconds !== null && qt?.etaSeconds !== undefined && qt.etaSeconds > 0) {
-            alert.speechEnOverride = formatEtaSpeech(qt.etaSeconds);
+          // Short jump (ETA < 15s): skip the redundant "ETA [Time]"
+          // announcement; countdown thresholds still apply below.
+          const eta = qt?.etaSeconds;
+          if (eta === null || eta === undefined || eta >= 15) {
+            const alert = makeAlert('qt_traveling', 'INFO',
+              qt?.destinationName ?? '', qt?.etaSeconds ?? null, now);
+            // 兩段式 ETA：語音層先播 "ETA" 再讀即時 etaSeconds；value 為
+            // 轉換當幀 ETA（可為 null，語音層以 live provider 為準）。
+            // 首幀 etaSeconds 為 null 也記錄播報時刻，30 秒跳過一致生效。
+            this.qtEtaAnnouncedAt = now;
+            if (eta !== null && eta !== undefined && eta > 0) {
+              alert.speechEnOverride = formatEtaSpeech(eta);
+            }
+            out.push(alert);
           }
-          out.push(alert);
         } else if (qtState === 'cooldown') out.push(makeAlert('qt_cooldown', 'INFO', '', null, now));
       }
       if (qtState !== 'traveling') {
         this.qtTMinusFired.clear();
         this.qtDestination = qt?.destinationName ?? null;
         this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+        this.qtJumpEtaInitialized = false;
       } else if (qt) {
         if (qt.destinationName !== this.qtDestination) {
           this.qtTMinusFired.clear();
@@ -584,9 +647,27 @@ export class AlertEngine {
           // traveling(目的地) 首幀不可抹掉剛播報的 ETA（30 秒跳過失效）。
           if (this.prevQtState === 'traveling') {
             this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
+            this.qtJumpEtaInitialized = false;
           }
         }
         if (qt.etaSeconds !== null) {
+          // Jump-start ETA (first traveling frame with an ETA): very
+          // short jumps skip redundant countdown thresholds entirely.
+          if (!this.qtJumpEtaInitialized) {
+            this.qtJumpEtaInitialized = true;
+            if (qt.etaSeconds <= 5) {
+              for (const thr of [30, 10, 5, 4, 3, 2, 1]) {
+                this.qtTMinusFired.add(thr);
+              }
+            } else if (qt.etaSeconds <= 9) {
+              this.qtTMinusFired.add(30);
+              this.qtTMinusFired.add(10);
+            } else if (qt.etaSeconds < 15) {
+              // ETA announcement skipped (<15s), so no qtEtaAnnouncedAt
+              // window protects the already-passed 30s threshold.
+              this.qtTMinusFired.add(30);
+            }
+          }
           // ETA 剛播報（10 秒內）跳過 30 秒門檻，標記已過不補播；
           // 10 / 5..1 門檻不受影響。
           if (qt.etaSeconds <= 30 && now - this.qtEtaAnnouncedAt < 10_000) {
@@ -711,11 +792,13 @@ export class AlertEngine {
         '船門開啟', null, now, 2000, 30000);
 
       // proximity_warning（碰撞警告）：prox annunciator major 才警告；
-      // 放輪/已落地/低速（<=50 m/s，含機庫進出）一律抑制，不寫死站點清單。
+      // 放輪/已落地/低速（<=100 m/s，含機庫進出）一律抑制，不寫死站點
+      // 清單；受擊後 3 分鐘內抑制（戰鬥中 prox 不重複吵），QT 出發清除。
       const prox = s.annunciators.prox;
       this.check(out, 'proximity_warning', 'CAUTION',
         s.gearDown !== true && s.isLanded !== true
-          && (s.speedMps === null || s.speedMps > 50)
+          && (s.speedMps === null || s.speedMps > 100)
+          && now - this.lastHitAt >= 180_000
           && (prox === 'major_on' || prox === 'major_flashing'),
         '碰撞警告（PROX）', null, now, 300, 10000, { titleEn: 'COLLISION ALERT' });
 

@@ -124,25 +124,26 @@ describe('TASK-010H2 proximity_warning hangar suppression', () => {
       s.ship.annunciators.prox = 'major_on';
       s.ship.gearDown = false;
       s.ship.isLanded = false;
-      s.ship.speedMps = 60;
+      s.ship.speedMps = 120;
       over(s);
     }, now);
     engine.evaluate(mk(0), settings(), 0);
     return keys(engine.evaluate(mk(1000), settings(), 1000));
   };
 
-  it('speed 45/50 suppressed, 51/60 fires, landed/gear suppressed', () => {
-    expect(run((s) => { s.ship.speedMps = 45; }))
-      .not.toContain('proximity_warning');
-    expect(run((s) => { s.ship.speedMps = 50; }))
-      .not.toContain('proximity_warning');
+  // TASK-010M1: low-speed threshold raised 50 -> 100 m/s.
+  it('speed 51/80/100 suppressed, 101 fires, landed/gear suppressed', () => {
     expect(run((s) => { s.ship.speedMps = 51; }))
-      .toContain('proximity_warning');
-    expect(run((s) => { s.ship.speedMps = 60; }))
-      .toContain('proximity_warning');
-    expect(run((s) => { s.ship.isLanded = true; s.ship.speedMps = 80; }))
       .not.toContain('proximity_warning');
-    expect(run((s) => { s.ship.gearDown = true; s.ship.speedMps = 80; }))
+    expect(run((s) => { s.ship.speedMps = 80; }))
+      .not.toContain('proximity_warning');
+    expect(run((s) => { s.ship.speedMps = 100; }))
+      .not.toContain('proximity_warning');
+    expect(run((s) => { s.ship.speedMps = 101; }))
+      .toContain('proximity_warning');
+    expect(run((s) => { s.ship.isLanded = true; s.ship.speedMps = 120; }))
+      .not.toContain('proximity_warning');
+    expect(run((s) => { s.ship.gearDown = true; s.ship.speedMps = 120; }))
       .not.toContain('proximity_warning');
     expect(run((s) => { s.ship.speedMps = null; }))
       .toContain('proximity_warning');
