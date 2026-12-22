@@ -50,6 +50,12 @@ export function GridCanvas({
   const [preview, setPreview] = useState<Preview | null>(null);
   const rows = spec.fixedRows ?? spec.rows;
   const visible = items.filter((i) => !i.hidden);
+  // TASK-010K scrollable mode (fixedRows null): auto-height rows grow
+  // with content and downward drag/resize is not capped at spec.rows.
+  const scrollable = spec.fixedRows === null;
+  const dynamicRows = scrollable
+    ? Math.max(spec.rows, ...visible.map((i) => i.y + i.h))
+    : rows;
   const hidden = items.filter((i) => i.hidden);
 
   const computeResult = (drag: DragState, clientX: number, clientY: number) => {
@@ -90,7 +96,9 @@ export function GridCanvas({
       id: item.id, kind,
       startClientX: e.clientX, startClientY: e.clientY,
       cellW: (rect.width + gapX) / spec.cols,
-      cellH: (rect.height + gapY) / rows,
+      cellH: scrollable
+        ? Math.max(48, (rect.height + gapY) / dynamicRows)
+        : (rect.height + gapY) / rows,
       origin: { ...item },
     };
     setPreview({
@@ -106,11 +114,15 @@ export function GridCanvas({
     // then size against the remaining tracks) so out-of-bounds hover
     // never creates implicit CSS grid tracks; validity uses raw rect.
     const x = Math.max(0, Math.min(rect.x, spec.cols - 1));
-    const y = Math.max(0, Math.min(rect.y, rows - 1));
+    const y = Math.max(
+      0, Math.min(rect.y, scrollable ? dynamicRows + 2 : rows - 1),
+    );
     setPreview({
       id: drag.id, x, y,
       w: Math.max(1, Math.min(rect.w, spec.cols - x)),
-      h: Math.max(1, Math.min(rect.h, rows - y)),
+      h: Math.max(1, scrollable
+        ? Math.min(rect.h, Math.max(drag.origin.h, dynamicRows + 2 - y))
+        : Math.min(rect.h, rows - y)),
       valid: result.ok,
     });
   };
@@ -138,13 +150,17 @@ export function GridCanvas({
     <>
       <div ref={containerRef}
         className={`${className ?? ''} grid-canvas${compact ? ' grid-canvas-compact' : ''}`
+          + `${scrollable ? ' grid-canvas-scroll' : ''}`
           + `${editMode ? ' grid-editing' : ''}`}
         aria-label={ariaLabel}
         style={{
           gridTemplateColumns: `repeat(${spec.cols}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+          gridTemplateRows: scrollable
+            ? `repeat(${dynamicRows}, minmax(56px, auto))`
+            : `repeat(${rows}, minmax(0, 1fr))`,
+          gridAutoRows: scrollable ? 'minmax(56px, auto)' : undefined,
           ['--grid-cols' as string]: spec.cols,
-          ['--grid-rows' as string]: rows,
+          ['--grid-rows' as string]: dynamicRows,
         } as React.CSSProperties}>
         {editMode && <div className="grid-guides" aria-hidden="true" />}
         {visible.map((item) => (

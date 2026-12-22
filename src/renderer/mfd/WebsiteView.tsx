@@ -5,12 +5,26 @@ import {
   BridgePanelState, estimateIncome, initBridgePanel, isBridgeConnected,
   syncBridgePanel, toggleBridgePanel,
 } from '../../shared/websitePanel';
+import {
+  OrientationKey, getGridSpec, resolvePageLayout, withLayoutPage,
+} from '../../shared/gridLayout';
+import { GridCanvas } from './GridCanvas';
+
+export const WEBSITE_GRID_LABELS: Record<string, string> = {
+  income: '收入 INCOME',
+  summary: '網站 WOLFSC TOOL',
+  bridge: '網站橋接 BRIDGE',
+};
 
 // 網站分頁：收入卡（預估收入/最高實測時薪/最高玩法時薪）置頂，其次網站連結＋摘要小卡，
 // 最後橋接面板（連線成功自動摺疊）。不嵌入 web；明細在 web，mfd 只顯示摘要，避免重複。
-export function WebsiteView({ state, update }: {
+export function WebsiteView({
+  state, update, editMode = false, orientation = 'portrait',
+}: {
   state: AppState;
   update: (partial: Partial<AppSettings>) => void;
+  editMode?: boolean;
+  orientation?: OrientationKey;
 }) {
   const s = state.settings;
   const bridge = state.bridge;
@@ -33,8 +47,8 @@ export function WebsiteView({ state, update }: {
     topContractPerHourAuec: state.topContract?.perHourAuec ?? null,
     topContractName: state.topContract?.name ?? null,
   });
-  return (
-    <div className="website-page">
+  const panels: Record<string, React.ReactNode> = {
+    income: (
       <section className="panel income-card">
         <h2><Coins size={14} /> 收入 INCOME</h2>
         <div className="income-grid">
@@ -63,7 +77,8 @@ export function WebsiteView({ state, update }: {
           </div>
         </div>
       </section>
-
+    ),
+    summary: (
       <section className="panel website-summary">
         <h2><Globe size={14} /> 網站 WOLFSC TOOL</h2>
         <div className="website-summary-row">
@@ -100,7 +115,8 @@ export function WebsiteView({ state, update }: {
           雙向共享：下方橋接面板開啟後，於 web 以 <code>WolfScBridge.configure</code> 設定 API 位址與 token 一次。
         </p>
       </section>
-
+    ),
+    bridge: (
       <section className="panel">
         <div className="bridge-panel-head">
           <h2>網站橋接 WOLFSC TOOL BRIDGE</h2>
@@ -163,7 +179,19 @@ export function WebsiteView({ state, update }: {
         </p>
         </>)}
       </section>
-
+    ),
+  };
+  const profiles = state.settings.layoutProfiles;
+  return (
+    <div className="website-page grid-page-scroll">
+      <GridCanvas ariaLabel="Website layout"
+        spec={getGridSpec(orientation, 'website')}
+        items={resolvePageLayout(profiles, orientation, 'website')}
+        editMode={editMode} labels={WEBSITE_GRID_LABELS}
+        onChange={(items) => update({
+          layoutProfiles: withLayoutPage(profiles, orientation, 'website', items),
+        })}
+        renderItem={(item) => panels[item.id]} />
     </div>
   );
 }

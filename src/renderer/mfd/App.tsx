@@ -11,11 +11,11 @@ import { defaultUpdateStatus } from '../../shared/updater';
 import { voiceEngine } from '../audio/wolfVoiceEngine';
 import { ShipMfdView } from './ShipMfdView';
 import { SuitHudView } from './SuitHudView';
-import { RecorderView } from './RecorderView';
+import { RECORDER_GRID_LABELS, RecorderView } from './RecorderView';
 import { SettingsView } from './SettingsView';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
-import { WebsiteView } from './WebsiteView';
-import { ControlsView } from './ControlsView';
+import { WEBSITE_GRID_LABELS, WebsiteView } from './WebsiteView';
+import { CONTROLS_GRID_LABELS, ControlsView } from './ControlsView';
 import {
   LayoutPageId, OrientationKey, getGridSpec, resetLayoutPages,
   resolvePageLayout, restoreGridItem, withLayoutPage,
@@ -214,17 +214,27 @@ export function App() {
 
   const snap = state.snapshot;
   const effectiveTab = tab === 'auto' ? (snap.inShip ? 'ship' : 'suit') : tab;
-  const layoutEditable = effectiveTab === 'ship' || effectiveTab === 'suit';
+  // TASK-010K: every tab except Settings is grid-editable.
+  const layoutEditable = effectiveTab === 'ship' || effectiveTab === 'suit'
+    || effectiveTab === 'controls' || effectiveTab === 'recorder'
+    || effectiveTab === 'website';
   useEffect(() => {
     if (!layoutEditable) setEditMode(false);
   }, [layoutEditable]);
   const standbyLabel = telemetryStandbyLabel(snap);
   const mfdStandby = resolveMfdStandby(standbyLabel, effectiveTab, editMode);
   // Topbar edit controls target the active editable page (outer + inner).
-  const editOuterPage: LayoutPageId = effectiveTab === 'suit' ? 'suit' : 'ship';
-  const editInnerPage: LayoutPageId = effectiveTab === 'suit' ? 'suitEmotes' : 'shipDeck';
+  const editOuterPage: LayoutPageId = effectiveTab === 'suit' ? 'suit'
+    : effectiveTab === 'controls' ? 'controls'
+    : effectiveTab === 'recorder' ? 'recorder'
+    : effectiveTab === 'website' ? 'website' : 'ship';
+  const editInnerPage: LayoutPageId | null = effectiveTab === 'suit'
+    ? 'suitEmotes' : effectiveTab === 'ship' ? 'shipDeck' : null;
   const editLabels: Record<string, string> = effectiveTab === 'suit'
     ? { vitals: 'SUIT VITALS 生理', env: 'ENVIRONMENT 環境' }
+    : effectiveTab === 'controls' ? CONTROLS_GRID_LABELS
+    : effectiveTab === 'recorder' ? RECORDER_GRID_LABELS
+    : effectiveTab === 'website' ? WEBSITE_GRID_LABELS
     : { flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: '座艙狀態' };
   const editItems = resolvePageLayout(
     state.settings.layoutProfiles, orientation, editOuterPage,
@@ -378,7 +388,7 @@ export function App() {
             onReset={() => update({
               layoutProfiles: resetLayoutPages(
                 state.settings.layoutProfiles, orientation,
-                [editOuterPage, editInnerPage],
+                editInnerPage ? [editOuterPage, editInnerPage] : [editOuterPage],
               ),
             })} />
         )}
@@ -436,9 +446,18 @@ export function App() {
           <SuitHudView state={state} editMode={editMode} orientation={orientation}
             onUpdateSettings={update} onExitEdit={() => setEditMode(false)} />
         )}
-        {effectiveTab === 'controls' && <ControlsView state={state} />}
-        {effectiveTab === 'recorder' && <RecorderView state={state} />}
-        {effectiveTab === 'website' && <WebsiteView state={state} update={update} />}
+        {effectiveTab === 'controls' && (
+          <ControlsView state={state} editMode={editMode}
+            orientation={orientation} onUpdateSettings={update} />
+        )}
+        {effectiveTab === 'recorder' && (
+          <RecorderView state={state} editMode={editMode}
+            orientation={orientation} onUpdateSettings={update} />
+        )}
+        {effectiveTab === 'website' && (
+          <WebsiteView state={state} update={update} editMode={editMode}
+            orientation={orientation} />
+        )}
         {effectiveTab === 'settings' && <SettingsView state={state} update={update} />}
       </main>
     </div>

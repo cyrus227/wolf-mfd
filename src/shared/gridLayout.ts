@@ -5,7 +5,9 @@
 // resizes either commit a zero-overlap layout or reject unchanged.
 
 export type OrientationKey = 'portrait' | 'landscape';
-export type LayoutPageId = 'ship' | 'suit' | 'shipDeck' | 'suitEmotes';
+export type LayoutPageId =
+  | 'ship' | 'suit' | 'shipDeck' | 'suitEmotes'
+  | 'controls' | 'recorder' | 'website';
 
 export interface GridItemLayout {
   id: string;
@@ -100,6 +102,35 @@ export const GRID_LAYOUT_SPECS: Record<OrientationKey, Record<LayoutPageId, Grid
     },
     shipDeck: shipDeckSpec,
     suitEmotes: suitEmotesSpec,
+    // TASK-010K scrollable pages: 12 cols, fixedRows null (no vertical cap).
+    controls: {
+      cols: 12, rows: 10, fixedRows: null,
+      defaults: [
+        item('weapons', 0, 0, 12, 3, 4, 2),
+        item('assist', 0, 3, 12, 3, 4, 2),
+        item('discovered', 0, 6, 12, 4, 6, 3),
+      ],
+    },
+    recorder: {
+      cols: 12, rows: 19, fixedRows: null,
+      defaults: [
+        item('run-timer', 0, 0, 12, 2, 4, 2),
+        item('current-session', 0, 2, 12, 4, 6, 3),
+        item('hourly-earnings', 0, 6, 6, 4, 4, 3),
+        item('ledger', 6, 6, 6, 4, 4, 3),
+        item('timeline', 0, 10, 6, 4, 4, 3),
+        item('history', 6, 10, 6, 4, 4, 3),
+        item('blackbox', 0, 14, 12, 5, 6, 3),
+      ],
+    },
+    website: {
+      cols: 12, rows: 10, fixedRows: null,
+      defaults: [
+        item('income', 0, 0, 12, 3, 4, 2),
+        item('summary', 0, 3, 12, 3, 4, 2),
+        item('bridge', 0, 6, 12, 4, 4, 2),
+      ],
+    },
   },
   landscape: {
     ship: {
@@ -119,11 +150,39 @@ export const GRID_LAYOUT_SPECS: Record<OrientationKey, Record<LayoutPageId, Grid
     },
     shipDeck: shipDeckSpec,
     suitEmotes: suitEmotesSpec,
+    controls: {
+      cols: 12, rows: 8, fixedRows: null,
+      defaults: [
+        item('weapons', 0, 0, 6, 3, 4, 2),
+        item('assist', 6, 0, 6, 3, 4, 2),
+        item('discovered', 0, 3, 12, 5, 6, 3),
+      ],
+    },
+    recorder: {
+      cols: 12, rows: 16, fixedRows: null,
+      defaults: [
+        item('run-timer', 0, 0, 4, 3, 4, 2),
+        item('current-session', 4, 0, 8, 3, 6, 3),
+        item('hourly-earnings', 0, 3, 6, 4, 4, 3),
+        item('ledger', 6, 3, 6, 4, 4, 3),
+        item('timeline', 0, 7, 6, 4, 4, 3),
+        item('history', 6, 7, 6, 4, 4, 3),
+        item('blackbox', 0, 11, 12, 5, 6, 3),
+      ],
+    },
+    website: {
+      cols: 12, rows: 7, fixedRows: null,
+      defaults: [
+        item('income', 0, 0, 6, 3, 4, 2),
+        item('summary', 6, 0, 6, 3, 4, 2),
+        item('bridge', 0, 3, 12, 4, 4, 2),
+      ],
+    },
   },
 };
 
 export const LAYOUT_PAGE_IDS: readonly LayoutPageId[] = [
-  'ship', 'suit', 'shipDeck', 'suitEmotes',
+  'ship', 'suit', 'shipDeck', 'suitEmotes', 'controls', 'recorder', 'website',
 ];
 
 export function getGridSpec(orientation: OrientationKey, pageId: LayoutPageId): GridSpec {

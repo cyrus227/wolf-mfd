@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import {
-  AppState, EMPTY_ACTIONS_STATE,
+  AppSettings, AppState, EMPTY_ACTIONS_STATE,
 } from '../../shared/types';
+import {
+  OrientationKey, getGridSpec, resolvePageLayout, withLayoutPage,
+} from '../../shared/gridLayout';
+import { GridCanvas } from './GridCanvas';
 import {
   CONTROLS_TAB_SLOTS, ResolvedControlSlot, controlDisabledReason,
   getExtraDiscoveredActions, isControlButtonEnabled,
@@ -13,7 +17,21 @@ import { ActionButton, toggleStateForAction, toggleStateForSlot } from './Action
 // 控制分頁（TASK-010F）：Weapon Settings + Flight Assist + 其他已發現動作。
 // Emotes 在 Suit HUD；Radar Ping 不設按鈕。危險動作長按 2 秒確認。
 
-export function ControlsView({ state }: { state: AppState }) {
+export const CONTROLS_GRID_LABELS: Record<string, string> = {
+  weapons: 'WEAPON SETTINGS',
+  assist: 'FLIGHT ASSIST',
+  discovered: 'OTHER DISCOVERED',
+};
+
+export function ControlsView({
+  state, editMode = false, orientation = 'portrait',
+  onUpdateSettings = () => undefined,
+}: {
+  state: AppState;
+  editMode?: boolean;
+  orientation?: OrientationKey;
+  onUpdateSettings?: (partial: Partial<AppSettings>) => void;
+}) {
   const snap = state.snapshot;
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const [busy, setBusy] = useState(false);
@@ -74,33 +92,20 @@ export function ControlsView({ state }: { state: AppState }) {
     );
   };
 
-  return (
-    <div className="controls-page">
-      <span className={`controls-status-pill${state.settings.actionsEnabled ? ' on' : ''}`}
-        role="status">
-        {state.settings.actionsEnabled ? 'CONTROL ON' : 'CONTROL OFF'}
-      </span>
-      <div className="controls-toolbar">
-        <span className="controls-discovery">
-          已發現 {actionsState.actions.length} 個動作
-          {actionsState.error ? ` · 發現失敗：${actionsState.error}` : ''}
-          {snap.source === 'simulator' ? ' · Simulator 模式停用' : ''}
-        </span>
-        <button type="button" className="btn" disabled={refreshing}
-          onClick={() => void refresh()}>
-          <RefreshCw size={14} /> {refreshing ? '掃描中…' : '重新掃描'}
-        </button>
-      </div>
+  const panels: Record<string, React.ReactNode> = {
+    weapons: (
       <section className="panel controls-panel">
         <h2><Crosshair size={15} /> WEAPON SETTINGS</h2>
         <div className="control-grid">{weapons.map(slotButton)}</div>
       </section>
-
+    ),
+    assist: (
       <section className="panel controls-panel">
         <h2><SlidersHorizontal size={15} /> FLIGHT ASSIST</h2>
         <div className="control-grid">{flightAssist.map(slotButton)}</div>
       </section>
-
+    ),
+    discovered: (
       <section className="panel controls-panel">
         <h2>OTHER DISCOVERED</h2>
         {extra.length === 0
@@ -127,6 +132,34 @@ export function ControlsView({ state }: { state: AppState }) {
             </details>
           ))}
       </section>
+    ),
+  };
+  const profiles = state.settings.layoutProfiles;
+  return (
+    <div className="controls-page grid-page-scroll">
+      <span className={`controls-status-pill${state.settings.actionsEnabled ? ' on' : ''}`}
+        role="status">
+        {state.settings.actionsEnabled ? 'CONTROL ON' : 'CONTROL OFF'}
+      </span>
+      <div className="controls-toolbar">
+        <span className="controls-discovery">
+          已發現 {actionsState.actions.length} 個動作
+          {actionsState.error ? ` · 發現失敗：${actionsState.error}` : ''}
+          {snap.source === 'simulator' ? ' · Simulator 模式停用' : ''}
+        </span>
+        <button type="button" className="btn" disabled={refreshing}
+          onClick={() => void refresh()}>
+          <RefreshCw size={14} /> {refreshing ? '掃描中…' : '重新掃描'}
+        </button>
+      </div>
+      <GridCanvas ariaLabel="Controls layout"
+        spec={getGridSpec(orientation, 'controls')}
+        items={resolvePageLayout(profiles, orientation, 'controls')}
+        editMode={editMode} labels={CONTROLS_GRID_LABELS}
+        onChange={(items) => onUpdateSettings({
+          layoutProfiles: withLayoutPage(profiles, orientation, 'controls', items),
+        })}
+        renderItem={(item) => panels[item.id]} />
     </div>
   );
 }

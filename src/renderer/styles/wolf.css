@@ -2096,3 +2096,19 @@ button.bb-btn:disabled { opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) {
   .grid-grip, .grid-hide, .grid-resize, .grid-restore-chip { transition: none; }
 }
+
+/* ===== TASK-010K scrollable grid pages (Controls/Recorder/Website) =====
+   .grid-page-scroll (not .grid-page): natural height, page scrolls;
+   auto-height rows never collapse under fit-mode size containment. */
+.grid-page-scroll {
+  display: flex; flex-direction: column; gap: 12px; height: auto;
+}
+.website-page.grid-page-scroll { height: auto; }
+.grid-canvas-scroll {
+  display: grid; gap: 12px; align-content: start; height: auto;
+}
+.grid-canvas-scroll > .grid-item,
+.grid-canvas-scroll > .grid-item > .panel {
+  container-type: inline-size;
+}
+.grid-canvas-scroll > .grid-item > .panel { margin: 0; height: 100%; }
