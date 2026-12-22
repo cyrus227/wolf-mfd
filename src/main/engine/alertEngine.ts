@@ -67,8 +67,14 @@ function percentClipKeys(value: number): string[] {
   return [`num_${Math.floor(n / 10) * 10}`, `num_${n % 10}`, 'percent'];
 }
 
-/** NAV -> 非 NAV 切換後護盾警報抑制寬限（ms）；寬限內受擊（護盾下降）立即取消。 */
-export const SHIELD_MODE_TRANSITION_GRACE_MS = 10_000;
+/** 護盾視為全滿的門檻（TASK-010R2 transition latch 解除條件 A）。 */
+export const SHIELD_FULL_PCT = 99.5;
+/** 靜音期間自峰值跌幅超過此 % 即解除 latch（條件 B，真受擊）。 */
+export const SHIELD_TRANSITION_DROP_PCT = 5;
+
+const finiteOrNull = (v: number | null | undefined): number | null => (
+  typeof v === 'number' && Number.isFinite(v) ? v : null
+);
 
 /**
  * 船體電力關閉判定：pwr annunciator off、全數已回報子系統皆 off，
@@ -149,12 +155,14 @@ export class AlertEngine {
   // 5.0 context cues：邊緣追蹤（首次觀測/gated 只同步，不觸發）。
   private prevArmistice: boolean | null = null;
   private prevCrimeStat: number | null = null;
-  // 護盾抑制：NAV/未 spool 完成/NAV->SCM 寬限/電力關閉時不播護盾警報。
+  // 護盾抑制（TASK-010R2）：NAV/未 spool/電力關閉/落地 hard-suppressed；
+  // NAV<->SCM 或電力 OFF->ON 觸發無逾時 transition latch，護盾回滿
+  // (>=99.5%) 或自靜音期峰值跌 >5% 才解除。
   private prevMasterModeSeen: string | null = null;
-  private shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-  // 寬限受擊偵測：非 NAV 模式上一幀最弱護盾面；進 NAV/換船/離船/reset 清除。
-  private prevMinShieldInNonNav: number | null = null;
-  // 電力 OFF->ON 邊緣：開電後護盾自 0% 漸進回充，給同一 10s 寬限。
+  private shieldTransitionMuted = false;
+  private shieldMutePeakOverall: number | null = null;
+  private shieldMutePeakFaces: (number | null)[] | null = null;
+  // 電力 OFF->ON 邊緣：開電後護盾自 0% 漸進回充，觸發 transition latch。
   private prevPowerOff = false;
   // qt_spool_ready 邊緣追蹤（首次觀測只同步不播；離開雙就緒即重置）。
   private qtSpoolReadyPrev: boolean | null = null;
@@ -258,8 +266,9 @@ export class AlertEngine {
     this.prevArmistice = null;
     this.prevCrimeStat = null;
     this.prevMasterModeSeen = null;
-    this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-    this.prevMinShieldInNonNav = null;
+    this.shieldTransitionMuted = false;
+    this.shieldMutePeakOverall = null;
+    this.shieldMutePeakFaces = null;
     this.prevPowerOff = false;
     this.qtSpoolReadyPrev = null;
     this.contractTimeout = null;
@@ -393,34 +402,126 @@ export class AlertEngine {
   }
 
   /**
-   * 護盾警報抑制判定（邏輯層，非僅靜音）：NAV 模式、master mode 尚未
-   * spool 完成、NAV -> SCM 切換後寬限內、船體電力關閉、或已落地時回 true。
-   * 同步更新模式轉換追蹤（null 缺口保留最後非空模式）。
+   * 護盾警報抑制判定（TASK-010R2，無逾時 latch）：
+   * - hardSuppressed（NAV / 未 spool / 電力關閉 / 落地）永遠抑制；
+   *   NAV/未 spool/電力關閉期間峰值追蹤保持清除，模式切換的護盾
+   *   落差永不誤判為 >5% 受擊跌幅。
+   * - NAV<->non-NAV 或電力 OFF->ON 觸發 shieldTransitionMuted；
+   *   護盾回滿 (>=99.5%) 或自靜音期峰值跌 >5% 才解除，解除幀
+   *   立即照常評估護盾警報。
+   * gated 幀只同步 prev 追蹤並清除峰值，不觸發/解除 latch。
    */
-  private updateShieldSuppression(s: ShipState, now: number): boolean {
-    const mode = s.masterMode?.trim().toUpperCase() || null;
-    if (mode !== null) {
-      if (isNavMasterMode(this.prevMasterModeSeen) && !isNavMasterMode(mode)) {
-        this.shieldSuppressUntil = now + SHIELD_MODE_TRANSITION_GRACE_MS;
-      }
-      this.prevMasterModeSeen = mode;
-    }
-    // 電力 OFF->ON：護盾自 0% 漸進回充（約 10-20s），開電首幀起給同一
-    // 10s 寬限（受擊下降仍可提前取消），避免回充途中 shields_critical
-    // 與其後 spurious shields_restored。
+  private updateShieldSuppression(
+    s: ShipState, opts: { gated?: boolean } = {},
+  ): boolean {
     const powerOff = isShipPowerOff(s);
-    if (this.prevPowerOff && !powerOff) {
-      this.shieldSuppressUntil = Math.max(
-        this.shieldSuppressUntil, now + SHIELD_MODE_TRANSITION_GRACE_MS,
-      );
-    }
-    this.prevPowerOff = powerOff;
-    if (powerOff) this.prevMinShieldInNonNav = null;
-    return isNavMasterMode(s.masterMode)
+    const navMode = isNavMasterMode(s.masterMode);
+    const hardSuppressed = navMode
       || s.masterModeSpooled === false
-      || now < this.shieldSuppressUntil
       || powerOff
       || s.isLanded === true;
+    const clearPeaks = navMode || s.masterModeSpooled === false || powerOff;
+
+    if (opts.gated) {
+      const mode = s.masterMode?.trim().toUpperCase() || null;
+      if (mode !== null) this.prevMasterModeSeen = mode;
+      this.prevPowerOff = powerOff;
+      if (clearPeaks) {
+        this.shieldMutePeakOverall = null;
+        this.shieldMutePeakFaces = null;
+      }
+      return hardSuppressed || this.shieldTransitionMuted;
+    }
+
+    // Transition latch triggers (mode null gaps keep last seen mode).
+    const mode = s.masterMode?.trim().toUpperCase() || null;
+    let latch = this.prevPowerOff && !powerOff;
+    if (mode !== null && this.prevMasterModeSeen !== null) {
+      const prevWasNav = isNavMasterMode(this.prevMasterModeSeen);
+      const curIsNav = isNavMasterMode(mode);
+      if (prevWasNav !== curIsNav) latch = true;
+    }
+    if (mode !== null) this.prevMasterModeSeen = mode;
+    this.prevPowerOff = powerOff;
+
+    if (latch) {
+      this.shieldTransitionMuted = true;
+      this.shieldMutePeakOverall = null;
+      this.shieldMutePeakFaces = null;
+      this.shieldWasLow = false;
+      this.shieldRestoredSince = null;
+      this.clearShieldFaceTrackers();
+    }
+    if (clearPeaks) {
+      this.shieldMutePeakOverall = null;
+      this.shieldMutePeakFaces = null;
+    }
+
+    if (!hardSuppressed && this.shieldTransitionMuted) {
+      const overall = finiteOrNull(s.shieldLevelPercent);
+      const multiFace = s.shields.length === 2 || s.shields.length === 4;
+      if (overall !== null) {
+        this.shieldMutePeakOverall = Math.max(
+          this.shieldMutePeakOverall ?? overall, overall,
+        );
+      }
+      if (multiFace) {
+        if (this.shieldMutePeakFaces === null
+          || this.shieldMutePeakFaces.length !== s.shields.length) {
+          this.shieldMutePeakFaces = s.shields.map(() => null);
+        }
+        s.shields.forEach((face, i) => {
+          if (Number.isFinite(face)) {
+            const peak = this.shieldMutePeakFaces![i];
+            this.shieldMutePeakFaces![i] = Math.max(peak ?? face, face);
+          }
+        });
+      }
+      const hasReading = overall !== null
+        || (multiFace && s.shields.some((f) => Number.isFinite(f)));
+      const overallFull = overall === null || overall >= SHIELD_FULL_PCT;
+      const facesFull = !multiFace || s.shields.every(
+        (f) => Number.isFinite(f) && f >= SHIELD_FULL_PCT,
+      );
+      const full = hasReading && overallFull && facesFull;
+      const overallDrop = overall !== null
+        && this.shieldMutePeakOverall !== null
+        && overall < this.shieldMutePeakOverall - SHIELD_TRANSITION_DROP_PCT;
+      const faceDrop = multiFace && this.shieldMutePeakFaces !== null
+        && s.shields.some((f, i) => Number.isFinite(f)
+          && this.shieldMutePeakFaces![i] !== null
+          && f < this.shieldMutePeakFaces![i]! - SHIELD_TRANSITION_DROP_PCT);
+      if (full || overallDrop || faceDrop) {
+        // Peak-positive faces/overall count as seen-positive and
+        // zero-unmuted so a real hit (or later drop after full)
+        // warns immediately instead of hitting the zero-mute gate.
+        const peakOverall = this.shieldMutePeakOverall;
+        const peakFaces = this.shieldMutePeakFaces;
+        this.shieldTransitionMuted = false;
+        this.shieldMutePeakOverall = null;
+        this.shieldMutePeakFaces = null;
+        this.shieldWasLow = false;
+        this.shieldRestoredSince = null;
+        const anyPeakPositive = (peakOverall !== null && peakOverall > 0)
+          || (peakFaces?.some((peak) => peak !== null && peak > 0) ?? false)
+          || (overall !== null && overall > 0);
+        if (anyPeakPositive) {
+          this.zeroMute.shields.seenPositive = true;
+          this.zeroMute.shields.muted = false;
+          this.zeroMute.shields.positiveSince = null;
+        }
+        if (multiFace) {
+          s.shields.forEach((face, i) => {
+            const peak = peakFaces?.[i] ?? null;
+            if ((peak !== null && peak > 0) || face > 0) {
+              this.shieldFaceSeenPositive[i] = true;
+              this.shieldFaceZeroMuted[i] = false;
+            }
+          });
+        }
+      }
+    }
+    return hardSuppressed || this.shieldTransitionMuted;
   }
 
   evaluate(snapshot: TelemetrySnapshot, settings: AppSettings, now = snapshot.timestamp): AlertEvent[] {
@@ -452,10 +553,7 @@ export class AlertEngine {
       // 邊緣追蹤同步：VTOL null 不跨幀攜帶、spool 邊緣與模式轉換不補播。
       this.prev.vtol = snapshot.ship.vtol;
       this.qtSpoolReadyPrev = isQtSpoolReady(snapshot.ship);
-      this.updateShieldSuppression(snapshot.ship, now);
-      // gated 同步：電力邊緣與受擊追蹤對齊當前狀態，解除 gating 不誤判。
-      this.prevPowerOff = isShipPowerOff(snapshot.ship);
-      this.prevMinShieldInNonNav = null;
+      this.updateShieldSuppression(snapshot.ship, { gated: true });
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;
       this.lastLandedTrueAt = Number.NEGATIVE_INFINITY;
@@ -497,8 +595,9 @@ export class AlertEngine {
       this.prev.vtol = null;
       this.qtSpoolReadyPrev = null;
       this.prevMasterModeSeen = null;
-      this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-      this.prevMinShieldInNonNav = null;
+      this.shieldTransitionMuted = false;
+      this.shieldMutePeakOverall = null;
+      this.shieldMutePeakFaces = null;
       this.prevPowerOff = false;
       this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
       this.prevShieldLevelPercent = null;
@@ -516,8 +615,9 @@ export class AlertEngine {
       this.prev.vtol = null;
       this.qtSpoolReadyPrev = null;
       this.prevMasterModeSeen = null;
-      this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-      this.prevMinShieldInNonNav = null;
+      this.shieldTransitionMuted = false;
+      this.shieldMutePeakOverall = null;
+      this.shieldMutePeakFaces = null;
       this.prevPowerOff = false;
       this.qtEtaAnnouncedAt = Number.NEGATIVE_INFINITY;
       this.lastLandedInShip = null;
@@ -540,8 +640,8 @@ export class AlertEngine {
     // 護盾抑制先判定：抑制期間 zeroMute.shields 不更新（僅正值標記
     // seenPositive，見下），避免 NAV 0% 把 gate 觸發成 mute；開機即 0%
     // 從未見正值則維持靜音，不因抑制解除而誤標 seenPositive。
-    let shieldSuppressed = snapshot.inShip
-      ? this.updateShieldSuppression(s, now) : false;
+    const shieldSuppressed = snapshot.inShip
+      ? this.updateShieldSuppression(s) : false;
     const minShieldAll = s.shields.length ? Math.min(...s.shields) : null;
     // 電力關閉守衛：關電期間清除 shields_restored / VTOL 邊緣追蹤，
     // 重新開電時護盾 0->100 或 VTOL 切換不誤報（prev.vtol 於下方指派處
@@ -551,22 +651,6 @@ export class AlertEngine {
       this.shieldWasLow = false;
       this.shieldRestoredSince = null;
       this.prev.vtol = null;
-      this.prevMinShieldInNonNav = null;
-    }
-    // NAV -> 非 NAV 寬限受擊取消：非 NAV 寬限內最弱面較上一幀下降 >0.5
-    // = 真受擊，立即結束寬限讓戰鬥警報照常觸發；進 NAV 清除追蹤，
-    // 避免模式切換本身的護盾落差被誤判受擊。
-    if (isNavMasterMode(s.masterMode)) {
-      this.prevMinShieldInNonNav = null;
-    } else if (snapshot.inShip) {
-      if (now < this.shieldSuppressUntil
-        && minShieldAll !== null && this.prevMinShieldInNonNav !== null
-        && minShieldAll < this.prevMinShieldInNonNav - 0.5) {
-        this.shieldSuppressUntil = Number.NEGATIVE_INFINITY;
-        shieldSuppressed = s.masterModeSpooled === false || powerOff
-          || s.isLanded === true;
-      }
-      this.prevMinShieldInNonNav = minShieldAll;
     }
     // Zero-Mute Gate：8 個耗竭型 % 錶每幀更新（null 不改變狀態）。
     if (!shieldSuppressed) {

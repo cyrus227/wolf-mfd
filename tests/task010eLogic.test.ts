@@ -195,7 +195,7 @@ describe('TASK-010E AlertEngine shield suppression', () => {
     expect(shieldKeys(at(0, 4000))).toEqual([]);
   });
 
-  it('NAV -> SCM 寬限內護盾 0% -> 零警報；寬限後仍 0% 才警報', () => {
+  it('NAV -> SCM latch：護盾 0% 無逾時靜音；回充後跌 >5% 才解除警報', () => {
     const engine = new AlertEngine();
     const at = (mode: string, shields: number, now: number, spooled: boolean | null = true) =>
       engine.evaluate(shipSnap((s) => {
@@ -207,8 +207,13 @@ describe('TASK-010E AlertEngine shield suppression', () => {
     expect(shieldKeys(at('SCM', 0, 2000))).toEqual([]);
     expect(shieldKeys(at('SCM', 0, 4000))).toEqual([]);
     expect(shieldKeys(at('SCM', 0, 11900))).toEqual([]);
-    // 寬限 10s（至 12000）結束後 debounce 500ms 才觸發 critical。
-    expect(shieldKeys(at('SCM', 0, 12100))).toContain('shield_face_down'); // TASK-010O directional
+    // TASK-010R2: no timeout — steady 0% stays silent indefinitely.
+    expect(shieldKeys(at('SCM', 0, 12100))).toEqual([]);
+    expect(shieldKeys(at('SCM', 0, 60000))).toEqual([]);
+    // Recharge to 50% silent; >5% drop unmutes, next critical warns.
+    expect(shieldKeys(at('SCM', 50, 61000))).toEqual([]);
+    expect(shieldKeys(at('SCM', 44, 62000))).toEqual([]);
+    expect(shieldKeys(at('SCM', 5, 63000))).toContain('shield_face_down'); // TASK-010O directional
   });
 
   it('masterModeSpooled false（模式切換 spool 中）-> 零護盾警報', () => {
