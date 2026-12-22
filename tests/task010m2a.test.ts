@@ -339,12 +339,14 @@ describe('TASK-010M2A cockpit panel', () => {
     expect(html).toContain('>XFORM<');
     expect(html).toContain('>SPED<');
     expect(html).not.toContain('>LIM<');
-    // Header MODE button sits before (outside) the deck GridCanvas.
+    // TASK-010S1 swap: header Master Mode button sits before
+    // (outside) the deck GridCanvas; deck tile is short Operator.
     expect(html.indexOf('cockpit-header'))
       .toBeLessThan(html.indexOf('power-core-deck'));
     expect(html.indexOf('cockpit-mode-btn'))
       .toBeLessThan(html.indexOf('power-core-deck'));
-    expect(html).toContain('>Turret<');
+    expect(html).toContain('>M.TUR<');
+    expect(html).not.toContain('>Turret<');
   });
 });
 

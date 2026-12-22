@@ -465,6 +465,7 @@ export function ShipMfdView({
       case 'gear': return s.gearDown === null && s.gearState === null;
       case 'sys-doors':
         return s.doorsOpen === null && s.doorsLocked === null;
+      case 'ifcs-lamp': return s.ifcs.lightAmplification == null;
       case 'master-mode': return s.masterMode === null;
       case 'qt':
         return s.quantumTravel === null && s.qtFuelPercent === null;
@@ -501,9 +502,18 @@ export function ShipMfdView({
     label: string,
     className: string,
     isActive: boolean | null,
+    transitioning = false,
   ) => {
     const input = enableInput(action);
-    const unsupported = actionMissing({ slot, action });
+    // TASK-010S1: telemetry-null capability (VTOL/XFORM/LAMP/turret)
+    // is unsupported even when a generic action was discovered.
+    const hardUnsupported = liveShip && (
+      (slot.id === 'vtol' && s.vtol === null && s.vtolState === null)
+      || (slot.id === 'transform' && s.transformation === null)
+      || (slot.id === 'nightVision' && s.ifcs.lightAmplification == null)
+    );
+    const unsupported = hardUnsupported
+      || actionMissing({ slot, action });
     const enabled = isControlButtonEnabled(input) && !actionBusy
       && !unsupported;
     return (
@@ -511,6 +521,7 @@ export function ShipMfdView({
         actionName={action?.actionName ?? slot.id}
         label={label}
         isActive={isActive}
+        transitioning={transitioning}
         className={`${className}${unsupported ? ' btn-unsupported' : ''}`}
         disabled={!enabled}
         title={unsupported
@@ -573,13 +584,17 @@ export function ShipMfdView({
         || s.vtolState === 'retracting',
     },
     {
-      gridId: 'master-mode', slotId: 'masterMode',
-      label: masterModeLabel(inferred.masterMode), original: 'Master Mode',
-      isActive: s.masterMode !== null && s.masterModeSpooled !== false
-        ? true : null,
-      on: !!inferred.masterMode,
-      na: liveMissing && inferred.masterMode === null,
-      transitioning: s.masterModeSpooled === false,
+      // TASK-010S1 swap: deck tile (gridId unchanged for saved
+      // layouts) is Operator Mode; Master Mode moved to the header.
+      gridId: 'master-mode', slotId: 'operatorMode',
+      label: operatorModeLabel(snap.character.operatorMode),
+      original: 'Operator Mode',
+      isActive: snap.character.operatorMode !== null
+        && snap.character.operatorMode !== 'inactive' ? true : null,
+      on: snap.character.operatorMode !== null
+        && snap.character.operatorMode !== 'inactive',
+      na: false,
+      transitioning: false,
     },
     {
       gridId: 'qt', slotId: 'qt', label: 'QT', original: '量子 QT',
@@ -620,10 +635,16 @@ export function ShipMfdView({
     if (!tile) return null;
     const resolved = slotById.get(tile.slotId);
     const input = enableInput(resolved?.action ?? null);
-    // A discovered action proves the function exists even when its
-    // optional telemetry field is absent; optional-absent alone marks
-    // unsupported only while no matching action is discovered.
+    // TASK-010S1: VTOL/XFORM/LAMP telemetry-null capability is
+    // unsupported even when a generic action was discovered; other
+    // optional tiles (gear/doors/master/qt) only mark unsupported
+    // while no matching action is discovered (brief null frames).
+    const hardOptional = (tile.gridId === 'vtol'
+      || tile.gridId === 'sys-transform'
+      || tile.gridId === 'ifcs-lamp')
+      && optionalUnsupported(tile.gridId);
     const unsupported = actionMissing(resolved)
+      || hardOptional
       || (optionalUnsupported(tile.gridId) && !resolved?.action);
     const enabled = isControlButtonEnabled(input) && !actionBusy
       && !unsupported;
@@ -790,11 +811,13 @@ export function ShipMfdView({
       <section className={`panel cockpit-panel${spot('cockpit')}`}>
         <div className="cockpit-header">
           <h2><SlidersHorizontal size={15} /> Cockpit</h2>
-          {slotById.get('operatorMode') && slotButton(
-            slotById.get('operatorMode')!,
-            operatorModeFullLabel(snap.character.operatorMode),
+          {slotById.get('masterMode') && slotButton(
+            slotById.get('masterMode')!,
+            masterModeLabel(inferred.masterMode),
             'cockpit-mode-btn',
-            null,
+            s.masterMode !== null && s.masterModeSpooled !== false
+              ? true : null,
+            s.masterModeSpooled === false,
           )}
         </div>
         <GridCanvas compact className="power-core-deck power-4-row" ariaLabel="Ship power and core deck"
