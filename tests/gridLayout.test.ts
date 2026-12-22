@@ -258,7 +258,7 @@ describe('grid layout UI rendering (SSR)', () => {
       expect(html).toContain(cls);
     }
     expect(html).toContain('power-core-deck');
-    for (const label of ['電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Master Mode', '量子 QT', '>PWR<', '>GEAR<', '>LGHT<', '>ATC<']) {
+    for (const label of ['電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Operator Mode', '量子 QT', '>PWR<', '>GEAR<', '>LGHT<', '>ATC<']) {
       expect(html).toContain(label);
     }
     expect(html).not.toContain('grid-grip');

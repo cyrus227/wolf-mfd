@@ -234,11 +234,11 @@ describe('items 5-7: unified deck, labels, missile lock removal', () => {
     const buttons = deckButtons(html);
     expect(buttons).toHaveLength(16);
     expect(buttons.map((b) => b.text)).toEqual([
-      'PWR', 'WPN', 'THR', 'SHLD', 'GEAR', 'VTOL', 'SCM', 'QT',
+      'PWR', 'WPN', 'THR', 'SHLD', 'GEAR', 'VTOL', 'MODE', 'QT',
       'LGHT', 'DOOR', 'XFORM', 'CPLD', 'GSAFE', 'SPED', 'LAMP', 'ATC',
     ]);
     const originals = [
-      '電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Master Mode',
+      '電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Operator Mode',
       '量子 QT', '燈光', '艙門/門鎖', 'Transform', 'Coupled', 'G-Safe',
       'Speed Limiter', '夜視', '呼叫塔台',
     ];
@@ -261,7 +261,7 @@ describe('items 5-7: unified deck, labels, missile lock removal', () => {
     const nav = render(React.createElement(ShipMfdView, {
       state: makeState((s) => { s.snapshot.ship.masterMode = 'NAVIGATION'; }),
     }));
-    expect(deckButtons(nav)[6].text).toBe('NAV');
+    expect(nav).toContain('>NAV<');
     expect(nav).not.toContain('MASTER MODE');
   });
 

@@ -449,6 +449,7 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
   it('ShipMfdView：opt-in + grpc + 已發現時對應按鈕啟用，未發現停用', () => {
     const state = makeState();
     state.settings = { ...state.settings, actionsEnabled: true };
+    state.snapshot = { ...state.snapshot, ship: { ...state.snapshot.ship, vtol: false } };
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
     const buttons = bbButtons(html);
     // TASK-010H: power 4 first (undiscovered -> disabled), then core 4.
@@ -467,7 +468,9 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(bbButtons(simHtml).every((b) => b.includes('disabled'))).toBe(true);
     const menu = makeState();
     menu.settings = { ...menu.settings, actionsEnabled: true };
-    menu.snapshot = { ...menu.snapshot, menuOpen: true };
+    menu.snapshot = {
+      ...menu.snapshot, menuOpen: true, ship: { ...menu.snapshot.ship, vtol: false },
+    };
     const menuHtml = renderToStaticMarkup(React.createElement(ShipMfdView, { state: menu }));
     // GEAR / VTOL 已發現（power 4 之後），暫停選單開啟仍啟用。
     expect(bbButtons(menuHtml)[4]).not.toContain('disabled');
