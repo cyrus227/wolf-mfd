@@ -498,15 +498,15 @@ describe('TASK-010B Round 2 regression', () => {
     expect(ok).toContain('color:var(--cyan)');
   });
 
-  it('qt_t_minus 短跳躍首幀 eta<=10 只播 10 秒，不雙播 30 秒', () => {
+  // TASK-010M1: jump starting at etaSeconds 8 skips the 10s countdown
+  // (5..1 still announce); no qt_t_minus on the first frame.
+  it('qt_t_minus 短跳躍首幀 eta=8 跳過 10 秒倒數', () => {
     const engine = new AlertEngine();
     const out = engine.evaluate(snap((s) => {
       s.ship.masterMode = 'NAVIGATION';
       s.ship.quantumTravel = simQuantumTravel('traveling', { etaSeconds: 8, destinationName: 'Daymar' });
     }, 0), defaultSettings(), 0).filter((a) => a.key === 'qt_t_minus');
-    expect(out).toHaveLength(1);
-    expect(out[0].speechEnOverride).toBe('10 seconds.');
-    expect(out[0].voiceClips).toEqual(['num_10', 'seconds']);
+    expect(out).toHaveLength(0);
   });
 
   it('wolf.css 槽內 compact 規則 specificity 與槽高（防 QT meta/REAR 裁切）', () => {
