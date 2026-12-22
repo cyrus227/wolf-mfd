@@ -99,7 +99,10 @@ const finiteOrNull = (v: number | null | undefined): number | null => (
 );
 
 /** 圓形百分比 dial：短標籤 + 數值在圈內；null/NaN 顯示 -- 且軌道不亮。 */
-export function CircleDial({ label, value, warnBelow, critBelow, subtext, className, hideTip = false }: {
+export function CircleDial({
+  label, value, warnBelow, critBelow, subtext, className, hideTip = false,
+  markerPercent = null,
+}: {
   label: string;
   value: number | null;
   warnBelow?: number;
@@ -108,6 +111,12 @@ export function CircleDial({ label, value, warnBelow, critBelow, subtext, classN
   className?: string;
   /** Shield dial passes hideTip: no white tip indicator (TASK-010M2A). */
   hideTip?: boolean;
+  /**
+   * Estimated arrival marker (TASK-010R, QT dial): fuel above this
+   * percent renders as a dimmer-blue burn segment with a radial tick.
+   * Null/undefined/>= value renders exactly as before.
+   */
+  markerPercent?: number | null;
 }) {
   const v = finiteOrNull(value);
   const pct = v === null ? 0 : Math.max(0, Math.min(100, v));
@@ -117,6 +126,10 @@ export function CircleDial({ label, value, warnBelow, critBelow, subtext, classN
     : crit ? 'var(--crit)' : warn ? 'var(--warn)' : 'var(--cyan)';
   const r = 34;
   const circumference = 2 * Math.PI * r;
+  const marker = finiteOrNull(markerPercent);
+  const showMarker = v !== null && pct > 0 && marker !== null
+    && marker >= 0 && marker < pct;
+  const arcDash = (p: number) => `${(circumference * p) / 100} ${circumference}`;
   return (
     <div className={`circle-dial${className ? ` ${className}` : ''}`}
       role="img" aria-label={`${label} ${v === null ? '--' : `${Math.round(v)}%`}`}>
@@ -125,12 +138,44 @@ export function CircleDial({ label, value, warnBelow, critBelow, subtext, classN
           strokeWidth="7" />
         <circle cx="40" cy="40" r={r} fill="none" stroke="var(--hairline)"
           strokeWidth="1" />
-        {v !== null && pct > 0 && (
+        {v !== null && pct > 0 && (showMarker ? (
+          <>
+            {/* Burn segment: whole 0..pct arc dimmer blue first, then
+                0..marker in the normal color on top (zero gap). */}
+            <circle className="circle-dial-burn-arc" cx="40" cy="40" r={r}
+              fill="none" stroke="#235f78" strokeWidth="7"
+              strokeLinecap="round" strokeDasharray={arcDash(pct)}
+              transform="rotate(-90 40 40)" />
+            {marker !== null && marker > 0 && (
+              <circle cx="40" cy="40" r={r} fill="none" stroke={color}
+                strokeWidth="7" strokeLinecap="round"
+                strokeDasharray={arcDash(marker)}
+                transform="rotate(-90 40 40)" />
+            )}
+          </>
+        ) : (
           <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={`${(circumference * pct) / 100} ${circumference}`}
+            strokeLinecap="round" strokeDasharray={arcDash(pct)}
             transform="rotate(-90 40 40)" />
-        )}
+        ))}
+        {showMarker && marker !== null && (() => {
+          // Crisp radial arrival tick, distinct from the leading tip.
+          const rad = ((-90 + 3.6 * marker) * Math.PI) / 180;
+          const ux = Math.cos(rad);
+          const uy = Math.sin(rad);
+          return (
+            <>
+              <line className="circle-dial-marker-border"
+                x1={40 + (r - 4.5) * ux} y1={40 + (r - 4.5) * uy}
+                x2={40 + (r + 4.5) * ux} y2={40 + (r + 4.5) * uy}
+                stroke="#000000" strokeWidth="4" strokeLinecap="round" />
+              <line className="circle-dial-marker"
+                x1={40 + (r - 4.5) * ux} y1={40 + (r - 4.5) * uy}
+                x2={40 + (r + 4.5) * ux} y2={40 + (r + 4.5) * uy}
+                stroke="#d8f6ff" strokeWidth="2.4" strokeLinecap="round" />
+            </>
+          );
+        })()}
         {!hideTip && v !== null && pct > 0 && (() => {
           // White radial tip bar across the arc's leading edge.
           const rad = ((-90 + 3.6 * pct) * Math.PI) / 180;

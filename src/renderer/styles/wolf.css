@@ -2455,3 +2455,34 @@ button.bb-btn:disabled { opacity: 0.72; }
     transition: none; animation: none;
   }
 }
+
+/* ===== TASK-010R overlay QT HUD + QT fuel burn segment ===== */
+/* Compact top-center QT ETA/DIST readout (dark holo, click-through). */
+.overlay-qt {
+  position: absolute; top: 18px; left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 22px;
+  padding: 7px 18px;
+  background: rgba(5, 9, 15, 0.82);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(56, 232, 255, 0.08),
+    0 8px 28px rgba(0, 0, 0, 0.45);
+  color: var(--text-primary);
+  pointer-events: none; white-space: nowrap;
+}
+.overlay-qt-item {
+  display: inline-flex; align-items: baseline; gap: 8px;
+  font-family: var(--font-mono); font-size: 17px; font-weight: 700;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.04em;
+}
+.overlay-qt-label {
+  font-family: var(--font-display); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.22em; color: var(--cyan);
+}
+/* QT fuel burn segment + estimated-arrival tick on the CircleDial. */
+.circle-dial-burn-arc { stroke: rgba(56, 232, 255, 0.28); }
+.circle-dial-marker-border { stroke: #000000; }
+.circle-dial-marker { stroke: #d8f6ff; }
+@media (prefers-reduced-motion: reduce) {
+  .overlay-qt { transition: none; animation: none; }
+}

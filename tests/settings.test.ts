@@ -38,19 +38,20 @@ describe('game-duplicated voice cues', () => {
   });
 });
 
-describe('氧氣警告門檻 95/50', () => {
-  it('預設不足 95%、危急 50%', () => {
+describe('氧氣警告門檻 70/50', () => {
+  it('預設不足 70%、危急 50%', () => {
     const s = defaultSettings();
-    expect(s.thresholds.oxygenLowPercent).toBe(95);
+    expect(s.thresholds.oxygenLowPercent).toBe(70);
     expect(s.thresholds.oxygenCriticalPercent).toBe(50);
+    expect(s.thresholdsDefaultsVersion).toBe(2);
   });
-  it('舊預設 25/10 遷移至 95/50', () => {
+  it('舊預設 25/10 遷移至 70/50', () => {
     const s = mergeSettings({
       thresholds: { ...defaultSettings().thresholds, oxygenLowPercent: 25, oxygenCriticalPercent: 10 },
     });
-    expect(s.thresholds.oxygenLowPercent).toBe(95);
+    expect(s.thresholds.oxygenLowPercent).toBe(70);
     expect(s.thresholds.oxygenCriticalPercent).toBe(50);
-    expect(s.thresholdsDefaultsVersion).toBe(1);
+    expect(s.thresholdsDefaultsVersion).toBe(2);
   });
   it('自訂值保留，遷移後改回 25/10 亦保留', () => {
     const custom = mergeSettings({

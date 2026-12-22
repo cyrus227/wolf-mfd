@@ -19,6 +19,16 @@ import { ActionButton, toggleStateForSlot } from './ActionButton';
 import {
   SpeedFreezeTracker, SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
 } from '../../shared/flightInference';
+import {
+  formatQtArrivalClock, formatQtDistance, formatQtEta,
+} from '../../shared/qtFormat';
+import {
+  QtFuelEstimateState, stepQtFuelEstimator,
+} from '../../shared/qtFuelEstimate';
+
+// TASK-010R: formatters moved to shared/qtFormat; re-exported so
+// existing imports/tests keep working untouched.
+export { formatQtArrivalClock, formatQtDistance, formatQtEta };
 
 
 /** 護盾面標籤（5.0 官方順序 Front/Back/Left/Right；異常面數 A/B/C...）。 */
@@ -35,34 +45,6 @@ export function shieldFaceLabels(count: number): { en: string; zh: string }[] {
     const letter = String.fromCharCode(65 + i);
     return { en: letter, zh: letter };
   });
-}
-
-/** QT ETA 格式：null -> --；>=60 秒 MM:SS；否則 Xs。 */
-export function formatQtEta(sec: number | null): string {
-  if (sec === null || !Number.isFinite(sec)) return '--';
-  const total = Math.max(0, Math.round(sec));
-  if (total < 60) return `${total}s`;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-}
-
-/** QT 預估到達牆鐘時間 HH:MM:SS；eta 無效/<=0 回 null。 */
-export function formatQtArrivalClock(
-  etaSec: number | null, nowMs: number = Date.now(),
-): string | null {
-  if (etaSec === null || !Number.isFinite(etaSec) || etaSec <= 0) return null;
-  const d = new Date(nowMs + etaSec * 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-/** QT 剩餘距離格式：null -> --；m / km / Mm（<=999）/ Gm。 */
-export function formatQtDistance(m: number | null): string {
-  if (m === null || !Number.isFinite(m)) return '--';
-  const abs = Math.abs(m);
-  if (abs < 1_000) return `${Math.round(m)} m`;
-  if (abs < 1_000_000) return `${(m / 1_000).toFixed(1)} km`;
-  if (abs <= 999_000_000) return `${(m / 1_000_000).toFixed(2)} Mm`;
-  return `${(m / 1_000_000_000).toFixed(2)} Gm`;
 }
 
 /**
@@ -444,6 +426,14 @@ export function ShipMfdView({
         : v === 'minor_flashing' ? 'ann-minor ann-flash'
           : v === 'major_on' ? 'ann-major' : 'ann-major ann-flash');
   // 4.10.3 推斷（僅顯示，不寫回 snap.ship、不觸發語音）+ Spotlight 階段
+  // TASK-010R QT fuel arrival estimate from observed burn this jump.
+  const qtFuelEstRef = useRef<QtFuelEstimateState | null>(null);
+  qtFuelEstRef.current = stepQtFuelEstimator(qtFuelEstRef.current, {
+    qtState: s.quantumTravel?.state,
+    destinationName: s.quantumTravel?.destinationName,
+    qtFuelPercent: s.qtFuelPercent,
+    remainingDistanceM: s.quantumTravel?.remainingDistanceM ?? null,
+  });
   const freezeRef = useRef<SpeedFreezeTracker | null>(null);
   if (freezeRef.current === null) freezeRef.current = new SpeedFreezeTracker();
   const speedFrozen = freezeRef.current.update(s.speedMps, Date.now());
@@ -789,6 +779,7 @@ export function ShipMfdView({
             warnBelow={t.fuelLowPercent} critBelow={8} />
           <CircleDial label="QT"
             value={liveMissing && s.qtFuelPercent === null ? null : s.qtFuelPercent}
+            markerPercent={qtFuelEstRef.current?.estArrivalPct ?? null}
             warnBelow={t.qtFuelLowPercent} critBelow={8}
             subtext={liveMissing && s.qtFuelPercent === null ? 'N/A' : undefined} />
           <CircleDial label="BST" value={s.boostPercent} warnBelow={25} critBelow={10} />
