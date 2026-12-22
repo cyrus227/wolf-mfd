@@ -20,6 +20,7 @@ import { WolfRuntime } from './runtime';
 import { registerIpcHandlers } from './ipcHandlers';
 import { syncCustomAudioDocs } from './customAudio';
 import { readRedactedGameLogTail } from './debugLog';
+import { ForegroundWindowMonitor } from './foregroundWindow';
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
@@ -41,6 +42,7 @@ let tickTimer: NodeJS.Timeout | null = null;
 let blackbox: BlackBoxRecorder | null = null;
 let bridgeServer: BridgeServer | null = null;
 let updater: UpdaterService | null = null;
+let foregroundMonitor: ForegroundWindowMonitor | null = null;
 
 const userData = () => app.getPath('userData');
 const customAudioDir = () => path.join(userData(), 'custom-audio');
@@ -99,7 +101,10 @@ function broadcast(force = false): void {
   const now = Date.now();
   if (!force && now - lastBroadcastAt < 200) return; // UI 推送上限 5Hz
   lastBroadcastAt = now;
-  const state = runtime.buildState(runtime.drainPendingAlerts());
+  const state = {
+    ...runtime.buildState(runtime.drainPendingAlerts()),
+    gameForeground: foregroundMonitor?.isForeground() ?? false,
+  };
   for (const win of [windows?.mfd, windows?.overlay]) {
     if (win && !win.isDestroyed()) win.webContents.send('state:update', state);
   }
@@ -282,6 +287,11 @@ app.whenReady().then(() => {
   });
   if (failed.length) console.warn(`全域快捷鍵註冊失敗（可能被占用）：${failed.join(', ')}`);
 
+  // TASK-010R: overlay only while StarCitizen.exe is foreground;
+  // focus changes broadcast immediately. Fail closed off-Windows.
+  foregroundMonitor = new ForegroundWindowMonitor(() => broadcast(true));
+  foregroundMonitor.start();
+
   startConnections();
   scheduleFlush();
   // 啟動時檢查艦船資料集 patch（非阻塞；失敗沿用內建/快取）。
@@ -306,6 +316,7 @@ app.on('before-quit', () => {
   (app as unknown as { isQuitting?: boolean }).isQuitting = true;
   if (tickTimer) clearInterval(tickTimer);
   if (flushTimer) clearInterval(flushTimer);
+  foregroundMonitor?.stop();
   grpc?.stop();
   gameLog?.stop();
   bridgeServer?.stop();

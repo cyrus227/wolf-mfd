@@ -45,7 +45,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   gpwsRadarAltitudeM: 150,
   gearReminderAltitudeM: 50,
   gpwsSinkRateMps: -18,
-  oxygenLowPercent: 95,
+  oxygenLowPercent: 70,
   oxygenCriticalPercent: 50,
   hydrationLowPercent: 20,
   nutritionLowPercent: 20,
@@ -85,7 +85,7 @@ export interface AppSettings {
   cueEnabled: Record<string, boolean>;
   /** cue 預設值版本；<1 強制關遊戲已播報 cue，<2 強制關 high_g，<3 強制開 VTOL，<4 強制關 EXPERIMENTAL_CUES（各一次）。 */
   cueDefaultsVersion: number;
-  /** 門檻預設值版本；<1 時舊氧氣預設 25/10 遷移為 95/50（自訂值保留）。 */
+  /** 門檻預設值版本；<1 時舊氧氣預設 25/10、<2 時舊預設 95 遷移為 70/50（自訂值保留）。 */
   thresholdsDefaultsVersion: number;
   thresholds: Thresholds;
   /** 跨船型專屬門檻：key 為船名（不分大小寫比對）。 */
@@ -161,7 +161,7 @@ export function defaultSettings(): AppSettings {
     markMomentHotkey: '',
     cueEnabled,
     cueDefaultsVersion: CURRENT_CUE_DEFAULTS_VERSION,
-    thresholdsDefaultsVersion: 1,
+    thresholdsDefaultsVersion: 2,
     thresholds: { ...DEFAULT_THRESHOLDS },
     shipProfiles: {},
     overlayEnabled: true,
@@ -216,9 +216,14 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
   }
   if ((partial.thresholdsDefaultsVersion ?? 0) < 1
     && thresholds.oxygenLowPercent === 25 && thresholds.oxygenCriticalPercent === 10) {
-    // 舊預設（未自訂）遷移至 95/50；自訂值不動。
+    // 舊預設（未自訂）遷移至現行預設 70/50；自訂值不動。
     thresholds.oxygenLowPercent = DEFAULT_THRESHOLDS.oxygenLowPercent;
     thresholds.oxygenCriticalPercent = DEFAULT_THRESHOLDS.oxygenCriticalPercent;
+  }
+  if ((partial.thresholdsDefaultsVersion ?? 0) < 2
+    && thresholds.oxygenLowPercent === 95) {
+    // TASK-010R：舊預設 95% 一次遷移至 70%；自訂值（如 80）保留。
+    thresholds.oxygenLowPercent = DEFAULT_THRESHOLDS.oxygenLowPercent;
   }
   const bridgePortRaw = Number(partial.bridgePort ?? base.bridgePort);
   const bridgePort = Number.isInteger(bridgePortRaw) && bridgePortRaw >= 1024 && bridgePortRaw <= 65535
@@ -238,7 +243,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
       (p) => p.value === partial.markMomentHotkey,
     ) ? partial.markMomentHotkey as MarkMomentHotkeyPreset : '',    cueEnabled,
     cueDefaultsVersion: CURRENT_CUE_DEFAULTS_VERSION,
-    thresholdsDefaultsVersion: 1,
+    thresholdsDefaultsVersion: 2,
     thresholds,
     shipProfiles: partial.shipProfiles ?? {},
     overlayEnabled: partial.overlayEnabled ?? base.overlayEnabled,

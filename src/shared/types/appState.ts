@@ -75,4 +75,6 @@ export interface AppState {
   updater: UpdateStatus;
   /** 已發現安全動作（ListTriggerableActions 過濾後）；Simulator/斷線為空。 */
   actionsState: ActionsState;
+  /** StarCitizen.exe 是否為前景視窗（TASK-010R overlay 閘門；未知 = undefined）。 */
+  gameForeground?: boolean;
 }

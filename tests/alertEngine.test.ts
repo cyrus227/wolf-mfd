@@ -64,7 +64,7 @@ describe('alertEngine', () => {
     expect(alerts.some((a) => a.key === 'shields_low')).toBe(false);
   });
 
-  it('氧氣門檻 95/50：94% CAUTION、49% CRITICAL、96% 無警告', () => {
+  it('氧氣門檻 70/50：69% CAUTION、49% CRITICAL、70%/94% 無警告', () => {
     const run = (pct: number) => {
       const engine = new AlertEngine();
       const mk = (now: number) => {
@@ -76,10 +76,11 @@ describe('alertEngine', () => {
       engine.evaluate(mk(0), defaultSettings(), 0);
       return engine.evaluate(mk(3000), defaultSettings(), 3000);
     };
-    expect(run(94).some((a) => a.key === 'oxygen_low' && a.level === 'CAUTION')).toBe(true);
+    expect(run(69).some((a) => a.key === 'oxygen_low' && a.level === 'CAUTION')).toBe(true);
     expect(run(49).some((a) => a.key === 'oxygen_critical' && a.level === 'CRITICAL')).toBe(true);
     expect(run(49).some((a) => a.key === 'oxygen_low')).toBe(false);
-    expect(run(96).some((a) => a.key.startsWith('oxygen_'))).toBe(false);
+    expect(run(70).some((a) => a.key.startsWith('oxygen_'))).toBe(false);
+    expect(run(94).some((a) => a.key.startsWith('oxygen_'))).toBe(false);
   });
 
   it('低氧氣：<50% CRITICAL', () => {
@@ -808,8 +809,8 @@ describe('CRITICAL cooldown 同步抑制對應 CAUTION', () => {
     const mk = (o2: number, now: number) => shipSnap((s) => { s.character.oxygenPercent = o2; }, now);
     engine.evaluate(mk(40, 0), defaultSettings(), 0);
     expect(keys(engine.evaluate(mk(40, 1500), defaultSettings(), 1500))).toContain('oxygen_critical');
-    engine.evaluate(mk(70, 5000), defaultSettings(), 5000);
-    expect(keys(engine.evaluate(mk(70, 31000), defaultSettings(), 31000))).not.toContain('oxygen_low');
-    expect(keys(engine.evaluate(mk(70, 31500), defaultSettings(), 31500))).toContain('oxygen_low');
+    engine.evaluate(mk(69, 5000), defaultSettings(), 5000);
+    expect(keys(engine.evaluate(mk(69, 31000), defaultSettings(), 31000))).not.toContain('oxygen_low');
+    expect(keys(engine.evaluate(mk(69, 31500), defaultSettings(), 31500))).toContain('oxygen_low');
   });
 });
