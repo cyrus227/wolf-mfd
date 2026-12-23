@@ -11,8 +11,8 @@ import { recordDiag } from '../debugLog';
 // 只輸出「本次新觸發」的警報；語音逐條開關在派發層（renderer）再檢查一次。
 
 const COMBAT_KEYS = new Set<VoiceCueKey>([
-  'shields_low', 'shields_critical', 'shield_face_down', 'hull_critical', 'pull_up', 'terrain',
-  'sink_rate', 'missile_lock', 'high_g', 'oxygen_critical', 'health_low', 'brake_now',
+  'shields_low', 'shields_critical', 'shield_face_down', 'hull_critical', 'terrain',
+  'sink_rate', 'missile_lock', 'high_g', 'oxygen_critical', 'health_low',
   'countermeasures_low', 'proximity_warning', 'player_death',
 ]);
 
@@ -1061,29 +1061,25 @@ export class AlertEngine {
       this.check(out, 'missile_lock', 'CRITICAL', s.missileLock === true,
         '飛彈鎖定', null, now, 0, 15000);
 
-      // GPWS：低雷達高度 + 高下墜率 → PULL UP；高速逼近 → TERRAIN；一般下墜率 → SINK RATE
+      // GPWS：高速逼近 → TERRAIN；一般下墜率 → SINK RATE
       const ra = s.radarAltitudeM, vs = s.verticalSpeedMps, spd = s.speedMps;
       const gpwsData = ra !== null && vs !== null && snapshot.inShip === true;
       // 降落意圖抑制（v0.1.25 實機）：gear down = 降落意圖，retro proxy 不適用垂直降落，
-      // braking/sink_rate 完全不觸發；pull_up/terrain 僅極端下墜（vs<-25 且 ra<300）保留。
+      // braking/sink_rate 完全不觸發；terrain 僅極端下墜（vs<-25 且 ra<300）保留。
       const landingIntent = s.gearDown === true;
       const extremeSink = gpwsData && vs < -25 && ra < 300;
-      const gpwsSpeedOk = !(spd !== null && spd < 50); // 低速（<50 m/s）不觸發 pull_up/sink_rate
-      const pullUp = gpwsSpeedOk && (landingIntent ? extremeSink
-        : gpwsData && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps);
-      const terrain = landingIntent ? (extremeSink && !pullUp && spd !== null && spd > 150)
-        : gpwsData && !pullUp && ra < t.gpwsRadarAltitudeM * 2 && vs < t.gpwsSinkRateMps / 2
+      const gpwsSpeedOk = !(spd !== null && spd < 50); // 低速（<50 m/s）不觸發 sink_rate
+      const terrain = landingIntent ? (extremeSink && spd !== null && spd > 150)
+        : gpwsData && ra < t.gpwsRadarAltitudeM * 2 && vs < t.gpwsSinkRateMps / 2
           && spd !== null && spd > 150;
-      const sink = gpwsSpeedOk && !landingIntent && gpwsData && !pullUp && !terrain
+      const sink = gpwsSpeedOk && !landingIntent && gpwsData && !terrain
         && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps / 2
         && ((spd !== null && spd > 30) || ra > 30); // v0.1.26 落地低速低空不觸發
-      this.check(out, 'pull_up', 'CRITICAL', pullUp,
-        `雷達高度 ${ra?.toFixed(0)} m · V/S ${vs?.toFixed(0)} m/s`, ra, now, 0, 30000);
       this.check(out, 'terrain', 'CRITICAL', terrain,
         `雷達高度 ${ra?.toFixed(0)} m · 速度 ${spd?.toFixed(0)} m/s`, ra, now, 0, 10000);
       this.check(out, 'sink_rate', 'CAUTION', sink,
         `V/S ${vs?.toFixed(0)} m/s`, vs, now, 500, 30000,
-        { blockedByCooldownOf: ['pull_up', 'terrain'] });
+        { blockedByCooldownOf: ['terrain'] });
 
       // 煞車餘裕：僅下降率明顯超過安全觸地剖面才警告，避免正常降落誤報。
       // 允許下降率 = 5 + ra/40（ra 0→5、200→10、1000→30 m/s）；
@@ -1093,17 +1089,13 @@ export class AlertEngine {
       if (s.gearDown === true && spd !== null && spd < 40 && ra !== null && ra < 150) {
         allowedSinkMps *= 1.5;
       }
-      // v0.1.26 實機：已落地 ra=3m spd=0 仍 BRAKE NOW，低速/低空進場一律不警告。
+      // v0.1.26 實機：低速/低空進場一律不警告。
       const brakingContext = !landingIntent && margin !== null && ra !== null && ra > 50 && ra < 1500
         && spd !== null && spd > 50
         && vs !== null && vs < -10 && vs < -allowedSinkMps;
-      this.check(out, 'brake_now', 'CRITICAL',
-        brakingContext && margin <= 5,
-        `煞車餘裕 ${margin?.toFixed(0)} 秒 · 雷達高度 ${ra?.toFixed(0)} m`, null, now, 0, 8000);
       this.check(out, 'braking_margin_low', 'CAUTION',
-        brakingContext && margin > 5 && margin <= 15,
-        `煞車餘裕 ${margin?.toFixed(0)} 秒`, null, now, 0, 20000,
-        { blockedByCooldownOf: ['brake_now'] });
+        brakingContext && margin <= 15,
+        `煞車餘裕 ${margin?.toFixed(0)} 秒`, null, now, 0, 20000);
 
       // ---- 4.10.3 新增警報 ----
       const notCrew = c.crewRole !== 'gunner' && c.crewRole !== 'crew';

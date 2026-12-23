@@ -53,7 +53,7 @@
 
 ## 功能
 
-- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
+- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
 - **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」、≤5 秒 CRITICAL「Brake now」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
 - **Suit HUD**：血量、心率、體溫、氧氣、水分、食物；滑動視窗線性回歸估算剩餘安全時間（補給回升自動重置）；環境重力/大氣壓/氣溫/輻射。
 - **AUTO 分頁**：依 `inShip` 自動切換 Ship MFD / Suit HUD。
@@ -118,7 +118,7 @@ npm run package   # electron-builder 可攜版 .exe（僅手動執行時打包�
 ## Simulator 驗收步驟
 
 1. `npm run dev` 啟動，確認副螢幕視窗為 Dark Holo 風格，頂部顯示「SIMULATOR」。
-2. 頂部模擬器選單切換「GPWS 近地危險」：下降中先聽到 Braking margin low、再 Brake now 與 PULL UP 語音（或 chime）、主螢幕上方出現警示橫幅與邊緣光暈，且滑鼠可穿透點擊背景視窗；估算列觸地倒數與煞車餘裕同步變化。
+2. 頂部模擬器選單切換「GPWS 近地危險」：下降中先聽到 Braking margin low、再 Sink rate 語音（或 chime）、主螢幕上方出現警示橫幅與邊緣光暈，且滑鼠可穿透點擊背景視窗；估算列觸地倒數與煞車餘裕同步變化。
 3. 切換「飛船戰鬥」：護盾下降觸發護盾警報、飛彈鎖定 CRITICAL。
 4. 切換「徒步巡邏」/「徒步環境危害」：AUTO 分頁自動切到 Suit HUD，氧氣剩餘分鐘估算隨消耗出現；危害情境觸發低氧/輻射/低溫警報。
 5. 「飛行紀錄」分頁：先按「模擬任務完成」再按「任務獎金 +45,000」，確認收支明細自動標記任務名且標籤可改；每小時收益未滿 1 小時顯示 `--`（整點結算邏輯由單元測試以加速時間驗證）；開始 Run Timer 後再觸發獎金，結束計時確認單趟淨收支/時薪；匯出 JSON/CSV 確認檔案產出於 userData/exports。
@@ -155,7 +155,7 @@ MFD「網站」分頁只放連結按鈕（系統瀏覽器開啟 https://cyrus227
 
 ## 自訂語音包
 
-把音檔放進設定頁顯示的自訂語音資料夾（`userData/custom-audio/`），命名為 `<cue>.mp3` 或 `<cue>.wav`（`.ogg` 亦可；同名多格式優先序 mp3 > wav > ogg，例 `pull_up.mp3`、`oxygen_low.wav`），即優先於系統語音播報。
+把音檔放進設定頁顯示的自訂語音資料夾（`userData/custom-audio/`），命名為 `<cue>.mp3` 或 `<cue>.wav`（`.ogg` 亦可；同名多格式優先序 mp3 > wav > ogg，例 `shields_critical.mp3`、`oxygen_low.wav`），即優先於系統語音播報。
 可用合法離線 TTS（如 Piper、Windows SAPI）自行合成英文台詞；cue 清單見設定頁語音細項與根目錄 `VOICE_LIST.md`。
 
 ## 已知未驗證事項

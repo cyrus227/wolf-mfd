@@ -15,8 +15,7 @@ import { OverlayApp } from '../src/renderer/overlay/OverlayApp';
 import { SettingsView } from '../src/renderer/mfd/SettingsView';
 
 // TASK-010S5: overlay QT customization (anchor/opacity/scale/drag,
-// ETA/DEST separation, lingering fade) + PULL UP / BRAKE NOW
-// suppressed on the Overlay only.
+// ETA/DEST separation, lingering fade).
 
 const read = (p: string) => readFileSync(
   new URL(`../${p}`, import.meta.url), 'utf8',
@@ -66,19 +65,18 @@ describe('TASK-010S5 overlayQt helpers', () => {
     expect(OVERLAY_QT_DEFAULTS).toEqual({
       x: 50, y: 2, etaOpacity: 0.72, scale: 1,
     });
-    expect([...OVERLAY_SUPPRESSED_ALERT_KEYS].sort())
-      .toEqual(['brake_now', 'pull_up']);
+    expect([...OVERLAY_SUPPRESSED_ALERT_KEYS]).toEqual([]);
   });
 
-  it('isOverlayAlertVisible: suppression + test exemption', () => {
+  it('isOverlayAlertVisible: CRITICAL visible + test exemption', () => {
     expect(isOverlayAlertVisible(
-      { id: 'a1', level: 'CRITICAL', key: 'pull_up' },
-    )).toBe(false);
+      { id: 'a1', level: 'CRITICAL', key: 'terrain' },
+    )).toBe(true);
     expect(isOverlayAlertVisible(
-      { id: 'a2', level: 'CRITICAL', key: 'brake_now' },
-    )).toBe(false);
+      { id: 'a2', level: 'CRITICAL', key: 'braking_margin_low' },
+    )).toBe(true);
     expect(isOverlayAlertVisible(
-      { id: 'test-1', level: 'CRITICAL', key: 'pull_up' },
+      { id: 'test-1', level: 'CRITICAL', key: 'shields_critical' },
     )).toBe(true);
     expect(isOverlayAlertVisible(
       { id: 'a3', level: 'CRITICAL', key: 'shields_critical' },
@@ -87,7 +85,7 @@ describe('TASK-010S5 overlayQt helpers', () => {
       { id: 'a4', level: 'CAUTION', key: 'shields_critical' },
     )).toBe(false);
     expect(isOverlayAlertVisible(
-      { id: 'test-2', level: 'INFO', key: 'pull_up' },
+      { id: 'test-2', level: 'INFO', key: 'shields_critical' },
     )).toBe(false);
   });
 

@@ -158,10 +158,10 @@ describe('SpeechTextDeduper', () => {
     expect(d.shouldSpeak('Hull critical.', 1100)).toBe(true);
     expect(d.shouldSpeak('Shields low. seventy-six percent.', 1200)).toBe(true);
   });
-  it('bypass（pull_up/試聽）不去重', () => {
+  it('bypass（試聽）不去重', () => {
     const d = new SpeechTextDeduper(2000);
-    expect(d.shouldSpeak('Pull up. Pull up.', 1000, true)).toBe(true);
-    expect(d.shouldSpeak('Pull up. Pull up.', 1100, true)).toBe(true);
+    expect(d.shouldSpeak('Terrain. Terrain.', 1000, true)).toBe(true);
+    expect(d.shouldSpeak('Terrain. Terrain.', 1100, true)).toBe(true);
   });
 });
 
@@ -174,7 +174,7 @@ describe('alert value units', () => {
   it('percent cues keep percent, other values silent', () => {
     expect(valueSpeechText('fuel_low', 12)).toBe(' twelve percent.');
     expect(valueFragmentKeys('fuel_low', 12)).toEqual(['num_12', 'percent']);
-    expect(valueSpeechText('pull_up', 120)).toBe('');
+    expect(valueSpeechText('terrain', 120)).toBe('');
     expect(valueSpeechText('radiation_warning', 50)).toBe('');
     expect(valueFragmentKeys('terrain', 300)).toEqual([]);
   });
@@ -257,7 +257,7 @@ describe('resolveModularClips（TASK-007C）', () => {
       .toEqual(['hypothermia', 'critical']);
   });
   it('非模組化 cue 回傳 null', () => {
-    expect(resolveModularClips({ key: 'pull_up', level: 'CRITICAL' })).toBeNull();
+    expect(resolveModularClips({ key: 'terrain', level: 'CRITICAL' })).toBeNull();
     expect(resolveModularClips({ key: 'player_death', level: 'INFO' })).toBeNull();
     expect(resolveModularClips({ key: 'ship_boarding_status', level: 'INFO' })).toBeNull();
   });

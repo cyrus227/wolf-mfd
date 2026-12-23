@@ -177,9 +177,10 @@ function syntheticCritical(): void {
   overlayTestTimer = setTimeout(() => syncOverlayVisibility(), 3600);
   syncOverlayVisibility();
   runtime.pushAlert({
-    id: `test-${Date.now()}`, key: 'pull_up', level: 'CRITICAL',
-    titleEn: 'PULL UP (TEST)', titleZh: 'GPWS 拉起（測試）',
+    id: `test-${Date.now()}`, key: 'shields_critical', level: 'CRITICAL',
+    titleEn: 'CRITICAL ALERT (TEST)', titleZh: '關鍵警報（測試）',
     detail: '主螢幕疊加層測試警報', value: null, timestamp: Date.now(),
+    speechEnOverride: 'Shields critical.',
   });
   broadcast(true);
 }

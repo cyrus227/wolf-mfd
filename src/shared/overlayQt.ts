@@ -1,19 +1,15 @@
 import type { AlertEvent } from './types/alerts';
 
 // TASK-010S5: pure helpers for the customizable Overlay QT HUD
-// (position / ETA-box opacity / resolution scale) and for keeping
-// PULL UP / BRAKE NOW off the main-screen Overlay. The underlying
-// alert/voice cues stay intact; only the Overlay banner/vignette
-// selection filters them out (synthetic test alerts exempt).
+// (position / ETA-box opacity / resolution scale) and Overlay
+// banner/vignette alert selection (synthetic test alerts exempt).
 
 export const OVERLAY_QT_DEFAULTS = {
   x: 50, y: 2, etaOpacity: 0.72, scale: 1,
 } as const;
 
 /** Alert keys never shown on the Overlay (test alerts exempt). */
-export const OVERLAY_SUPPRESSED_ALERT_KEYS: ReadonlySet<string> = new Set([
-  'pull_up', 'brake_now',
-]);
+export const OVERLAY_SUPPRESSED_ALERT_KEYS: ReadonlySet<string> = new Set<string>();
 
 export function isOverlayAlertVisible(
   alert: Pick<AlertEvent, 'id' | 'level' | 'key'>,

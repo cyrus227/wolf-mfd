@@ -14,8 +14,7 @@ import { shortenLocationName } from '../../shared/location';
 // the destination name (2x) while traveling; the destination
 // lingers 5 s after travel ends. TASK-010S5: ETA (boxed) and the
 // destination (borderless outlined text, 5 s fade) share one
-// draggable percentage anchor; PULL UP / BRAKE NOW never reach
-// this Overlay (test alerts exempt); session-only edit mode shows
+// draggable percentage anchor; session-only edit mode shows
 // a draggable sample preview.
 
 export interface OverlayAppProps {
@@ -127,8 +126,7 @@ export function OverlayApp(props: OverlayAppProps) {
         }
         lastDestRef.current = null;
       }
-      // TASK-010S5: pull_up / brake_now are suppressed on the
-      // Overlay only (banner + vignette share this selection);
+      // Overlay banner + vignette share this CRITICAL selection;
       // synthetic test-* alerts stay visible.
       const critical = [...state.newAlerts].reverse()
         .find((a) => isOverlayAlertVisible(a));

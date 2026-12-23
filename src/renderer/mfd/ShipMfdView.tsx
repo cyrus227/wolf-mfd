@@ -406,7 +406,7 @@ export function ShipMfdView({
   const ra = s.radarAltitudeM;
   const vs = s.verticalSpeedMps;
   const gpws = ra !== null && vs !== null && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps
-    ? { cls: 'gpws critical', text: '⚠ PULL UP' }
+    ? { cls: 'gpws critical', text: '⚠ SINK RATE' }
     : ra !== null && vs !== null && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps / 2
       ? { cls: 'gpws caution', text: 'SINK RATE' }
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };

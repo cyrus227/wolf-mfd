@@ -223,6 +223,8 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
   // 已移除 cue 的遺留開關不帶入，儲存時即消失。
   delete cueEnabled['fuel_endurance_low'];
   delete cueEnabled['extreme_temperature'];
+  delete cueEnabled['pull_up'];
+  delete cueEnabled['brake_now'];
   // thresholds 只取 DEFAULT_THRESHOLDS 的鍵：遺留鍵（如舊續航門檻）儲存時即消失。
   const thresholds = { ...base.thresholds };
   for (const key of Object.keys(DEFAULT_THRESHOLDS) as (keyof Thresholds)[]) {
