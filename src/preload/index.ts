@@ -5,6 +5,10 @@ import type {
   TriggerActionRequest, TriggerActionResult, UpdateStatus,
   UserCfgWriteResult, WizardReport,
 } from '../shared/types';
+import {
+  HeavyStateCache, mergeHeavyFields,
+} from '../shared/statePayload';
+import { EMPTY_ACTIONS_STATE } from '../shared/types';
 
 // 安全 IPC 橋接：contextIsolation 開、nodeIntegration 關。
 // 控制僅暴露 actions:trigger / actions:refresh 兩條通道，main ActionGate
@@ -55,9 +59,35 @@ export interface MfdApi {
   refreshActions(): Promise<ActionsState>;
 }
 
+// TASK-013: per-preload-context heavy-field cache. Main omits
+// unchanged heavy fields (sessions/shipData/actionsState/
+// websiteImport) from steady 'state:update' payloads; reconstruct
+// the full AppState here so renderer code is unchanged. The first
+// payload after launch / a force broadcast always carries all heavy
+// fields, seeding this cache. There is no getState() IPC in this
+// codebase (state is push-only via onState + notifyReady), so the
+// cache is seeded from those full payloads instead.
+let heavyStateCache: HeavyStateCache = {
+  // Safe defaults so a delta arriving before the first full payload
+  // (late subscribe / reload) never yields undefined heavy fields;
+  // main resends full heavy fields on force and at least every 5 s.
+  sessions: [],
+  shipData: {
+    patch: null, fetchedAt: '', sources: [], shipCount: 0,
+    withDecelCount: 0, shipNames: [], latestPatch: null,
+    updateState: 'idle', message: '',
+  },
+  actionsState: EMPTY_ACTIONS_STATE,
+  websiteImport: null,
+};
+
 const api: MfdApi = {
   onState(cb) {
-    const listener = (_e: unknown, state: AppState) => cb(state);
+    const listener = (_e: unknown, raw: Record<string, unknown>) => {
+      const merged = mergeHeavyFields(raw, heavyStateCache);
+      heavyStateCache = merged.nextCache;
+      cb(merged.state);
+    };
     ipcRenderer.on('state:update', listener);
     return () => ipcRenderer.removeListener('state:update', listener);
   },

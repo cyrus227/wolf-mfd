@@ -22,6 +22,12 @@ import { registerIpcHandlers } from './ipcHandlers';
 import { syncCustomAudioDocs } from './customAudio';
 import { readRedactedGameLogTail } from './debugLog';
 import { ForegroundWindowMonitor } from './foregroundWindow';
+import {
+  HeavyStateCache, buildSlimOverlayState, stripUnchangedHeavyFields,
+} from '../shared/statePayload';
+
+// TASK-013: cap Chromium disk cache (default grows unbounded).
+app.commandLine.appendSwitch('disk-cache-size', '10485760');
 
 // 主程序 Electron 接線：視窗 / IPC / 外部服務（gRPC、Game.log、橋接、
 // updater）。核心狀態與邏輯在 Electron-free 的 WolfRuntime（runtime.ts）。
@@ -44,6 +50,18 @@ let blackbox: BlackBoxRecorder | null = null;
 let bridgeServer: BridgeServer | null = null;
 let updater: UpdaterService | null = null;
 let foregroundMonitor: ForegroundWindowMonitor | null = null;
+/** TASK-013: whether the PowerShell foreground monitor should be
+ *  running (live gRPC + overlay enabled); transitions start/stop it. */
+let foregroundMonitorRunning = false;
+/** TASK-013: heavy fields last sent to the MFD window (delta IPC). */
+let lastMfdHeavyCache: HeavyStateCache = {};
+/** TASK-013: last full-heavy MFD send; resent at least every 5 s so
+ *  a renderer that subscribed late / reloaded (empty preload cache)
+ *  resyncs within seconds instead of waiting for a force broadcast. */
+let lastMfdFullHeavyAt = 0;
+/** TASK-013: overlay was sent state while visible; a visible->hidden
+ *  transition sends one final slim state so it clears stale UI. */
+let lastOverlaySentVisible = false;
 /** TASK-010S5 QT edit mode: session-only, never persisted; false
  *  on launch, auto-reset when overlayEnabled turns off / on quit. */
 let overlayEditMode = false;
@@ -59,6 +77,43 @@ function syncOverlayVisibility(): void {
       || (foregroundMonitor?.isForeground() ?? false)
       || Date.now() < overlayTestUntil);
   windows?.setOverlayVisible(visible);
+}
+
+/**
+ * TASK-013: gate the ~97 MB PowerShell ForegroundWindowMonitor to
+ * live gRPC + overlay-enabled sessions only. Edit mode, test alerts
+ * and Simulator bypass gameForeground, so stopping it while
+ * idle/offline/overlay-off breaks no feature. Called from
+ * broadcast() (every tick / settings change) and at startup.
+ */
+function syncForegroundMonitor(): void {
+  const snap = runtime?.lastSnapshot;
+  const needMonitor = Boolean(
+    settingsStore?.settings.overlayEnabled
+    && snap?.source === 'grpc' && snap.connected,
+  );
+  if (needMonitor && !foregroundMonitorRunning) {
+    foregroundMonitorRunning = true;
+    foregroundMonitor?.start();
+  } else if (!needMonitor && foregroundMonitorRunning) {
+    foregroundMonitorRunning = false;
+    foregroundMonitor?.stop();
+  }
+}
+
+/**
+ * TASK-013: whether the overlay should receive state IPC. Mirrors
+ * syncOverlayVisibility, plus Simulator (which bypasses the
+ * foreground gate in the renderer, so its state must keep flowing
+ * even though the window itself stays hidden until foreground).
+ */
+function overlayShouldReceiveState(): boolean {
+  if (settingsStore?.settings.overlayEnabled !== true) return false;
+  return overlayEditMode
+    || (foregroundMonitor?.isForeground() ?? false)
+    || Date.now() < overlayTestUntil
+    || settingsStore.settings.simulatorScenario !== null
+    || runtime?.lastSnapshot?.source === 'simulator';
 }
 
 const userData = () => app.getPath('userData');
@@ -138,6 +193,10 @@ function syncBridge(): void {
 function broadcast(force = false): void {
   // Settings updates and foreground changes both funnel through
   // broadcast(true); keep the overlay window visibility in sync.
+  // TASK-013: monitor gating first (a stop clears gameForeground),
+  // then visibility, both before the 5 Hz throttle so toggles and
+  // disconnects take effect immediately.
+  syncForegroundMonitor();
   syncOverlayVisibility();
   const now = Date.now();
   if (!force && now - lastBroadcastAt < 200) return; // UI 推送上限 5Hz
@@ -147,9 +206,35 @@ function broadcast(force = false): void {
     gameForeground: foregroundMonitor?.isForeground() ?? false,
     overlayEditMode,
   };
-  for (const win of [windows?.mfd, windows?.overlay]) {
-    if (win && !win.isDestroyed()) win.webContents.send('state:update', state);
+  // TASK-013 MFD window: skip while hidden/minimized (tray) unless
+  // forced or voice alerts must play; delta-omit unchanged heavy
+  // fields. A force broadcast resends all heavy fields, resyncing
+  // the preload cache after e.g. a renderer reload or an in-place
+  // history mutation (event-label edit).
+  const mfd = windows?.mfd;
+  if (mfd && !mfd.isDestroyed()
+    && (force || state.newAlerts.length > 0
+      || (mfd.isVisible() && !mfd.isMinimized()))) {
+    if (force || now - lastMfdFullHeavyAt >= 5000) {
+      lastMfdHeavyCache = {};
+      lastMfdFullHeavyAt = now;
+    }
+    const { payload, nextCache } = stripUnchangedHeavyFields(
+      state, lastMfdHeavyCache,
+    );
+    lastMfdHeavyCache = nextCache;
+    mfd.webContents.send('state:update', payload);
   }
+  // TASK-013 overlay window: slim state only while visible, plus
+  // one final slim state on the visible->hidden transition so stale
+  // banner/QT state clears; zero IPC while it stays hidden.
+  const overlay = windows?.overlay;
+  const overlayVisible = overlayShouldReceiveState();
+  if (overlay && !overlay.isDestroyed()
+    && (overlayVisible || lastOverlaySentVisible)) {
+    overlay.webContents.send('state:update', buildSlimOverlayState(state));
+  }
+  lastOverlaySentVisible = overlayVisible;
 }
 
 function startConnections(): void {
@@ -343,8 +428,19 @@ app.whenReady().then(() => {
     syncOverlayVisibility();
     broadcast(true);
   });
-  foregroundMonitor.start();
+  // TASK-013: do not start the PowerShell monitor unconditionally;
+  // syncForegroundMonitor starts it only once live gRPC is
+  // connected and the overlay is enabled (broadcast re-checks).
+  syncForegroundMonitor();
   syncOverlayVisibility();
+  // TASK-013: restoring/showing the MFD from tray refreshes the UI
+  // immediately (force also resends all heavy fields).
+  windows.mfd.on('show', () => broadcast(true));
+  windows.mfd.on('restore', () => broadcast(true));
+  // TASK-013: renderer (re)load resets its preload heavy cache;
+  // resend full state (the 5 s periodic resend covers a listener
+  // that subscribes after this broadcast).
+  windows.mfd.webContents.on('did-finish-load', () => broadcast(true));
 
   startConnections();
   scheduleFlush();
@@ -373,6 +469,7 @@ app.on('before-quit', () => {
   (app as unknown as { isQuitting?: boolean }).isQuitting = true;
   if (tickTimer) clearInterval(tickTimer);
   if (flushTimer) clearInterval(flushTimer);
+  foregroundMonitorRunning = false;
   foregroundMonitor?.stop();
   grpc?.stop();
   gameLog?.stop();

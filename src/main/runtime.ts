@@ -4,7 +4,8 @@ import {
   ActionsState, ActivityEvent, AlertEvent, AppState, BlackBoxMarkResult,
   BlackBoxRecord, BlackBoxSummary, BlueprintReminder, BridgeStatus,
   ConnectionStatus, ContractStat, EMPTY_ACTIONS_STATE, FlightSession,
-  LocalizationStatus, Nullable, PlaystyleStat, RunSegment, SimulatorScenario,
+  LocalizationStatus, Nullable, PlaystyleStat, RunSegment, ShipDataStatus,
+  SimulatorScenario,
   TelemetrySnapshot, TriggerActionResult, UpdateStatus, WebsiteImportSummary,
   ZoneStatus, emptySnapshot, isTelemetryGated,
 } from '../shared/types';
@@ -142,6 +143,13 @@ export class WolfRuntime {
   private websiteImportState: WebsiteImportSummary | null = null;
   private lastSnapshotState: TelemetrySnapshot | null = null;
   private actionsStateState: ActionsState = EMPTY_ACTIONS_STATE;
+  // TASK-013: cached ShipDataStatus so buildState() returns a stable
+  // reference while the dataset/status is unchanged (delta IPC can
+  // then omit shipData on steady ticks). sessions / actionsState /
+  // websiteImport are already reference-stable: every mutation
+  // assigns a fresh array/object (history prepend/filter, actions
+  // update, website import set/load).
+  private shipDataCache: ShipDataStatus | null = null;
 
   constructor(options: WolfRuntimeOptions) {
     this.userDataDir = options.userDataDir;
@@ -492,13 +500,40 @@ export class WolfRuntime {
     return { contract: this.topStatsCache.contract, playstyle: this.topStatsCache.playstyle };
   }
 
+  /**
+   * TASK-013: reference-stable shipData. ShipDataStore.status()
+   * allocates a fresh object + shipNames array per call; reuse the
+   * cached object while every field (including each ship name) is
+   * unchanged, and adopt the fresh object immediately on any change.
+   */
+  private stableShipData(): ShipDataStatus {
+    const next = this.shipDataStore.status();
+    const prev = this.shipDataCache;
+    if (prev
+      && prev.patch === next.patch
+      && prev.fetchedAt === next.fetchedAt
+      && prev.sources.length === next.sources.length
+      && prev.sources.every((s, i) => s === next.sources[i])
+      && prev.shipCount === next.shipCount
+      && prev.withDecelCount === next.withDecelCount
+      && prev.latestPatch === next.latestPatch
+      && prev.updateState === next.updateState
+      && prev.message === next.message
+      && prev.shipNames.length === next.shipNames.length
+      && prev.shipNames.every((name, i) => name === next.shipNames[i])) {
+      return prev;
+    }
+    this.shipDataCache = next;
+    return next;
+  }
+
   buildState(newAlerts: AlertEvent[] = [], now = Date.now()): AppState {
     const topStats = this.getTopStats();
     return {
       snapshot: this.lastSnapshotState ?? emptySnapshot(now),
       settings: this.settingsStore.settings,
       connection: this.connectionStatus(),
-      shipData: this.shipDataStore.status(),
+      shipData: this.stableShipData(),
       recentAlerts: this.recentAlerts.slice(-30),
       newAlerts,
       currentSession: this.recorder.current,

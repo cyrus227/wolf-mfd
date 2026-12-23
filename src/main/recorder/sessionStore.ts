@@ -484,6 +484,9 @@ export function sessionsToJson(sessions: FlightSession[]): string {
 
 // ---------- 檔案持久化 ----------
 
+/** TASK-013: history kept in memory / IPC state is capped at 200. */
+export const MAX_HISTORY_SESSIONS = 200;
+
 export class SessionFileStore {
   constructor(private dir: string) {}
 
@@ -520,7 +523,9 @@ export class SessionFileStore {
   loadHistory(): FlightSession[] {
     try {
       const parsed = JSON.parse(fs.readFileSync(this.historyPath, 'utf8')) as FlightSession[];
-      return Array.isArray(parsed) ? parsed.map(normalizeSession) : [];
+      return Array.isArray(parsed)
+        ? parsed.slice(0, MAX_HISTORY_SESSIONS).map(normalizeSession)
+        : [];
     } catch { return []; }
   }
 

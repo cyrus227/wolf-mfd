@@ -67,6 +67,10 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const bpmRef = useRef(bpm);
   bpmRef.current = bpm;
+  // TASK-013: wake/pause handle for the RAF loop, set by the canvas
+  // effect below; called when bpm crosses null/0 <-> positive.
+  const syncLoopRef = useRef<(() => void) | null>(null);
+  const bpmActive = bpm !== null && bpm > 0;
   useEffect(() => {
     const wrap = wrapRef.current;
     const canvas = ref.current;
@@ -75,6 +79,7 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
     if (!ctx) return;
 
     let raf = 0;
+    let running = false;
     let phase = 0;
     let last = performance.now();
     const WINDOW_SEC = 4;
@@ -95,7 +100,7 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       lastDotVal = 0;
     };
 
-    const draw = (now: number) => {
+    const draw = (now: number, staticFrame = false) => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const w = Math.max(1, Math.round(wrap.clientWidth));
@@ -108,8 +113,14 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
         canvas.height = targetH;
       }
       if (bufW !== w) resetBuffer(w);
+      if (staticFrame) {
+        // TASK-013: one static flatline frame, then pause.
+        bufMin.fill(0);
+        bufMax.fill(0);
+        lastDotVal = 0;
+      }
 
-      const bps = beatsPerSecond(bpmRef.current);
+      const bps = staticFrame ? 0 : beatsPerSecond(bpmRef.current);
       const nextSweep = sweepFloat + (dt / WINDOW_SEC) * w;
       const colsCrossed = Math.min(w, Math.floor(nextSweep) - Math.floor(sweepFloat));
       const phaseSpan = bps > 0 ? (WINDOW_SEC * bps) / w : 0;
@@ -157,9 +168,9 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       for (let x = 0; x < w; x++) {
         if (Number.isNaN(bufMin[x])) continue;
         const ahead = (x - prevCol + w) % w;
-        if (ahead > 0 && ahead <= gapPx) continue; // erase gap：不畫
+        if (!staticFrame && ahead > 0 && ahead <= gapPx) continue; // erase gap：不畫
         const behind = (prevCol - x + w) % w;
-        const alpha = 0.28 + 0.72 * (1 - behind / w);
+        const alpha = staticFrame ? 1 : 0.28 + 0.72 * (1 - behind / w);
         ctx.strokeStyle = hexAlpha(color, alpha);
         ctx.beginPath();
         ctx.moveTo(x + 0.5, mid - bufMax[x] * amp);
@@ -176,11 +187,49 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       ctx.arc(prevCol + 0.5, dotY, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      raf = requestAnimationFrame(draw);
+      // TASK-013: pause the loop while bpm is null/0 or the document
+      // is hidden; syncLoop (bpm change / visibilitychange) resumes.
+      if (staticFrame || document.hidden
+        || bpmRef.current === null || bpmRef.current <= 0) {
+        running = false;
+        return;
+      }
+      raf = requestAnimationFrame((t) => draw(t));
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+
+    const syncLoop = () => {
+      const active = bpmRef.current !== null && bpmRef.current > 0
+        && !document.hidden;
+      if (active) {
+        if (!running) {
+          running = true;
+          last = performance.now();
+          raf = requestAnimationFrame((t) => draw(t));
+        }
+      } else {
+        if (running) {
+          cancelAnimationFrame(raf);
+          running = false;
+        }
+        // Paint the static flatline once (not while hidden: the
+        // canvas keeps its last frame and repaint happens on show).
+        if (!document.hidden) draw(performance.now(), true);
+      }
+    };
+    syncLoopRef.current = syncLoop;
+    document.addEventListener('visibilitychange', syncLoop);
+    syncLoop();
+    return () => {
+      document.removeEventListener('visibilitychange', syncLoop);
+      cancelAnimationFrame(raf);
+      running = false;
+      syncLoopRef.current = null;
+    };
   }, []);
+  // TASK-013: bpm null/0 <-> positive transitions pause/resume.
+  useEffect(() => {
+    syncLoopRef.current?.();
+  }, [bpmActive]);
   return (
     <div ref={wrapRef} className="ecg-wrap" aria-hidden="true">
       <canvas ref={ref} className="heart-wave" />

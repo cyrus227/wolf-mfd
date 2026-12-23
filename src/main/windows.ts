@@ -69,6 +69,7 @@ export function createWindows(opts: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false, // TASK-013: no text-entry spellcheck needed
     },
   });
   if (initialBounds.maximized) mfd.maximize();
@@ -116,6 +117,7 @@ export function createWindows(opts: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false, // TASK-013: no text-entry spellcheck needed
     },
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
