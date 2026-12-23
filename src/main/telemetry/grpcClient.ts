@@ -847,8 +847,9 @@ export function mapGrpcMessage(
     operatorMode: operatorModeFrom(getPath(actor, 'state.operator_mode')),
   };
   // events.events discrete game events (proto GameEventType):
-  // ACTOR_DEAD = 2 -> death voice; ACTOR_LEAVE_SEAT = 4 -> engines
-  // reminder trigger (TASK-010S2, replaces inShip edge heuristic).
+  // ACTOR_DEAD = 2 / ACTOR_DOWNED = 6 -> death voice (TASK-010S4B:
+  // SC 5.0 LIVE emits DOWNED for suicide/incapacitation, not DEAD);
+  // ACTOR_LEAVE_SEAT = 4 -> engines reminder trigger (TASK-010S2).
   const eventList = getPath(msg, 'events.events');
   const hasEvent = (code: number, name: string) =>
     Array.isArray(eventList) && eventList.some((ev) => {
@@ -856,7 +857,7 @@ export function mapGrpcMessage(
       const type = unwrapAvailability(ev.type);
       return type === code || String(type).toUpperCase().includes(name);
     });
-  snap.actorDead = hasEvent(2, 'ACTOR_DEAD');
+  snap.actorDead = hasEvent(2, 'ACTOR_DEAD') || hasEvent(6, 'ACTOR_DOWNED');
   snap.actorLeftSeat = hasEvent(4, 'ACTOR_LEAVE_SEAT');
   // TASK-010S4 diagnostics: capture the raw (sanitized, non-PII)
   // events.events payload whenever it is non-empty, so one PTU test

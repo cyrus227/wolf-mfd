@@ -93,6 +93,21 @@ export function shieldsBelowFull(
 }
 
 /**
+ * TASK-010S4B: SC 5.0 sometimes flips shipName between the class
+ * name and class name + entity id (e.g. `CNOU_Mustang_Beta` <->
+ * `CNOU_Mustang_Beta_1020264126165`). Strip a trailing entity-ID
+ * suffix (`_` + 6 or more digits) so that flip is not mistaken for
+ * a ship change wiping the leave-seat cache. Short numeric tokens
+ * (`_2`, `Mk2`) are part of the class name and stay untouched.
+ */
+export function normalizeShipClassName(
+  name: string | null,
+): string | null {
+  if (name === null) return null;
+  return name.trim().replace(/_\d{6,}$/, '');
+}
+
+/**
  * 船體電力關閉判定：pwr annunciator off、全數已回報子系統皆 off，
  * 或名為 power/main/pwr 的子系統 off。無資料不判定關閉。
  */
@@ -654,7 +669,8 @@ export class AlertEngine {
       this.qtJumpEtaInitialized = false;
     }
     if (snapshot.shipName !== null && this.prevShipName !== null
-      && snapshot.shipName !== this.prevShipName) {
+      && normalizeShipClassName(snapshot.shipName)
+        !== normalizeShipClassName(this.prevShipName)) {
       this.sawDecoyAbove3 = false;
       this.sawNoiseAbove1 = false;
       this.prevShieldFaces = null;
@@ -1199,11 +1215,16 @@ export class AlertEngine {
     }
     // engines_still_on: evaluated BEFORE cache updates so a
     // leave-seat frame with defaulted fields cannot overwrite the
-    // pre-exit cache. TASK-010S2: native ACTOR_LEAVE_SEAT replaces the
-    // inShip true->false heuristic. Turret (gunner) and copilot
-    // (crew) seats never trigger; combatFocus filtering below is
-    // unchanged (INFO filtered out in combat focus).
-    if (snapshot.actorLeftSeat === true) {
+    // pre-exit cache. TASK-010S4B dual trigger: native
+    // ACTOR_LEAVE_SEAT, or the inShip true->false edge as fallback
+    // (SC 5.0 LIVE sometimes omits ACTOR_LEAVE_SEAT). Both share the
+    // 15s cooldown and the cache is cleared after evaluation, so
+    // leave-seat followed seconds later by inShip true->false never
+    // double-fires. Turret (gunner) and copilot (crew) seats never
+    // trigger; combatFocus filtering below is unchanged (INFO
+    // filtered out in combat focus).
+    if (snapshot.actorLeftSeat === true
+      || (this.prevInShip === true && snapshot.inShip === false)) {
       const role = c.crewRole ?? this.lastCrewRoleInShip;
       const landed = this.lastLandedInShip === true
         || now - this.lastLandedTrueAt <= 5000;

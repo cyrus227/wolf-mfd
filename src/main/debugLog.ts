@@ -41,6 +41,8 @@ export interface DiagEntry {
 }
 
 export const DIAG_RING_CAPACITY = 200;
+/** TASK-010S4B: diagnostic entries older than 10 minutes are pruned. */
+export const DIAG_TTL_MS = 10 * 60 * 1000;
 const DIAG_DETAIL_MAX = 600;
 const DIAG_DEDUPE_MS = 1000;
 
@@ -115,10 +117,16 @@ export class DiagRingBuffer {
 
   constructor(private readonly capacity: number = DIAG_RING_CAPACITY) {}
 
+  private pruneExpired(now: number): void {
+    if (!Number.isFinite(now)) return;
+    this.buf = this.buf.filter((entry) => now - entry.t <= DIAG_TTL_MS);
+  }
+
   push(kind: string, detail: string, now = Date.now()): void {
     const cleanKind = String(kind ?? 'diag').slice(0, 48);
     const cleanDetail = redactDebugText(String(detail ?? ''))
       .slice(0, DIAG_DETAIL_MAX);
+    this.pruneExpired(now);
     const last = this.buf[this.buf.length - 1];
     if (last && last.kind === cleanKind && last.detail === cleanDetail
       && now - last.t < DIAG_DEDUPE_MS) return;
@@ -128,7 +136,13 @@ export class DiagRingBuffer {
     }
   }
 
-  entries(): DiagEntry[] {
+  entries(now?: number): DiagEntry[] {
+    // Only prune when the caller supplies `now`: omitting it returns
+    // stored entries untouched (unit tests use synthetic timestamps
+    // far from wall-clock time).
+    if (typeof now === 'number' && Number.isFinite(now)) {
+      this.pruneExpired(now);
+    }
     return [...this.buf];
   }
 
@@ -148,8 +162,8 @@ export function recordDiag(kind: string, detail: string, now = Date.now()): void
   diagRing.push(kind, detail, now);
 }
 
-export function getDiagEntries(): DiagEntry[] {
-  return diagRing.entries();
+export function getDiagEntries(now?: number): DiagEntry[] {
+  return diagRing.entries(now);
 }
 
 export function clearDiagRingBuffer(): void {

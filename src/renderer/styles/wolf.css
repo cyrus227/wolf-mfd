@@ -726,6 +726,70 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .data-table tbody tr:hover { background: rgba(56, 232, 255, 0.05); }
 .label-editor { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; }
 .label-editor-input { width: 180px; font-family: var(--font-ui); }
+/* Custom dark combobox (S4B, replaces native datalist):
+   dark MFD surfaces only, never Chromium-autofill white. */
+.label-combobox-wrap {
+  position: relative; display: inline-flex; align-items: stretch;
+  max-width: 100%;
+}
+.label-combobox {
+  background: var(--surface-recessed); color: var(--text-primary);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  padding-right: 30px;
+}
+.label-combobox:focus { border-color: var(--cyan-line); }
+.label-combobox:-webkit-autofill,
+.label-combobox:-webkit-autofill:hover,
+.label-combobox:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-recessed) inset;
+  caret-color: var(--text-primary);
+  transition: background-color 9999s ease-in-out 0s;
+}
+.label-combobox-toggle {
+  position: absolute; top: 1px; right: 1px; bottom: 1px; width: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-panel); color: var(--text-secondary);
+  border: none; border-left: 1px solid var(--hairline);
+  border-radius: 0 2px 2px 0; cursor: pointer; padding: 0;
+  transition: color 140ms ease, background 140ms ease;
+}
+.label-combobox-toggle:hover { color: var(--cyan); background: var(--cyan-soft); }
+.label-combobox-toggle:active { color: var(--cyan); background: var(--cyan-soft); }
+.label-combobox-toggle:focus-visible,
+.label-combobox-option:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.label-combobox-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 30;
+  min-width: 100%; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); padding: 4px;
+}
+.label-combobox-option {
+  background: var(--surface-panel); color: var(--text-primary);
+  border: 1px solid transparent; border-radius: 2px;
+  font: inherit; font-size: 13px; text-align: left;
+  padding: 6px 8px; cursor: pointer; white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease,
+    border-color 140ms ease;
+}
+.label-combobox-option:hover,
+.label-combobox-option:focus-visible {
+  color: var(--cyan); background: var(--cyan-soft);
+  border-color: var(--cyan-line);
+}
+.label-combobox-option[aria-selected="true"] { color: var(--cyan); }
+@media (prefers-reduced-motion: reduce) {
+  .label-combobox-toggle, .label-combobox-option { transition: none; }
+}
+/* Ledger time/amount never wrap mid-number. */
+.ledger-table .ledger-time,
+.ledger-table .ledger-amount {
+  white-space: nowrap; overflow-wrap: normal;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
 .recorder-page .timeline { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) var(--surface-base); }
 .recorder-page .timeline .ev {
   border-bottom: 1px solid var(--hairline); padding: 6px 4px;

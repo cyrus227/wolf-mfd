@@ -261,7 +261,7 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     // active Game.log path (formatDebugLog redacts the path again).
     diagnostics: {
       gameLogPath: runtime.gameLogPath,
-      entries: getDiagEntries(),
+      entries: getDiagEntries(Date.now()),
     },
     devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
     port5173Note: process.env.VITE_DEV_SERVER_URL
