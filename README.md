@@ -54,7 +54,7 @@
 ## 功能
 
 - **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
-- **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」、≤5 秒 CRITICAL「Brake now」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
+- **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
 - **Suit HUD**：血量、心率、體溫、氧氣、水分、食物；滑動視窗線性回歸估算剩餘安全時間（補給回升自動重置）；環境重力/大氣壓/氣溫/輻射。
 - **AUTO 分頁**：依 `inShip` 自動切換 Ship MFD / Suit HUD。
 - **飛行與活動紀錄器**：航段時長、極速、最大 G、警告次數、aUEC 起訖餘額/淨收支、每小時收益（自 session 開始每滿 1 小時結算一次，未滿顯示 `--`，不即時跳動；Recorder 有每小時結算歷史）、單筆收支明細（標籤可編輯；Game.log 任務完成/獎勵通知自動關聯任務名，解析不到標「未分類」）、Run Timer（單趟計時/淨收支，時薪結束結算）、Game.log 事件（任務接取/完成/失敗/獎勵、擊殺/軟死/區域/載具進出，保守 regex）、每 30 秒 auto-flush（atomic write）、啟動恢復未結束 session、JSON/CSV 匯出（含標籤/任務/每小時結算）。

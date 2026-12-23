@@ -201,7 +201,7 @@ describe('TASK-010O voice list sync', () => {
     const optional = read('VOICE_LIST_OPTIONAL.csv').trim().split('\n')
       .slice(1).map((line) => line.split(',')[0]);
     expect(main).toHaveLength(68);
-    expect(optional).toHaveLength(26);
+    expect(optional).toHaveLength(24);
     expect(main).toContain('shields_critical.mp3');
     expect(main).toContain('hull_critical.mp3');
     expect(main).not.toContain('down.mp3');
