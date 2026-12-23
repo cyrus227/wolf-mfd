@@ -8,7 +8,7 @@ import {
   parseUpdateManifest, planDeletions, safeRelativePath, validateZipEntries,
 } from '../shared/updater';
 
-// Updater（v0.1.47）：公開 release repo manifest + 原始碼完整 zip。
+// Updater（v0.1.47）：主 repo GitHub Releases manifest + 原始碼完整 zip。
 // 流程：啟動檢查（失敗靜默）→ 使用者點更新 → 下載 → SHA-256 校验 →
 // zip entries 路徑白名單 → 備份上一版至 userData/update-backup →
 // 解壓 staging → 覆寫專案根目錄（保留 node_modules/dist/userData）→
@@ -31,6 +31,9 @@ export interface UpdaterOptions {
   quitApp: () => void;
   manifestUrl?: string;
   fetchImpl?: typeof fetch;
+  /** TASK-011 閒置自動更新閘門：遊戲執行中（或檢查失敗）一律不自動套用。 */
+  isGameRunning?: () => Promise<boolean>;
+  isAutoUpdateEnabled?: () => boolean;
   /** 以下僅供測試注入（平台/spawn/pid）；正式執行用 process 實際值。 */
   platform?: string;
   spawnImpl?: typeof spawn;
@@ -319,7 +322,7 @@ export class UpdaterService {
       if (!manifest) throw new Error('manifest 格式不合規，已拒絕');
       this.manifest = manifest;
       const available = isNewerVersion(this.opts.currentVersion, manifest.version);
-      return this.setStatus({
+      const status = this.setStatus({
         state: available ? 'available' : 'up-to-date',
         latestVersion: manifest.version,
         notes: manifest.notes,
@@ -330,6 +333,27 @@ export class UpdaterService {
           ? `有新版 v${manifest.version}${manifest.dependenciesChanged ? '（相依有變更）' : ''}`
           : `已是最新版 v${this.opts.currentVersion}`,
       });
+      if (!available) return status;
+      // TASK-011 閒置自動更新：四條件全成立才自動套用（啟用、非打包版、
+      // 相依未變更、遊戲未執行）。遊戲狀態檢查失敗視同執行中（fail-safe）。
+      let autoEnabled = false;
+      try { autoEnabled = this.opts.isAutoUpdateEnabled?.() === true; }
+      catch { autoEnabled = false; }
+      if (!autoEnabled || this.opts.packaged || manifest.dependenciesChanged
+        || typeof this.opts.isGameRunning !== 'function') {
+        return status;
+      }
+      let gameRunning = true;
+      try { gameRunning = await this.opts.isGameRunning(); }
+      catch { return status; }
+      if (gameRunning) {
+        return this.setStatus({
+          state: 'available',
+          message: `發現新版 v${manifest.version}（遊戲執行中，將於閒置時或手動更新）`,
+        });
+      }
+      this.busy = false; // install() 自行管理 busy；避免被本次 check 擋下
+      return await this.install(false);
     } catch (e) {
       return this.setStatus({
         state: 'error', lastCheckedAt: Date.now(),
@@ -349,10 +373,15 @@ export class UpdaterService {
   async install(confirmDependencies = false): Promise<UpdateStatus> {
     if (this.busy) return this.status;
     if (this.opts.packaged) {
-      return this.setStatus({ state: 'error', message: '打包版不支援原始碼更新，請改用原始碼版' });
+      return this.setStatus({
+        state: 'error',
+        message: '打包版請至 GitHub Releases 下載新版 portable .exe',
+      });
     }
     if (!this.manifest || !isNewerVersion(this.opts.currentVersion, this.manifest.version)) {
       await this.check();
+      // check() 可能已閒置自動套用並進入 restarting；不可重複安裝。
+      if (this.status.state === 'restarting') return this.status;
       if (!this.manifest || !isNewerVersion(this.opts.currentVersion, this.manifest.version)) {
         return this.status;
       }

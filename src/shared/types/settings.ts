@@ -127,6 +127,8 @@ export interface AppSettings {
    * 遊戲內 Telemetry Actions opt-in 為遊戲端閘門，main ActionGate 另行驗證。
    */
   actionsEnabled: boolean;
+  /** 遊戲未執行時自動下載/套用更新並重啟（預設 true；相依變更仍需手動確認）。 */
+  autoUpdateWhenIdle: boolean;
   /** Suit HUD 12 槽 Emote 卡：actionName 或標籤（如 'Salute'）；null = 空槽。 */
   emoteSlots: (string | null)[];
   /** Grid-snapping 版面 profile：直式/橫式各自保存（TASK-010J）。 */
@@ -194,6 +196,7 @@ export function defaultSettings(): AppSettings {
     bridgePort: 2943,
     bridgeToken: '',
     actionsEnabled: true,
+    autoUpdateWhenIdle: true,
     emoteSlots: [...DEFAULT_EMOTE_SLOTS],
     layoutProfiles: { portrait: {}, landscape: {} },
     onboardingDone: false,
@@ -285,6 +288,8 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     // 缺欄位/非 boolean 用預設 true（遺留鍵由上方白名單組裝自然丟棄）。
     actionsEnabled: typeof partial.actionsEnabled === 'boolean'
       ? partial.actionsEnabled : base.actionsEnabled,
+    autoUpdateWhenIdle: typeof partial.autoUpdateWhenIdle === 'boolean'
+      ? partial.autoUpdateWhenIdle : base.autoUpdateWhenIdle,
     emoteSlots: normalizeEmoteSlots(partial.emoteSlots),
     // 版面 profile 嚴格 sanitize：只接受 portrait/landscape 與合法
     // LayoutPageId，逐頁以 gridLayout 引擎驗證，永不 spread 原始值。

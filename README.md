@@ -1,22 +1,59 @@
-# Wolf MFD — Telemetry 輔助（嚴格唯讀）
+# Wolf MFD — Star Citizen Telemetry 輔助
+
+## Disclaimer / 免責聲明
+
+**English**
+
+- **Unofficial Fan Project & Trademarks**: Wolf MFD is an unofficial,
+  community-made companion tool. It is not affiliated with or endorsed by
+  Cloud Imperium Games (CIG) or Roberts Space Industries (RSI).
+  Star Citizen®, Roberts Space Industries®, and Cloud Imperium® are
+  registered trademarks of Cloud Imperium Rights LLC.
+- **Official SDK, Player-Initiated Controls & AS-IS**: Wolf MFD uses the
+  official `cig-oss/starcitizen-sdk` (`sc-5.0.0`) Telemetry gRPC proto
+  under the Star Citizen Developer Terms & Licence (bundled unmodified
+  under `resources/proto/cig-sc-5.0.0/`, with its own `LICENSE` and
+  `NOTICE.md`). It performs no memory injection, no process scraping,
+  and no automation or macros; any control is player-initiated only.
+  Wolf MFD is provided "AS IS" under the MIT License (see `LICENSE`),
+  without warranty of any kind.
+- **Local-First Privacy**: All telemetry, logs, settings, and custom
+  voice packs remain 100% local on the user's machine. Zero telemetry
+  or analytics are sent externally.
+
+**繁體中文**
+
+- **非官方粉絲專案與商標**：Wolf MFD 為非官方的社群自製輔助工具，與
+  Cloud Imperium Games（CIG）及 Roberts Space Industries（RSI）無關，
+  亦未獲其背書。Star Citizen®、Roberts Space Industries® 與
+  Cloud Imperium® 為 Cloud Imperium Rights LLC 的註冊商標。
+- **官方 SDK、玩家主動控制與現狀提供**：Wolf MFD 依 Star Citizen
+  Developer Terms & Licence 使用官方 `cig-oss/starcitizen-sdk`
+  （`sc-5.0.0`）Telemetry gRPC proto（未修改內建於
+  `resources/proto/cig-sc-5.0.0/`，附其 `LICENSE` 與 `NOTICE.md`）。
+  本程式不注入記憶體、不 scraping 程序、不含自動化或巨集；任何控制
+  皆僅限玩家主動觸發。本程式依 MIT License 以「現狀」（AS IS）提供，
+  不附任何保證。
+- **本機優先隱私**：所有遙測、紀錄、設定與自訂語音包皆 100% 只保留在
+  使用者本機，不外送任何遙測或分析資料。
 
 專為 Star Citizen 設計的桌面輔助程式，暗色全息（Dark Holo）風格。
 第二螢幕 Ship MFD / Suit HUD、飛行與 aUEC 紀錄、離線語音警告、主螢幕關鍵警報疊加層。
 介面以繁體中文為主，技術術語保留英文。開發／接手說明見根目錄 `AGENTS.md`。
 
-## 安全與範圍（嚴格唯讀）
+## 安全與範圍
 
-- **嚴格唯讀**：不啟用 `TriggerAction` / `TriggerGameAction` 雙向控制，不送任何鍵盤或控制指令；座艙磚只顯示狀態、不可點擊。
+- **玩家主動控制**：控制功能僅經官方 Telemetry `TriggerGameAction`、在遊戲內 Telemetry Actions opt-in 與設定開關皆啟用時，由玩家逐次主動觸發（危險動作需長按確認）；不含自動化、巨集、序列或自動觸發，設定頁可隨時關閉回到唯讀顯示。
 - 不注入遊戲記憶體、不 scraping、不讀取遊戲程序。
-- **不內建、不打包從 `StarCitizen.exe` 擷取的 CIG `.proto`**，也不打包 `sc_make_proto` 腳本（GPL-3.0，內嵌會授權傳染；產生的 `.proto` 為 CIG schema）。如需 `.proto`，請在本機自行執行該腳本產生，檔案只留在本機，再於設定頁指定路徑（熱載入 + 能力偵測）；缺 proto、service 不符或連不上時會明確顯示錯誤並降級為 Simulator，**不會假裝連線**。
+- **內建官方 SDK proto**：`resources/proto/cig-sc-5.0.0/` 為官方 `cig-oss/starcitizen-sdk`（`sc-5.0.0`）未修改的 Telemetry proto，附其 `LICENSE` 與 `NOTICE.md`；連不上或 service 不符時會明確顯示錯誤並降級為 Simulator，**不會假裝連線**。
 - 不使用未授權的 TTS endpoint 產生語音（見下方語音說明）。
-- Telemetry 是未文件化 API，欄位與啟用方式隨遊戲版本變動，可能隨時失效。
+- Telemetry 欄位與啟用方式隨遊戲版本變動，可能隨時失效；缺欄位顯示 `--` / `N/A`，不編造資料。
 - live 資料沒有 pitch/roll，本程式**不宣稱真實人工地平線**；盲降輔助使用航向帶、雷達高度、垂直速度、下降趨勢與 GPWS。Simulator 的姿態示意會標示 `SIM ONLY`。
 - 護盾方向未確認，僅標示 A–D；電力僅顯示子系統開關，不假裝 pips。缺欄位顯示 `--` / `N/A`。
 
 ## 功能
 
-- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT，唯讀顯示）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
+- **Ship MFD**：航向帶（heading tape）、雷達高度、垂直速度、GPWS（PULL UP / TERRAIN / SINK RATE）、護盾面 A–D、船體、H2/QT/Boost、子系統狀態、座艙狀態（起落架/VTOL/Master Mode/QT）、aUEC 餘額。（駕駛員生理只在 Suit HUD 顯示，v0.1.18 起 Ship MFD 不再顯示。）
 - **即時估算列（v0.1.17）**：燃料續航（H2 消耗率回歸）、護盾回復 ETA（最弱面）、受損速率（船體 %/min）、觸地倒數 + 煞車餘裕。煞車模型以全艦船減速資料集（FleetYards 公開 API，patch 以 SCMDB 版本清單為準）計算，70% 安全係數；餘裕 ≤15 秒 CAUTION「Braking margin low」、≤5 秒 CRITICAL「Brake now」。船型自動偵測（Telemetry/Game.log）+ 設定頁手動覆寫；資料集可自我更新（設定頁填遠端 JSON URL，留空只提示新 patch）。估算非保證，貨物質量會影響實際減速。
 - **Suit HUD**：血量、心率、體溫、氧氣、水分、食物；滑動視窗線性回歸估算剩餘安全時間（補給回升自動重置）；環境重力/大氣壓/氣溫/輻射。
 - **AUTO 分頁**：依 `inShip` 自動切換 Ship MFD / Suit HUD。
@@ -27,7 +64,7 @@
 - **Simulator 模式**：5 種情境（飛船巡航 / GPWS 近地危險 / 飛船戰鬥 / 徒步巡邏 / 徒步環境危害）+ 模擬 aUEC/擊殺/軟死事件，未開遊戲也能完整驗收。
 - **玩法時薪（v0.1.45）**：合約依名稱關鍵字自動分類為貨運/打撈/採礦/賞金/調查/其他，彙總完成次數、收入（含未標記平攤）與實測時薪（無接取→完成耗時依據時顯示 `--`，不編造）；橋接提供全部/近 30 天/近 7 天三窗明細供 web 排行、改分類與排除重算，MFD 網站分頁只顯示最高玩法時薪一行。
 - **收入卡（v0.1.48）**：網站分頁頂部顯示預估收入、最高實測時薪與最高玩法時薪（無資料顯示 `--`）。預估收入依序以最近完整小時結算 × 1 小時、網站回傳預估、最高玩法/實測時薪 × 1 小時（上限參考）推估，並標示依據，不編造。橋接連線成功（最近成功請求/網站回傳）後橋接面板自動摺疊、保留「展開設定」入口；未連線時展開；手動展開後不會被網站輪詢立即收起，連線狀態變化時才再自動摺疊。
-- **Updater（v0.1.47，v0.1.49 修重啟）**：啟動檢查公開 release repo（`cyrus227/wolf-mfd-releases`）新版，頂欄與設定頁顯示；點更新後下載原始碼完整 zip、SHA-256 校验、路徑穿越防護、備份上一版至 `userData/update-backup`、覆寫專案（保留 `node_modules`、設定與紀錄）、刪 manifest 列明舊檔並重啟；設定頁可手動檢查與回復上一版。相依變更時須先勾選確認，才執行 `npm install`（含 install scripts）；未確認不下載不覆寫。重啟 helper 等舊程序樹（Electron＋dev server＋啟動器）完全退出後才以 `Start Wolf MFD.bat` 重開，確認 helper 已啟動才關閉舊版；全程寫診斷 log 至 `userData/update-restart.log`（遮個人路徑），自動重啟失敗時不關閉、設定頁明示手動重開。
+- **Updater**：啟動檢查主 repo GitHub Releases 的 `manifest.json` 新版，頂欄與設定頁顯示。原始碼版下載完整 zip、SHA-256 校驗、路徑穿越防護、備份上一版至 `userData/update-backup`、覆寫專案（保留 `node_modules`、設定與紀錄）、刪 manifest 列明舊檔並重啟；設定頁可手動檢查與回復上一版。**遊戲未執行時自動更新**（`autoUpdateWhenIdle`，預設開，可於更新彈窗關閉）：檢查到新版且 Star Citizen 未執行、相依未變更時自動下載、套用並重啟；遊戲執行中只提示。相依變更時須先勾選確認，才執行 `npm install`（含 install scripts）；未確認不下載不覆寫。打包版（portable `.exe`）不支援原始碼更新，請至 GitHub Releases 下載新版 portable `.exe`。重啟 helper 等舊程序樹完全退出後才重開，診斷 log 寫入 `userData/update-restart.log`（遮個人路徑）；自動重啟失敗時不關閉、設定頁明示手動重開。
 - **黑盒子（v0.1.45）**：實機 Telemetry 樣本以 4Hz 環形緩衝保留最近 5 分鐘；死亡、載具摧毀或 CRITICAL 警報觸發後續收 60 秒，寫入 `userData/blackbox/<id>.json`（原子寫入、上限 50 筆刪最舊、同類 CRITICAL 冷卻 120 秒防連發洗版）。模擬資料絕不入黑盒子；MFD 網站分頁顯示最新一筆，完整回放明細由 web 經橋接讀取。
 
 ## Windows 安裝與啟動
@@ -89,17 +126,17 @@ npm run package   # electron-builder 可攜版 .exe（僅手動執行時打包�
 
 ## 實機連線 Star Citizen
 
-Telemetry 啟用方式依版本不同（未文件化，可能變動）：
+Telemetry 啟用方式依版本不同（可能變動）：
 
+- **5.0**：在 `USER.cfg` 加入 `server.game.telemetry.enabled = 1`，並依遊戲內設定完成 Telemetry Actions opt-in（控制功能另需設定頁開關啟用）。
 - **4.10 LIVE**：設定環境變數 `GRPC_CLIENT_SERVER_ENABLED=true` 後啟動遊戲，預設 port `2942`。
-- **5.0 PTU**：在 `USER.cfg` 加入 `server.game.telemetry.enabled = 1`。
 - **Region / Shard 顯示**：在 `USER.cfg` 另加 `server.game.telemetry.debug.displayinfo = 1` 後重啟遊戲，頂欄顯示 region 與 shard 名；無此 cvar 時改由 Game.log 解析，解析不到顯示 `Shard --`。
 
 步驟（可用設定頁「Telemetry 連線精靈」逐步檢查）：
 
 1. 依版本啟用 Telemetry；遊戲顯示模式設為 **Borderless（無邊框視窗）**，疊加層才能浮在遊戲畫面之上。精靈步驟 1 檢查環境變數，但只代表 Wolf MFD 的啟動環境，不等於遊戲程序的環境；請在啟動 RSI Launcher 前設定，或寫入 Windows 使用者環境變數後重開 Launcher 與遊戲。
 2. 啟動遊戲到主選單，精靈步驟 2 偵測 gRPC host/port（預設 `127.0.0.1:2942`）是否可連通。
-3. 在設定頁指定你自備的外部 `.proto` 路徑（本專案不內建、不產生 CIG proto，也不讀取遊戲程序；檔案只留在本機），精靈步驟 3 驗證檔案存在、副檔名與 `syntax`/`package`/`service` 基本格式。
+3. 本專案內建官方 SDK proto（`resources/proto/cig-sc-5.0.0/`），精靈步驟 3 驗證其存在與基本格式；不讀取遊戲程序。
 4. 按精靈「重新連線並檢查」，步驟 4 顯示目前 gRPC 狀態/錯誤。設定 Game.log 路徑（留空會自動偵測常見 LIVE/PTU/EPTU 安裝路徑）。
 5. 進遊戲登船/下船，觀察頂部來源是否顯示 gRPC 與 Hz、AUTO 是否自動切換、警報與疊加層是否正常。
 6. 若連不上或欄位對不到：頂部與設定頁會顯示明確錯誤並降級 Simulator；缺欄位顯示 `--`，不會編造資料。
@@ -119,13 +156,13 @@ MFD「網站」分頁只放連結按鈕（系統瀏覽器開啟 https://cyrus227
 ## 自訂語音包
 
 把音檔放進設定頁顯示的自訂語音資料夾（`userData/custom-audio/`），命名為 `<cue>.mp3` 或 `<cue>.wav`（`.ogg` 亦可；同名多格式優先序 mp3 > wav > ogg，例 `pull_up.mp3`、`oxygen_low.wav`），即優先於系統語音播報。
-可用合法離線 TTS（如 Piper、Windows SAPI）自行合成英文台詞；cue 清單見設定頁語音細項。
+可用合法離線 TTS（如 Piper、Windows SAPI）自行合成英文台詞；cue 清單見設定頁語音細項與根目錄 `VOICE_LIST.md`。
 
 ## 已知未驗證事項
 
-- 真實 `.proto` 欄位名稱與串流方法（需使用者自備 proto 實機驗證；本程式以能力偵測 + 防禦性欄位映射處理，對不到的欄位顯示 `--`）。
+- 官方 SDK proto 欄位在各遊戲版本的實際命中率（本程式以能力偵測 + 防禦性欄位映射處理，對不到的欄位顯示 `--`）。
 - 護盾面方向對應（目前只標 A–D）。
-- 5.0 PTU 欄位差異。
+- 5.0 欄位隨版本變動的差異。
 - 疊加層在 Borderless 模式下的實際表現（不同顯示驅動/多螢幕配置可能不同）。
 - Game.log 事件 regex 為保守比對，格式隨版本變動可能漏報。
 - 玩法自動分類關鍵字命中率（真實合約名）與黑盒子實機觸發（死亡/摧毀/CRITICAL）、web 回放顯示尚未實機驗證。
@@ -140,5 +177,5 @@ src/preload/    安全 IPC 橋接（contextIsolation、nodeIntegration: false）
 src/renderer/   React 雙入口：mfd（副螢幕）與 overlay（主螢幕疊加層）、語音引擎、Wolf MFD 樣式
 src/shared/     共用型別、預設設定、Simulator
 tests/          Vitest：vitalsEstimator / alertEngine / gameLog parser / session aUEC / gRPC 映射
-resources/      系統列圖示、proto 與 custom-audio 說明（不含 CIG proto 與語音檔）
+resources/      系統列圖示、官方 SDK proto（附 LICENSE/NOTICE）與 custom-audio 說明（不含語音檔）
 ```

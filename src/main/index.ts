@@ -16,6 +16,7 @@ import { loadLocalization } from './localization';
 import { APP_VERSION } from '../shared/version';
 import { BlackBoxRecorder } from './blackbox';
 import { UpdaterService } from './updater';
+import { isGameRunning } from './userCfg';
 import { WolfRuntime } from './runtime';
 import { registerIpcHandlers } from './ipcHandlers';
 import { syncCustomAudioDocs } from './customAudio';
@@ -208,6 +209,8 @@ app.whenReady().then(() => {
     packaged: app.isPackaged,
     onStatus: () => broadcast(true),
     quitApp,
+    isGameRunning,
+    isAutoUpdateEnabled: () => settingsStore.settings.autoUpdateWhenIdle,
   });
 
   grpc = new GrpcTelemetryClient(

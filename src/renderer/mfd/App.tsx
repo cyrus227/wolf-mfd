@@ -359,7 +359,9 @@ export function App() {
                 <X size={14} />
               </button>
             </div>
-            <UpdaterPopupContent updater={state.updater} />
+            <UpdaterPopupContent updater={state.updater}
+              autoUpdateWhenIdle={state.settings.autoUpdateWhenIdle}
+              onToggleAutoUpdateWhenIdle={(v) => update({ autoUpdateWhenIdle: v })} />
           </div>
         )}
         {(() => {

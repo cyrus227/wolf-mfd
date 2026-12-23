@@ -284,6 +284,19 @@ export function SettingsView({
             connectionPanel={panel('connection')} />
         </div>
       )}
+
+      <footer className="settings-disclaimer">
+        <span className="settings-disclaimer-title">關於與免責聲明</span>
+        Wolf MFD 為非官方社群粉絲專案，與 Cloud Imperium Games（CIG）及
+        Roberts Space Industries（RSI）無關，亦未獲其背書；Star Citizen®、
+        Roberts Space Industries® 與 Cloud Imperium® 為 Cloud Imperium
+        Rights LLC 的註冊商標。本程式以 MIT License 提供（見根目錄
+        LICENSE），內建官方 cig-oss/starcitizen-sdk（sc-5.0.0）Telemetry
+        proto（授權與出處見 resources/proto/cig-sc-5.0.0/ 內 LICENSE 與
+        NOTICE.md）；控制功能僅限玩家主動觸發，不含自動化或巨集。本程式
+        依「現狀」（AS IS）提供，不附任何保證。所有遙測、紀錄、設定與
+        自訂語音包皆只保存在本機，不外送任何遙測或分析資料。
+      </footer>
     </div>
   );
 }

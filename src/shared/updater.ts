@@ -1,16 +1,16 @@
 // Updater 純函式：manifest 解析、版本比較、zip entry 路徑白名單、
 // deletions 計畫。無 I/O，main 端 updater.ts 負責下載/解壓/覆寫。
-// 安全原則：只接受公開 release repo 的 manifest 與 zip，SHA-256 校验，
+// 安全原則：只接受主 repo GitHub Releases 的 manifest 與 zip，SHA-256 校验，
 // 路徑穿越一律拒絕，永不覆寫 node_modules/dist/.git 或使用者資料。
 
 export const UPDATE_MANIFEST_URL =
-  'https://raw.githubusercontent.com/cyrus227/wolf-mfd-releases/main/manifest.json';
-export const UPDATE_REPO_URL = 'https://github.com/cyrus227/wolf-mfd-releases';
+  'https://github.com/cyrus227/wolf-mfd/releases/latest/download/manifest.json';
+export const UPDATE_REPO_URL = 'https://github.com/cyrus227/wolf-mfd';
 
-/** zip 下載 URL 白名單：只允許 release repo 的 raw / github 路徑。 */
+/** zip 下載 URL 白名單：只允許主 repo GitHub Releases 下載路徑。 */
 const ZIP_URL_PREFIXES = [
-  'https://raw.githubusercontent.com/cyrus227/wolf-mfd-releases/',
-  'https://github.com/cyrus227/wolf-mfd-releases/',
+  'https://github.com/cyrus227/wolf-mfd/releases/download/',
+  'https://github.com/cyrus227/wolf-mfd/releases/latest/download/',
 ];
 
 export interface UpdateManifest {
@@ -77,7 +77,8 @@ export function isNewerVersion(current: string, latest: string): boolean {
 
 /**
  * 安全相對路徑檢查：拒絕絕對路徑、磁碟代號、.. 穿越、反斜線穿越、
- * 空段、node_modules/dist/.git、.env、*.proto、voice-pack-src。
+ * 空段、node_modules/dist/.git、.env、voice-pack-src；*.proto 僅允許
+ * 內建官方 CIG SDK 目錄 resources/proto/cig-sc-5.0.0/ 之下。
  * 回傳正規化後路徑（forward slash），不安全回傳 null。
  */
 export function safeRelativePath(raw: unknown): string | null {
@@ -89,7 +90,13 @@ export function safeRelativePath(raw: unknown): string | null {
   const lower = parts.map((s) => s.toLowerCase());
   if (['node_modules', 'dist', '.git', 'voice-pack-src'].includes(lower[0])) return null;
   const base = lower[lower.length - 1];
-  if (base === '.env' || base.endsWith('.proto')) return null;
+  if (base === '.env') return null;
+  if (base.endsWith('.proto')) {
+    const underBundledSdk = lower.length >= 4
+      && lower[0] === 'resources' && lower[1] === 'proto'
+      && lower[2] === 'cig-sc-5.0.0';
+    if (!underBundledSdk) return null;
+  }
   if (lower.some((seg) => seg === 'node_modules' || seg === '.git')) return null;
   return parts.join('/');
 }
