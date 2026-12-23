@@ -318,6 +318,9 @@ app.whenReady().then(() => {
     userDataDir: userData(),
     currentVersion: APP_VERSION,
     packaged: app.isPackaged,
+    // TASK-014: 原始 portable .exe（勿用 process.execPath，portable
+    // 版解壓至 %TEMP%）；非 portable 啟動時為 undefined。
+    portableExePath: process.env.PORTABLE_EXECUTABLE_FILE || undefined,
     onStatus: () => broadcast(true),
     quitApp,
     isGameRunning,

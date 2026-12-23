@@ -19,13 +19,22 @@ import {
 const FETCH_TIMEOUT_MS = 15000;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_ZIP_BYTES = 32 * 1024 * 1024;
+/** TASK-014: portable .exe download cap (300 MB) and timeout (3 min). */
+export const MAX_EXE_BYTES = 300 * 1024 * 1024;
+export const EXE_FETCH_TIMEOUT_MS = 180_000;
 
 export interface UpdaterOptions {
   projectRoot: string;
   userDataDir: string;
   currentVersion: string;
-  /** 打包版（portable exe）不支援原始碼更新。 */
+  /** 打包版（portable exe）不支援原始碼更新；TASK-014 起可 portable 自我更新。 */
   packaged: boolean;
+  /**
+   * TASK-014: 原始 portable .exe 路徑（electron-builder 的
+   * PORTABLE_EXECUTABLE_FILE）。絕不用 process.execPath——portable
+   * 版會解壓到 %TEMP%，execPath 指向暫存目錄而非使用者啟動的 .exe。
+   */
+  portableExePath?: string;
   onStatus: (status: UpdateStatus) => void;
   /** 重啟前呼叫（main 退出 Electron）；helper 等 pid 結束後啟動 bat。 */
   quitApp: () => void;
@@ -207,15 +216,206 @@ export function buildRestartHelperScript(opts: {
   ].join('\n');
 }
 
+/**
+ * TASK-014 portable swap helper PowerShell 腳本（純函式，可測）。
+ * 路徑一律經環境變數傳遞（WOLF_SWAP_TARGET_EXE / WOLF_SWAP_NEW_EXE /
+ * WOLF_SWAP_LOG），腳本內不插值任何路徑，只有已驗證的整數 pid/timeout。
+ * 行為：快照舊程序樹（Electron + 子程序 + portable stub 祖先鏈，排除
+ * helper 自身）→ 以 pid+CreationDate 等待退出（防 pid 重用；逾時且主
+ * pid 仍活 exit 2，不覆寫、不雙啟）→ 新 .exe 不存在 exit 3 → 備份
+ * target 為 .old、換入新 .exe（10 次重試、間隔 500ms，失敗回復 .old
+ * 並 exit 4）→ Start-Process 重啟新版（1.5 秒立即退出檢查 + 重試
+ * 一次，失敗 exit 5）。全程寫 userData/update-restart.log（遮路徑）。
+ */
+export function buildPortableSwapHelperScript(opts: {
+  pid: number; waitTimeoutSec?: number;
+}): string {
+  const pid = opts.pid;
+  if (!Number.isInteger(pid) || pid <= 0) {
+    throw new Error('portable swap helper: pid 無效');
+  }
+  const rawTimeout = opts.waitTimeoutSec ?? RESTART_WAIT_TIMEOUT_SEC;
+  if (typeof rawTimeout !== 'number' || !Number.isFinite(rawTimeout)) {
+    throw new Error('portable swap helper: timeout 無效');
+  }
+  const waitTimeoutSec = Math.min(180, Math.max(5, Math.floor(rawTimeout)));
+  return [
+    "$ErrorActionPreference = 'Continue'",
+    '$targetExe = $env:WOLF_SWAP_TARGET_EXE',
+    '$newExe = $env:WOLF_SWAP_NEW_EXE',
+    '$log = $env:WOLF_SWAP_LOG',
+    '$oldExe = $targetExe + \'.old\'',
+    'function Protect-Text([string]$t) {',
+    '  if ($null -eq $t) { return \'\' }',
+    '  foreach ($p in @($targetExe, $newExe, $oldExe, $log, $env:USERPROFILE)) {',
+    '    if ($p) { $t = $t.Replace($p, \'<path>\') }',
+    '  }',
+    "  $t = $t -replace '[A-Za-z]:\\\\Users\\\\[^\\\\\\s\"]+', 'C:\\Users\\<user>'",
+    '  return $t',
+    '}',
+    'function Write-Log([string]$m) {',
+    '  try {',
+    "    $line = '{0} [swap-helper] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), (Protect-Text $m)",
+    '    Add-Content -LiteralPath $log -Value $line -Encoding UTF8 -ErrorAction Stop',
+    '  } catch { }',
+    '}',
+    'try {',
+    '  $logDir = Split-Path -Parent $log',
+    '  if ($logDir -and -not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }',
+    `  if ((Test-Path -LiteralPath $log) -and ((Get-Item -LiteralPath $log).Length -gt ${RESTART_LOG_MAX_BYTES})) { Clear-Content -LiteralPath $log }`,
+    '} catch { }',
+    "Write-Log 'start: waiting for old process tree to exit'",
+    `$rootPid = ${pid}`,
+    '$targetLeaf = Split-Path -Leaf $targetExe',
+    '$watch = @{}',
+    'function Add-Watch($proc) {',
+    '  if ($proc -and -not $watch.ContainsKey([int]$proc.ProcessId)) {',
+    '    $watch[[int]$proc.ProcessId] = @{ Name = [string]$proc.Name; Created = [string]$proc.CreationDate }',
+    '  }',
+    '}',
+    'try {',
+    '  $all = @(Get-CimInstance Win32_Process -ErrorAction Stop)',
+    '  $byId = @{}',
+    '  foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }',
+    '  if ($byId.ContainsKey($rootPid)) { Add-Watch $byId[$rootPid] }',
+    '  $queue = @($rootPid)',
+    '  $seen = @{}',
+    '  $seen[$rootPid] = $true',
+    '  while ($queue.Count -gt 0) {',
+    '    $cur = $queue[0]',
+    '    if ($queue.Count -gt 1) { $queue = @($queue[1..($queue.Count - 1)]) } else { $queue = @() }',
+    '    foreach ($p in $all) {',
+    '      if ([int]$p.ParentProcessId -eq $cur -and -not $seen.ContainsKey([int]$p.ProcessId)) {',
+    '        $seen[[int]$p.ProcessId] = $true',
+    '        Add-Watch $p',
+    '        $queue += [int]$p.ProcessId',
+    '      }',
+    '    }',
+    '  }',
+    '  $cur = $rootPid',
+    '  for ($i = 0; $i -lt 8; $i++) {',
+    '    if (-not $byId.ContainsKey($cur)) { break }',
+    '    $pp = [int]$byId[$cur].ParentProcessId',
+    '    if ($pp -le 0 -or -not $byId.ContainsKey($pp)) { break }',
+    '    $name = [string]$byId[$pp].Name',
+    "    if ($name -eq $targetLeaf -or $name -in @('node.exe', 'cmd.exe', 'electron.exe')) { Add-Watch $byId[$pp]; $cur = $pp } else { break }",
+    '  }',
+    '} catch {',
+    "  Write-Log ('process snapshot failed, waiting for main pid only: ' + $_.Exception.Message)",
+    "  $watch[$rootPid] = @{ Name = 'electron.exe'; Created = '' }",
+    '}',
+    '$watch.Remove($PID)',
+    "Write-Log ('watching ' + $watch.Count + ' process(es): ' + (($watch.GetEnumerator() | ForEach-Object { $_.Value.Name + '(' + $_.Key + ')' }) -join ', '))",
+    'function Test-Alive([int]$id, [string]$created) {',
+    '  try {',
+    "    $p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $id) -ErrorAction Stop",
+    '    if (-not $p) { return $false }',
+    '    if ($created -and ([string]$p.CreationDate -ne $created)) { return $false }',
+    '    return $true',
+    '  } catch { return $false }',
+    '}',
+    `$deadline = (Get-Date).AddSeconds(${waitTimeoutSec})`,
+    '$mainAlive = $true',
+    'while ($true) {',
+    '  $alive = @()',
+    '  foreach ($kv in $watch.GetEnumerator()) {',
+    "    if (Test-Alive $kv.Key $kv.Value.Created) { $alive += ($kv.Value.Name + '(' + $kv.Key + ')') }",
+    '  }',
+    '  $mainAlive = $watch.ContainsKey($rootPid) -and (Test-Alive $rootPid $watch[$rootPid].Created)',
+    "  if ($alive.Count -eq 0) { Write-Log 'old process tree exited'; break }",
+    '  if ((Get-Date) -ge $deadline) {',
+    "    Write-Log ('timeout waiting for: ' + ($alive -join ', '))",
+    '    break',
+    '  }',
+    '  Start-Sleep -Milliseconds 300',
+    '}',
+    'if ($mainAlive) {',
+    "  Write-Log 'ERROR: old app still running after timeout; not overwriting portable exe or launching a second instance.'",
+    '  exit 2',
+    '}',
+    'if (-not (Test-Path -LiteralPath $newExe)) {',
+    "  Write-Log 'ERROR: staged new portable exe not found; cannot swap.'",
+    '  exit 3',
+    '}',
+    '$swapped = $false',
+    '$lastError = \'\'',
+    'for ($attempt = 1; $attempt -le 10 -and -not $swapped; $attempt++) {',
+    '  try {',
+    '    if ((Test-Path -LiteralPath $targetExe) -and (Test-Path -LiteralPath $oldExe)) {',
+    '      Remove-Item -LiteralPath $oldExe -Force -ErrorAction Stop',
+    '    }',
+    '    if (Test-Path -LiteralPath $targetExe) {',
+    '      Move-Item -LiteralPath $targetExe -Destination $oldExe -Force -ErrorAction Stop',
+    '    }',
+    '    Move-Item -LiteralPath $newExe -Destination $targetExe -Force -ErrorAction Stop',
+    '    $swapped = $true',
+    "    Write-Log ('swapped new portable exe into place (attempt ' + $attempt + ')')",
+    '  } catch {',
+    '    $lastError = $_.Exception.Message',
+    "    Write-Log ('swap attempt ' + $attempt + ' failed: ' + $lastError)",
+    '    try {',
+    '      if (-not (Test-Path -LiteralPath $targetExe) -and (Test-Path -LiteralPath $oldExe)) {',
+    '        Move-Item -LiteralPath $oldExe -Destination $targetExe -Force -ErrorAction Stop',
+    "        Write-Log 'restored previous portable exe from .old backup'",
+    '      }',
+    '    } catch {',
+    "      Write-Log ('restore from .old backup failed: ' + $_.Exception.Message)",
+    '    }',
+    '    if ($attempt -lt 10) { Start-Sleep -Milliseconds 500 }',
+    '  }',
+    '}',
+    'if (-not $swapped) {',
+    '  try {',
+    '    if (-not (Test-Path -LiteralPath $targetExe) -and (Test-Path -LiteralPath $oldExe)) {',
+    '      Move-Item -LiteralPath $oldExe -Destination $targetExe -Force -ErrorAction Stop',
+    "      Write-Log 'restored previous portable exe from .old backup'",
+    '    }',
+    '  } catch { }',
+    "  Write-Log ('ERROR: portable exe swap failed after 10 attempts: ' + $lastError)",
+    '  exit 4',
+    '}',
+    'try {',
+    '  if (Test-Path -LiteralPath $oldExe) { Remove-Item -LiteralPath $oldExe -Force -ErrorAction Stop }',
+    '} catch {',
+    "  Write-Log ('could not remove .old backup (left in place): ' + $_.Exception.Message)",
+    '}',
+    '$targetDir = Split-Path -Parent $targetExe',
+    '$launched = $false',
+    'for ($attempt = 1; $attempt -le 2 -and -not $launched; $attempt++) {',
+    '  try {',
+    "    Write-Log ('launch attempt ' + $attempt + ': starting updated portable exe')",
+    '    $proc = Start-Process -FilePath $targetExe -WorkingDirectory $targetDir -PassThru -ErrorAction Stop',
+    '    Start-Sleep -Milliseconds 1500',
+    '    try { $proc.Refresh() } catch { }',
+    '    if ($proc.HasExited) {',
+    "      Write-Log ('ERROR: updated portable exe exited immediately (exit code ' + $proc.ExitCode + ')')",
+    '    } else {',
+    "      Write-Log ('updated portable exe running (pid ' + $proc.Id + '); swap handed off')",
+    '      $launched = $true',
+    '    }',
+    '  } catch {',
+    "    Write-Log ('ERROR: launch attempt ' + $attempt + ' failed: ' + $_.Exception.Message)",
+    '  }',
+    '  if (-not $launched -and $attempt -lt 2) { Start-Sleep -Seconds 2 }',
+    '}',
+    'if (-not $launched) {',
+    "  Write-Log 'ERROR: updated portable exe failed to launch after 2 attempts. Start it manually.'",
+    '  exit 5',
+    '}',
+    'exit 0',
+  ].join('\n');
+}
+
 function sha256Hex(buf: Buffer): string {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
 async function fetchWithTimeout(
   fetchImpl: typeof fetch, url: string, maxBytes: number,
+  timeoutMs = FETCH_TIMEOUT_MS,
 ): Promise<Buffer> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, { signal: ctrl.signal, redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -335,13 +535,19 @@ export class UpdaterService {
           : `已是最新版 v${this.opts.currentVersion}`,
       });
       if (!available) return status;
-      // TASK-011 閒置自動更新：四條件全成立才自動套用（啟用、非打包版、
-      // 相依未變更、遊戲未執行）。遊戲狀態檢查失敗視同執行中（fail-safe）。
+      // TASK-011 閒置自動更新 + TASK-014 portable：啟用、遊戲未執行
+      // 才自動套用；原始碼版另需相依未變更，打包版需可 portable
+      // 自我更新（相依變更不擋，portable .exe 內含全部相依）。
+      // 遊戲狀態檢查失敗視同執行中（fail-safe）。
       let autoEnabled = false;
       try { autoEnabled = this.opts.isAutoUpdateEnabled?.() === true; }
       catch { autoEnabled = false; }
-      if (!autoEnabled || this.opts.packaged || manifest.dependenciesChanged
-        || typeof this.opts.isGameRunning !== 'function') {
+      if (!autoEnabled || typeof this.opts.isGameRunning !== 'function') {
+        return status;
+      }
+      if (this.opts.packaged) {
+        if (!this.canPortableSelfUpdate(manifest)) return status;
+      } else if (manifest.dependenciesChanged) {
         return status;
       }
       let gameRunning = true;
@@ -366,6 +572,86 @@ export class UpdaterService {
   }
 
   /**
+   * TASK-014: 打包版可否 portable 自我更新——win32 + 原始 portable
+   * .exe 路徑（PORTABLE_EXECUTABLE_FILE）+ manifest 含 exeUrl/exeSha256。
+   */
+  private canPortableSelfUpdate(manifest: UpdateManifest | null): boolean {
+    return this.opts.packaged === true
+      && (this.opts.platform ?? process.platform) === 'win32'
+      && typeof this.opts.portableExePath === 'string'
+      && this.opts.portableExePath.trim().length > 0
+      && Boolean(manifest?.exeUrl && manifest.exeSha256);
+  }
+
+  /**
+   * TASK-014 打包版更新：下載 portable .exe → 大小/SHA-256 校驗 →
+   * 寫入 update-staging → detached helper 換檔並重啟。校驗失敗不寫
+   * staging、不碰 target .exe；無法自我更新時指引手動下載。
+   */
+  private async installPortable(): Promise<UpdateStatus> {
+    if (!this.manifest
+      || !isNewerVersion(this.opts.currentVersion, this.manifest.version)) {
+      await this.check();
+      // check() 可能已閒置自動套用並進入 restarting；不可重複安裝。
+      if (this.status.state === 'restarting') return this.status;
+      if (!this.manifest
+        || !isNewerVersion(this.opts.currentVersion, this.manifest.version)) {
+        return this.status;
+      }
+    }
+    const manifest = this.manifest;
+    if (!this.canPortableSelfUpdate(manifest)) {
+      return this.setStatus({
+        state: 'error',
+        message: '打包版請至 GitHub Releases 下載新版 portable .exe',
+      });
+    }
+    this.busy = true;
+    try {
+      this.setStatus({
+        state: 'downloading',
+        message: `下載新版 portable .exe v${manifest.version} 中…`,
+      });
+      const fetchImpl = this.opts.fetchImpl ?? fetch;
+      const exeBuf = await fetchWithTimeout(
+        fetchImpl, manifest.exeUrl!, MAX_EXE_BYTES, EXE_FETCH_TIMEOUT_MS,
+      );
+      if (manifest.exeSize !== null && manifest.exeSize !== undefined
+        && exeBuf.length !== manifest.exeSize) {
+        throw new Error(
+          `portable .exe 大小不符（預期 ${manifest.exeSize}，實際 ${exeBuf.length}），已拒絕`,
+        );
+      }
+      if (sha256Hex(exeBuf) !== manifest.exeSha256) {
+        throw new Error('portable .exe SHA-256 校验不符，已拒絕更新');
+      }
+      // 校驗全過才寫 staging（先清舊 staging，tmp + rename 原子寫入）。
+      const stagingRoot = path.join(this.opts.userDataDir, 'update-staging');
+      fs.rmSync(stagingRoot, { recursive: true, force: true });
+      fs.mkdirSync(stagingRoot, { recursive: true });
+      const stagedExePath = path.join(
+        stagingRoot, `Wolf.MFD.${manifest.version}.exe`,
+      );
+      const tmpPath = `${stagedExePath}.tmp-${process.pid}`;
+      fs.writeFileSync(tmpPath, exeBuf);
+      fs.renameSync(tmpPath, stagedExePath);
+      this.setStatus({
+        state: 'restarting',
+        message: `已驗證 v${manifest.version}，準備替換並重啟…`,
+      });
+      this.schedulePortableSwapRestart(stagedExePath, manifest.version);
+      return this.status;
+    } catch (e) {
+      return this.setStatus({
+        state: 'error',
+        message: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /**
    * 下載並套用更新。dependenciesChanged 時需 confirmDependencies=true
    * （使用者在設定頁明確確認將執行 npm install，含 install scripts）；
    * 未確認回傳 needs-dependency-confirm，不下載不覆寫。
@@ -373,12 +659,7 @@ export class UpdaterService {
    */
   async install(confirmDependencies = false): Promise<UpdateStatus> {
     if (this.busy) return this.status;
-    if (this.opts.packaged) {
-      return this.setStatus({
-        state: 'error',
-        message: '打包版請至 GitHub Releases 下載新版 portable .exe',
-      });
-    }
+    if (this.opts.packaged) return this.installPortable();
     if (!this.manifest || !isNewerVersion(this.opts.currentVersion, this.manifest.version)) {
       await this.check();
       // check() 可能已閒置自動套用並進入 restarting；不可重複安裝。
@@ -525,6 +806,13 @@ export class UpdaterService {
   /** 回復上一版並重啟。 */
   async rollback(): Promise<UpdateStatus> {
     if (this.busy) return this.status;
+    if (this.opts.packaged) {
+      // TASK-014: portable .exe 無程式內回復；不碰任何檔案。
+      return this.setStatus({
+        state: 'error',
+        message: '打包版 portable .exe 不支援程式內回復上一版，請至 GitHub Releases 下載舊版 portable .exe',
+      });
+    }
     const record = this.readBackup();
     if (!record) {
       return this.setStatus({ state: 'error', message: '無上一版備份可回復' });
@@ -560,6 +848,8 @@ export class UpdaterService {
       const stamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
       const safe = redactRestartLogText(message, [
         this.opts.projectRoot, this.opts.userDataDir, logPath,
+        this.opts.portableExePath ?? '',
+        path.join(this.opts.userDataDir, 'update-staging'),
       ]);
       fs.appendFileSync(logPath, `${stamp} [main] ${safe}\n`, 'utf8');
     } catch { /* log 寫入失敗不阻塞重啟 */ }
@@ -643,6 +933,87 @@ export class UpdaterService {
       settled = true;
       clearTimeout(confirmTimer);
       this.appendRestartLog(`helper spawned (pid ${child.pid ?? 'unknown'}); quitting app`);
+      try { child.unref(); } catch { /* ignore */ }
+      setTimeout(() => this.opts.quitApp(), 300);
+    });
+  }
+
+  /**
+   * TASK-014: spawn detached PowerShell swap helper（等舊程序樹退出
+   * 後備份 .old、換入新 portable .exe 並重啟）。spawn 確認後才
+   * quitApp；target/staged 不存在或 spawn 失敗則不退出、狀態明示
+   * 錯誤與診斷 log。路徑經 env 傳遞，清 PSModulePath 防 PS7 污染。
+   */
+  private schedulePortableSwapRestart(
+    stagedExePath: string, version: string,
+  ): void {
+    const targetExe = (this.opts.portableExePath ?? '').trim();
+    const logPath = path.join(this.opts.userDataDir, RESTART_LOG_NAME);
+    this.appendRestartLog(`portable swap scheduled (updated to v${version})`);
+    if (!targetExe || !fs.existsSync(targetExe)
+      || !fs.existsSync(stagedExePath)) {
+      this.appendRestartLog(
+        'ERROR: portable target exe or staged exe not found; not quitting',
+      );
+      this.setStatus({
+        state: 'error',
+        message: `新版 portable .exe 已下載驗證，但找不到目前的 portable .exe 或暫存檔，無法自動替換。請至 GitHub Releases 手動下載；診斷 log：userData/${RESTART_LOG_NAME}`,
+      });
+      return;
+    }
+    let child: ReturnType<typeof spawn>;
+    try {
+      const script = buildPortableSwapHelperScript({
+        pid: this.opts.pid ?? process.pid,
+      });
+      const spawnImpl = this.opts.spawnImpl ?? spawn;
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        WOLF_SWAP_TARGET_EXE: targetExe,
+        WOLF_SWAP_NEW_EXE: stagedExePath,
+        WOLF_SWAP_LOG: logPath,
+      };
+      delete env.PSModulePath;
+      child = spawnImpl('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script,
+      ], {
+        detached: true, stdio: 'ignore', windowsHide: true,
+        cwd: path.dirname(targetExe), env,
+      });
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : String(e);
+      this.appendRestartLog(`ERROR: portable swap helper spawn threw: ${detail}`);
+      this.setStatus({
+        state: 'error',
+        message: `新版 portable .exe 已下載驗證，但替換 helper 啟動失敗（${redactRestartLogText(detail, [targetExe, stagedExePath, this.opts.userDataDir,
+          path.dirname(targetExe), this.opts.projectRoot])}）。請至 GitHub Releases 手動下載；診斷 log：userData/${RESTART_LOG_NAME}`,
+      });
+      return;
+    }
+    let settled = false;
+    const confirmTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      this.appendRestartLog('swap helper spawn not confirmed within 5s; quitting anyway (helper may still run)');
+      try { child.unref(); } catch { /* ignore */ }
+      this.opts.quitApp();
+    }, 5000);
+    child.once('error', (e: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(confirmTimer);
+      this.appendRestartLog(`ERROR: portable swap helper failed to spawn: ${e.message}`);
+      this.setStatus({
+        state: 'error',
+        message: `新版 portable .exe 已下載驗證，但替換 helper 啟動失敗（${redactRestartLogText(e.message, [targetExe, stagedExePath, this.opts.userDataDir,
+          path.dirname(targetExe), this.opts.projectRoot])}）。請至 GitHub Releases 手動下載；診斷 log：userData/${RESTART_LOG_NAME}`,
+      });
+    });
+    child.once('spawn', () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(confirmTimer);
+      this.appendRestartLog(`swap helper spawned (pid ${child.pid ?? 'unknown'}); quitting app`);
       try { child.unref(); } catch { /* ignore */ }
       setTimeout(() => this.opts.quitApp(), 300);
     });
