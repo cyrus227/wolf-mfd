@@ -16,6 +16,9 @@ export interface WindowHandles {
   /** TASK-010S5: edit mode makes the overlay mouse-reachable for
    *  QT dragging (still focusable: false); off restores click-through. */
   setOverlayEditMode: (enabled: boolean) => void;
+  /** TASK-012A: really show/hide the overlay window (hidden unless
+   *  game foreground, QT edit mode, or overlay test). */
+  setOverlayVisible: (visible: boolean) => void;
 }
 
 function loadRenderer(win: BrowserWindow, page: 'mfd' | 'overlay'): void {
@@ -98,6 +101,9 @@ export function createWindows(opts: {
     transparent: true,
     backgroundColor: '#00000000',
     frame: false,
+    // TASK-012A: no DWM non-client frame — prevents the residual 1px
+    // white top border after exiting QT edit mode on Windows.
+    thickFrame: false,
     show: false,
     alwaysOnTop: true,
     skipTaskbar: true,
@@ -121,7 +127,24 @@ export function createWindows(opts: {
     overlay.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
     overlay.setAlwaysOnTop(true, 'screen-saver');
   };
-  overlay.once('ready-to-show', () => { fitOverlay(); overlay.showInactive(); fitOverlay(); });
+  // TASK-012A: overlay starts hidden; only show when syncOverlayVisibility
+  // (index.ts) says it should be visible. No unconditional showInactive.
+  let overlayVisible = false;
+  const setOverlayVisible = (visible: boolean) => {
+    if (overlay.isDestroyed() || visible === overlayVisible) return;
+    overlayVisible = visible;
+    if (visible) {
+      fitOverlay();
+      overlay.showInactive();
+      fitOverlay();
+    } else {
+      overlay.hide();
+    }
+  };
+  overlay.once('ready-to-show', () => {
+    fitOverlay();
+    if (overlayVisible) { overlay.showInactive(); fitOverlay(); }
+  });
   screen.on('display-metrics-changed', fitOverlay);
   screen.on('display-added', fitOverlay);
   screen.on('display-removed', fitOverlay);
@@ -159,7 +182,7 @@ export function createWindows(opts: {
     else overlay.setIgnoreMouseEvents(true, { forward: true });
   };
 
-  return { mfd, overlay, tray, setOverlayEditMode };
+  return { mfd, overlay, tray, setOverlayEditMode, setOverlayVisible };
 }
 
 /** 全域快捷鍵；註冊失敗（被其他程式占用）容錯，不讓程式崩潰。 */

@@ -136,6 +136,22 @@ export function isQtSpoolReady(
     && (qt.calibrationPercent ?? -1) >= 99.5;
 }
 
+/**
+ * TASK-012A: shield-generator power-off判定 — shld annunciator off,
+ * or a shield subsystem explicitly off with none on. While true,
+ * shield alerts are hard-suppressed; power-on latches the recharge
+ * transition mute.
+ */
+export function isShieldPowerOff(
+  s: Pick<ShipState, 'annunciators' | 'subsystems'>,
+): boolean {
+  if (s.annunciators.shld === 'off') return true;
+  const shieldSubs = s.subsystems.filter((sub) =>
+    /shield|護盾/i.test(sub.name ?? ''));
+  return shieldSubs.some((sub) => sub.on === false)
+    && !shieldSubs.some((sub) => sub.on === true);
+}
+
 let seq = 0;
 function makeAlert(key: VoiceCueKey, level: AlertLevel, detail: string, value: number | null, now: number): AlertEvent {
   const meta = VOICE_CUES.find((c) => c.key === key);
@@ -193,10 +209,13 @@ export class AlertEngine {
   // (>=99.5%) 或自靜音期峰值跌 >5% 才解除。
   private prevMasterModeSeen: string | null = null;
   private shieldTransitionMuted = false;
-  // TASK-010S4: vehicle entry with no shield reading yet — latch
-  // when the first below-full reading arrives within 3s (a full
-  // first reading cancels; full->drop is a real hit, never latched).
-  private vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+  // TASK-012A: vehicle entry / ship change with no shield reading
+  // yet — timeout-free pending flag (long seat-entry animations and
+  // newly claimed ships can take >3s); latch the transition mute
+  // when the first below-full reading arrives, however late. A full
+  // first reading cancels; full->drop is a real hit, never latched.
+  private vehicleEntryShieldPending = false;
+  private prevShieldPowerOff = false;
   private shieldMutePeakOverall: number | null = null;
   private shieldMutePeakFaces: (number | null)[] | null = null;
   // 電力 OFF->ON 邊緣：開電後護盾自 0% 漸進回充，觸發 transition latch。
@@ -308,7 +327,8 @@ export class AlertEngine {
     this.prevCrimeStat = null;
     this.prevMasterModeSeen = null;
     this.shieldTransitionMuted = false;
-    this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+    this.vehicleEntryShieldPending = false;
+    this.prevShieldPowerOff = false;
     this.shieldMutePeakOverall = null;
     this.shieldMutePeakFaces = null;
     this.prevPowerOff = false;
@@ -459,17 +479,21 @@ export class AlertEngine {
     opts: { gated?: boolean; vehicleEntry?: boolean } = {},
   ): boolean {
     const powerOff = isShipPowerOff(s);
+    const shieldPowerOff = isShieldPowerOff(s);
     const navMode = isNavMasterMode(s.masterMode);
     const hardSuppressed = navMode
       || s.masterModeSpooled === false
       || powerOff
+      || shieldPowerOff
       || s.isLanded === true;
-    const clearPeaks = navMode || s.masterModeSpooled === false || powerOff;
+    const clearPeaks = navMode || s.masterModeSpooled === false
+      || powerOff || shieldPowerOff;
 
     if (opts.gated) {
       const mode = s.masterMode?.trim().toUpperCase() || null;
       if (mode !== null) this.prevMasterModeSeen = mode;
       this.prevPowerOff = powerOff;
+      this.prevShieldPowerOff = shieldPowerOff;
       if (clearPeaks) {
         this.shieldMutePeakOverall = null;
         this.shieldMutePeakFaces = null;
@@ -479,7 +503,8 @@ export class AlertEngine {
 
     // Transition latch triggers (mode null gaps keep last seen mode).
     const mode = s.masterMode?.trim().toUpperCase() || null;
-    let latch = this.prevPowerOff && !powerOff;
+    let latch = (this.prevPowerOff && !powerOff)
+      || (this.prevShieldPowerOff && !shieldPowerOff);
     // TASK-010S4 hoverbike / vehicle entry: entering a vehicle whose
     // shields are still recharging (hovering bike: isLanded false,
     // masterMode null, so no NAV/power/landed hard suppression and
@@ -495,6 +520,7 @@ export class AlertEngine {
     }
     if (mode !== null) this.prevMasterModeSeen = mode;
     this.prevPowerOff = powerOff;
+    this.prevShieldPowerOff = shieldPowerOff;
 
     if (latch) {
       this.shieldTransitionMuted = true;
@@ -550,7 +576,7 @@ export class AlertEngine {
         const peakOverall = this.shieldMutePeakOverall;
         const peakFaces = this.shieldMutePeakFaces;
         this.shieldTransitionMuted = false;
-        this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+        this.vehicleEntryShieldPending = false;
         this.shieldMutePeakOverall = null;
         this.shieldMutePeakFaces = null;
         this.shieldWasLow = false;
@@ -659,7 +685,11 @@ export class AlertEngine {
       this.qtSpoolReadyPrev = null;
       this.prevMasterModeSeen = null;
       this.shieldTransitionMuted = false;
-      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+      this.vehicleEntryShieldPending = false;
+      this.prevShieldPowerOff = false;
+      // TASK-012A: a prior ship's positive shield reading must not
+      // leak into the next boarded/claimed ship.
+      this.zeroMute.shields = { seenPositive: false, muted: false, positiveSince: null };
       this.shieldMutePeakOverall = null;
       this.shieldMutePeakFaces = null;
       this.prevPowerOff = false;
@@ -668,6 +698,9 @@ export class AlertEngine {
       this.prevHullPercent = null;
       this.qtJumpEtaInitialized = false;
     }
+    const shipChanged = snapshot.shipName !== null && this.prevShipName !== null
+      && normalizeShipClassName(snapshot.shipName)
+        !== normalizeShipClassName(this.prevShipName);
     if (snapshot.shipName !== null && this.prevShipName !== null
       && normalizeShipClassName(snapshot.shipName)
         !== normalizeShipClassName(this.prevShipName)) {
@@ -681,7 +714,9 @@ export class AlertEngine {
       this.qtSpoolReadyPrev = null;
       this.prevMasterModeSeen = null;
       this.shieldTransitionMuted = false;
-      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+      this.vehicleEntryShieldPending = false;
+      this.prevShieldPowerOff = false;
+      this.zeroMute.shields = { seenPositive: false, muted: false, positiveSince: null };
       this.shieldMutePeakOverall = null;
       this.shieldMutePeakFaces = null;
       this.prevPowerOff = false;
@@ -741,19 +776,20 @@ export class AlertEngine {
       && snapshot.inShip === true;
     const shieldReadingKnown = finiteOrNull(s.shieldLevelPercent) !== null
       || s.shields.some((f) => Number.isFinite(f));
-    if (vehicleEntryEdge && !shieldReadingKnown) {
-      this.vehicleEntryShieldPendingUntil = now + 3000;
-    } else if (shieldReadingKnown && !shieldsBelowFull(s)) {
-      // First reading is full: entry recharge does not apply.
-      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+    // TASK-012A: pending on seat entry and on ship change while in
+    // ship (newly claimed ship name arriving after a long entry
+    // animation); never on first observation already in ship.
+    if (vehicleEntryEdge || (shipChanged && snapshot.inShip === true)) {
+      this.vehicleEntryShieldPending = true;
     }
     const shieldSuppressed = snapshot.inShip
       ? this.updateShieldSuppression(s, {
-        vehicleEntry: vehicleEntryEdge
-          || now <= this.vehicleEntryShieldPendingUntil,
+        vehicleEntry: this.vehicleEntryShieldPending && shieldReadingKnown,
       }) : false;
-    if (this.shieldTransitionMuted) {
-      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+    if (shieldReadingKnown) {
+      // First real reading consumed the pending entry: below-full
+      // latched the transition mute above; full cancels it.
+      this.vehicleEntryShieldPending = false;
     }
     const minShieldAll = s.shields.length ? Math.min(...s.shields) : null;
     // 電力關閉守衛：關電期間清除 shields_restored / VTOL 邊緣追蹤，
@@ -888,6 +924,19 @@ export class AlertEngine {
             alert.voiceClips = [dir, 'shields'];
             out.push(alert);
           }
+        }
+      }
+      // TASK-012A diagnostics: every shield alert that fires logs
+      // the suppression context (non-PII) for real-machine review.
+      for (const alert of out) {
+        if (alert.key === 'shields_critical' || alert.key === 'shield_face_down') {
+          recordDiag('shields-alert',
+            `key=${alert.key} powerOff=${powerOff}`
+            + ` shldOff=${isShieldPowerOff(s)} isLanded=${s.isLanded}`
+            + ` masterMode=${s.masterMode ?? 'null'}`
+            + ` shieldTransitionMuted=${this.shieldTransitionMuted}`
+            + ` shields=${JSON.stringify(s.shields)}`
+            + ` shieldLevelPercent=${s.shieldLevelPercent}`, now);
         }
       }
       if (multiFaceShields) {
@@ -1291,16 +1340,23 @@ export class AlertEngine {
       const engineSubs = s.subsystems.filter((sub) =>
         /引擎|engines?|thrusters?/i.test(sub.name ?? ''));
       const thr = s.annunciators.thr;
-      if ((thr !== null && thr !== 'off')
-        || engineSubs.some((sub) => sub.on === true)) {
+      // TASK-012A: explicit engines-OFF clears the 5s latch at once,
+      // so shutting down and leaving within 5s never false-fires.
+      // The latch only bridges missing/null telemetry frames during
+      // the seat-exit animation — including protobuf-default frames
+      // where isLanded and thr both flip false/off together
+      // (TASK-010M2B); a genuine shutdown reports OFF while landed.
+      const explicitEnginesOff = s.isLanded !== false && (thr === 'off'
+        || (engineSubs.some((sub) => sub.on === false)
+          && !engineSubs.some((sub) => sub.on === true)));
+      const enginesOnSignal = (thr !== null && thr !== 'off')
+        || engineSubs.some((sub) => sub.on === true);
+      if (explicitEnginesOff) {
+        this.lastEnginesOnInShip = false;
+        this.lastEnginesOnTrueAt = Number.NEGATIVE_INFINITY;
+      } else if (enginesOnSignal) {
+        this.lastEnginesOnInShip = true;
         this.lastEnginesOnTrueAt = now;
-      }
-      if (thr !== null || engineSubs.some((sub) => sub.on !== null)) {
-        if ((thr !== null && thr !== 'off') || engineSubs.some((sub) => sub.on === true)) {
-          this.lastEnginesOnInShip = true;
-        } else if (thr === 'off' || engineSubs.some((sub) => sub.on === false)) {
-          this.lastEnginesOnInShip = false;
-        }
       }
       if (c.crewRole !== null) this.lastCrewRoleInShip = c.crewRole;
     }

@@ -119,6 +119,9 @@ export class WolfRuntime {
   private pendingActorDeadInShip: boolean | null = null;
   // TASK-010S2: ACTOR_LEAVE_SEAT is likewise a 1-frame burst; latch
   // it (with the seat role) until the next tick consumes it.
+  // TASK-012A: live gRPC health edge for Backspace suicide when
+  // ACTOR_DEAD/ACTOR_DOWNED are omitted (IN_GAME >0 -> <=0 = death).
+  private prevLiveHealth: number | null = null;
   private pendingActorLeftSeat = false;
   private pendingActorLeftSeatRole: string | null = null;
   private grpcStatusState: GrpcStatus = { state: 'disabled', message: '尚未啟動' };
@@ -292,6 +295,22 @@ export class WolfRuntime {
 
   onGrpcSnapshot(snap: TelemetrySnapshot): void {
     this.latestGrpc = snap;
+    // TASK-012A health-zero death edge (live gRPC, IN_GAME only).
+    if (snap.source === 'grpc' && snap.gameState === 'IN_GAME') {
+      const health = snap.character.healthPercent;
+      if (this.prevLiveHealth !== null && this.prevLiveHealth > 0
+        && health !== null && health <= 0) {
+        const now = snap.timestamp || Date.now();
+        recordDiag('death-health-zero',
+          `prevHealth=${this.prevLiveHealth} health=${health}`
+          + ` inShip=${snap.inShip} gameState=${snap.gameState}`, now);
+        // Shares the 20s death dedupe with ACTOR_DEAD/Game.log death.
+        this.emitDeathVoice(now, snap.inShip, 'grpc-health-zero');
+      }
+      if (health !== null) this.prevLiveHealth = health;
+    } else if (snap.gameState === 'FRONT_END' || snap.gameState === 'LOADING') {
+      this.prevLiveHealth = null;
+    }
     // Gated (FRONT_END/LOADING) frames never latch events: a bogus
     // ACTOR_DEAD / LEAVE_SEAT there is not a real in-game event. An
     // event latched in-game still survives a later LOADING frame.
@@ -326,6 +345,7 @@ export class WolfRuntime {
     }
     if (status.state !== 'connected') {
       this.wasGrpcConnected = false;
+      this.prevLiveHealth = null;
       // TASK-010S2: pendingActorDead is NOT cleared on disconnect —
       // a latched ACTOR_DEAD is a real death and must survive an
       // immediate LOADING/disconnect transition. Leave-seat is
@@ -529,7 +549,7 @@ export class WolfRuntime {
   /** 死亡語音（player_death，預設關）：徒步/船上各 3 句隨機、不重複上一句、20 秒去重。 */
   private emitDeathVoice(
     now: number, inShip: boolean | null,
-    source: 'grpc-actor-dead' | 'gamelog-death' = 'grpc-actor-dead',
+    source: 'grpc-actor-dead' | 'gamelog-death' | 'grpc-health-zero' = 'grpc-actor-dead',
   ): void {
     // TASK-010S4 diagnostics: which trigger fired (or was deduped).
     recordDiag('player-death-trigger',
@@ -706,6 +726,7 @@ export class WolfRuntime {
   }
 
   resetEstimators(): void {
+    this.prevLiveHealth = null;
     this.pendingActorDead = false;
     this.pendingActorDeadInShip = null;
     this.pendingActorLeftSeat = false;

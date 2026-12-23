@@ -47,6 +47,19 @@ let foregroundMonitor: ForegroundWindowMonitor | null = null;
 /** TASK-010S5 QT edit mode: session-only, never persisted; false
  *  on launch, auto-reset when overlayEnabled turns off / on quit. */
 let overlayEditMode = false;
+/** TASK-012A: overlay test banner keeps the window visible until this. */
+let overlayTestUntil = 0;
+let overlayTestTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** TASK-012A: overlay window is really hidden unless enabled and
+ *  (QT edit mode, game foreground, or overlay test running). */
+function syncOverlayVisibility(): void {
+  const visible = settingsStore?.settings.overlayEnabled === true
+    && (overlayEditMode
+      || (foregroundMonitor?.isForeground() ?? false)
+      || Date.now() < overlayTestUntil);
+  windows?.setOverlayVisible(visible);
+}
 
 const userData = () => app.getPath('userData');
 const customAudioDir = () => path.join(userData(), 'custom-audio');
@@ -54,6 +67,7 @@ const customAudioDir = () => path.join(userData(), 'custom-audio');
 function quitApp(): void {
   overlayEditMode = false;
   windows?.setOverlayEditMode(false);
+  windows?.setOverlayVisible(false);
   (app as unknown as { isQuitting?: boolean }).isQuitting = true;
   app.quit();
 }
@@ -64,10 +78,14 @@ function setOverlayEditMode(enabled: boolean): boolean {
   const next = enabled && settingsStore?.settings.overlayEnabled === true;
   if (next === overlayEditMode) {
     windows?.setOverlayEditMode(next);
+    syncOverlayVisibility();
     return next;
   }
   overlayEditMode = next;
   windows?.setOverlayEditMode(next);
+  // Exiting edit mode with the game not foreground hides the window
+  // immediately (click-through already restored above).
+  syncOverlayVisibility();
   broadcast(true);
   return next;
 }
@@ -118,6 +136,9 @@ function syncBridge(): void {
 }
 
 function broadcast(force = false): void {
+  // Settings updates and foreground changes both funnel through
+  // broadcast(true); keep the overlay window visibility in sync.
+  syncOverlayVisibility();
   const now = Date.now();
   if (!force && now - lastBroadcastAt < 200) return; // UI 推送上限 5Hz
   lastBroadcastAt = now;
@@ -151,6 +172,10 @@ function scheduleFlush(): void {
 }
 
 function syntheticCritical(): void {
+  overlayTestUntil = Date.now() + 3500;
+  if (overlayTestTimer) clearTimeout(overlayTestTimer);
+  overlayTestTimer = setTimeout(() => syncOverlayVisibility(), 3600);
+  syncOverlayVisibility();
   runtime.pushAlert({
     id: `test-${Date.now()}`, key: 'pull_up', level: 'CRITICAL',
     titleEn: 'PULL UP (TEST)', titleZh: 'GPWS 拉起（測試）',
@@ -313,8 +338,12 @@ app.whenReady().then(() => {
 
   // TASK-010R: overlay only while StarCitizen.exe is foreground;
   // focus changes broadcast immediately. Fail closed off-Windows.
-  foregroundMonitor = new ForegroundWindowMonitor(() => broadcast(true));
+  foregroundMonitor = new ForegroundWindowMonitor(() => {
+    syncOverlayVisibility();
+    broadcast(true);
+  });
   foregroundMonitor.start();
+  syncOverlayVisibility();
 
   startConnections();
   scheduleFlush();
@@ -339,6 +368,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   overlayEditMode = false;
   windows?.setOverlayEditMode(false);
+  windows?.setOverlayVisible(false);
   (app as unknown as { isQuitting?: boolean }).isQuitting = true;
   if (tickTimer) clearInterval(tickTimer);
   if (flushTimer) clearInterval(flushTimer);
