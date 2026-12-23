@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Download, Play, Square, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Download, Play, Square, Trash2 } from 'lucide-react';
 import {
   ActivityEvent, AppSettings, AppState, fmtAuec, fmtDuration,
 } from '../../shared/types';
@@ -23,7 +23,9 @@ export const RECORDER_GRID_LABELS: Record<string, string> = {
 /**
  * TASK-010S4 收支明細 label presets (exact 7). The editor is a
  * combobox: pick a preset from the dropdown or type any custom
- * label manually; free text is always accepted.
+ * label manually; free text is always accepted. TASK-010S4B: the
+ * dropdown is a custom MFD-themed dark combobox (no native
+ * datalist element, whose Chromium autofill turned the input white).
  */
 export const AUEC_LABEL_PRESETS = [
   '合約獎勵', '購物', '販售', '船艦維護', '跑商採礦', '罰單費用', '其他',
@@ -34,22 +36,97 @@ export const LEDGER_LABEL_PRESETS = AUEC_LABEL_PRESETS;
 
 function EventLabelEditor({ sessionId, event }: { sessionId: string; event: ActivityEvent }) {
   const [value, setValue] = useState(event.label ?? '未分類');
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setValue(event.label ?? '未分類'); }, [event.label]);
-  const save = () => { void window.mfdApi?.updateEventLabel(sessionId, event.id, value); };
-  const listId = `label-presets-${event.id}`;
+  const save = (next: string) => {
+    void window.mfdApi?.updateEventLabel(sessionId, event.id, next);
+  };
+  const menuId = `label-presets-${event.id}`;
+  // Outside click closes the menu; listener exists only while open
+  // and is always removed on close/unmount. Escape is handled at
+  // document level too: opening via the toggle while the input is
+  // unfocused leaves focus outside the wrap, so the wrap's own
+  // key handlers would never see Escape.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current
+        && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+  const selectPreset = (preset: string) => {
+    setValue(preset);
+    setOpen(false);
+    save(preset);
+    inputRef.current?.focus();
+  };
   return (
     <span className="label-editor">
-      <input type="text" value={value} aria-label="收支標籤"
-        list={listId} autoComplete="off"
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        className="label-editor-input label-combobox" />
-      <datalist id={listId}>
-        {AUEC_LABEL_PRESETS.map((preset) => (
-          <option key={preset} value={preset} />
-        ))}
-      </datalist>
+      <span className="label-combobox-wrap" ref={wrapRef}
+        onBlur={(e) => {
+          // Focus moving inside the combobox (input/toggle/option)
+          // is not a commit; leaving it entirely commits free text
+          // once and closes the menu.
+          if (wrapRef.current?.contains(e.relatedTarget as Node)) return;
+          setOpen(false);
+          save(value);
+        }}>
+        <input ref={inputRef} type="text" value={value} aria-label="收支標籤"
+          role="combobox" aria-haspopup="listbox" aria-expanded={open}
+          aria-controls={menuId} autoComplete="off"
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); }
+          }}
+          className="label-editor-input label-combobox" />
+        <button type="button" className="label-combobox-toggle"
+          aria-label="展開標籤清單" aria-haspopup="listbox"
+          aria-expanded={open} aria-controls={menuId}
+          // Keep focus (and the uncommitted free text) in the input
+          // so blur-save cannot race the toggle click.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setOpen((prev) => !prev)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        {open && (
+          <span className="label-combobox-menu" id={menuId} role="listbox"
+            aria-label="標籤清單"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setOpen(false);
+                inputRef.current?.focus();
+              }
+            }}>
+            {AUEC_LABEL_PRESETS.map((preset) => (
+              <button key={preset} type="button" role="option"
+                aria-selected={preset === value}
+                className="label-combobox-option"
+                // preventDefault stops input blur-save of the old
+                // value racing the preset commit on click.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => selectPreset(preset)}>
+                {preset}
+              </button>
+            ))}
+          </span>
+        )}
+      </span>
       {event.missionName && !event.labelEdited && <span className="note">自動關聯</span>}
     </span>
   );
@@ -233,13 +310,13 @@ export function RecorderView({
       <section className="panel">
         <h2>收支明細（標籤可編輯）</h2>
         {cur && cur.events.some((e) => e.type === 'AUEC_CHANGE') ? (
-          <table className="data-table">
+          <table className="data-table ledger-table">
             <thead><tr><th>時間</th><th>金額</th><th>標籤／任務</th></tr></thead>
             <tbody>
               {[...cur.events].reverse().filter((e) => e.type === 'AUEC_CHANGE').slice(0, 60).map((e) => (
                 <tr key={e.id}>
-                  <td>{new Date(e.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</td>
-                  <td className={cls(e.auecDelta ?? null)}>{signed(e.auecDelta ?? null)}</td>
+                  <td className="ledger-time">{new Date(e.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</td>
+                  <td className={`ledger-amount ${cls(e.auecDelta ?? null)}`}>{signed(e.auecDelta ?? null)}</td>
                   <td><EventLabelEditor sessionId={cur.id} event={e} /></td>
                 </tr>
               ))}

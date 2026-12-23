@@ -85,13 +85,13 @@ describe('TASK-010S2 engines_still_on leave-seat', () => {
     expect(keys(out)).toContain('engines_still_on');
   });
 
-  it('inShip edge without leave-seat event -> silent (heuristic gone)', () => {
+  it('inShip edge without leave-seat event -> fires (TASK-010S4B fallback)', () => {
     const engine = new AlertEngine();
     engine.evaluate(landedOn(0), defaultSettings(), 0);
     const out = engine.evaluate(
       snap((s) => { s.inShip = false; }, 1000), defaultSettings(), 1000,
     );
-    expect(keys(out)).not.toContain('engines_still_on');
+    expect(keys(out)).toContain('engines_still_on');
   });
 
   it('gunner and crew seats excluded (role cached from in-ship)', () => {
@@ -310,24 +310,24 @@ describe('TASK-010S2 review round 1 gating', () => {
     }
   });
 
-  it('ACTOR_DOWNED type 6 / string does not set actorDead or emit', () => {
+  it('ACTOR_DOWNED type 6 / string sets actorDead and emits (TASK-010S4B)', () => {
     expect(mapGrpcMessage(
       { events: { events: [{ type: 6 }] } }, 0, 19,
-    ).actorDead).toBe(false);
+    ).actorDead).toBe(true);
     expect(mapGrpcMessage(
       { events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } },
       0, 19,
-    ).actorDead).toBe(false);
+    ).actorDead).toBe(true);
     const runtime = makeRuntime();
     runtime.onGrpcSnapshot(mapGrpcMessage(
       { events: { events: [{ type: 6 }] } }, T0, 19,
     ));
     runtime.tick(T0 + 250);
     expect(runtime.drainPendingAlerts()
-      .filter((a) => a.key === 'player_death')).toHaveLength(0);
+      .filter((a) => a.key === 'player_death')).toHaveLength(1);
   });
 
-  it('pendingActorLeftSeat cleared on disconnect and resetEstimators', () => {
+  it('pending latch cleared on disconnect (fallback still fires once); resetEstimators silent', () => {
     const burst = (runtime: WolfRuntime) => {
       runtime.onGrpcSnapshot(snap(landedPilot, T0));
       runtime.tick(T0);
@@ -343,8 +343,10 @@ describe('TASK-010S2 review round 1 gating', () => {
     disconnected.onGrpcStatus({ state: 'error', message: 'lost' }, T0 + 150);
     disconnected.onGrpcSnapshot(snap((s) => { s.inShip = false; }, T0 + 200));
     disconnected.tick(T0 + 250);
+    // TASK-010S4B: the latched leave-seat is cleared, but the
+    // engine still sees inShip true->false and fires via fallback.
     expect(disconnected.drainPendingAlerts()
-      .filter((a) => a.key === 'engines_still_on')).toHaveLength(0);
+      .filter((a) => a.key === 'engines_still_on')).toHaveLength(1);
 
     const reset = makeRuntime();
     burst(reset);
@@ -376,7 +378,7 @@ describe('TASK-010S2 review round 1 gating', () => {
     expect(keys(again)).not.toContain('engines_still_on');
   });
 
-  it('locomotion seated -> on_foot without actorLeftSeat stays silent', () => {
+  it('locomotion seated -> on_foot without actorLeftSeat fires via fallback', () => {
     const engine = new AlertEngine();
     engine.evaluate(snap((s) => {
       landedPilot(s);
@@ -386,6 +388,6 @@ describe('TASK-010S2 review round 1 gating', () => {
       s.inShip = false;
       s.character.locomotion = 'on_foot';
     }, 1000), defaultSettings(), 1000);
-    expect(keys(out)).not.toContain('engines_still_on');
+    expect(keys(out)).toContain('engines_still_on');
   });
 });

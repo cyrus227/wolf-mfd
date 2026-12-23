@@ -283,7 +283,7 @@ describe('TASK-010S4 diag capture hooks', () => {
     expect(runtime).toContain("'grpc-actor-dead'");
     expect(runtime).toContain('player-death-trigger');
     const ipc = read('src/main/ipcHandlers.ts');
-    expect(ipc).toContain('getDiagEntries()');
+    expect(ipc).toContain('getDiagEntries(Date.now())');
     expect(ipc).toContain('gameLogPath: runtime.gameLogPath');
   });
 });
@@ -537,11 +537,20 @@ describe('TASK-010S4 recorder polish', () => {
     const html = render(React.createElement(RecorderView, {
       state: makeState(),
     }));
+    // TASK-010S4B: custom dark combobox, no native datalist.
+    expect(html).toContain('label-combobox-wrap');
     expect(html).toContain('label-combobox');
-    expect(html).toContain('<datalist');
-    for (const preset of AUEC_LABEL_PRESETS) {
-      expect(html).toContain(`value="${preset}"`);
-    }
+    expect(html).toContain('label-combobox-toggle');
+    expect(html).toContain('aria-label="展開標籤清單"');
+    expect(html).toContain('autoComplete="off"');
+    expect(html).not.toContain('<datalist');
+    const view = read('src/renderer/mfd/RecorderView.tsx');
+    expect(view).not.toContain('<datalist');
+    expect(view).toContain('label-combobox-menu');
+    expect(view).toContain('role="listbox"');
+    expect(view).toContain('label-combobox-option');
+    expect(view).toContain('role="option"');
+    expect(view).toContain('AUEC_LABEL_PRESETS.map');
     expect(html).not.toContain('加油／維修');
   });
 
