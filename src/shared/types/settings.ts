@@ -7,8 +7,10 @@ import {
   LayoutProfilesSettings, sanitizeLayoutProfiles,
 } from '../gridLayout';
 import { OVERLAY_QT_DEFAULTS, clampOverlayQtSettings } from '../overlayQt';
+import { DEFAULT_MFD_THEME, MfdThemeId, normalizeMfdTheme } from '../themes';
 
 export type { LayoutProfilesSettings } from '../gridLayout';
+export type { MfdThemeId } from '../themes';
 
 // ---------- 設定 ----------
 
@@ -135,6 +137,8 @@ export interface AppSettings {
   layoutProfiles: LayoutProfilesSettings;
   /** 首次啟動使用引導是否已完成／略過（TASK-010Q；缺欄位 = 未完成）。 */
   onboardingDone?: boolean;
+  /** MFD 視覺主題（見 src/shared/themes.ts；預設 instrument）。 */
+  theme: MfdThemeId;
 }
 
 export const DEFAULT_EMOTE_SLOTS: (string | null)[] = [
@@ -200,6 +204,7 @@ export function defaultSettings(): AppSettings {
     emoteSlots: [...DEFAULT_EMOTE_SLOTS],
     layoutProfiles: { portrait: {}, landscape: {} },
     onboardingDone: false,
+    theme: DEFAULT_MFD_THEME,
   };
 }
 
@@ -302,6 +307,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     onboardingDone: partial.onboardingDone === true
       || (partial.onboardingDone === undefined
         && Object.keys(partial).length > 0),
+    theme: normalizeMfdTheme(partial.theme),
   };
 }
 

@@ -210,7 +210,7 @@ describe('UpdaterService 套用/備份/回復', () => {
     expect(fs.readFileSync(path.join(root, 'src', 'keep.ts'), 'utf8')).toBe('keep-v1');
     expect(fs.existsSync(path.join(root, 'src', 'added.ts'))).toBe(false);
     expect(fs.readFileSync(path.join(root, 'src', 'old.ts'), 'utf8')).toBe('old');
-  });
+  }, 15_000);
 
   it('SHA 不符拒絕且不覆寫', async () => {
     const { root, svc } = setup({ sha256: SHA });

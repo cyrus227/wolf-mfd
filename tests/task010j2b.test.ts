@@ -42,12 +42,12 @@ function makeState(mutate?: (state: AppState) => void): AppState {
 }
 
 describe('item 10: merged Debug + Simulator panel', () => {
-  it('renders exactly 6 panels, merged heading, no separate simulator panel', () => {
+  it('renders exactly 7 panels, merged heading, no separate simulator panel', () => {
     const html = render(React.createElement(SettingsView, {
       state: makeState(), update: () => undefined,
     }));
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
     expect(html).toContain('除錯與模擬器 DEBUG / SIMULATOR');
     expect(html).not.toContain('<h2>模擬器 SIMULATOR</h2>');
     expect(html).not.toContain('除錯 DEBUG LOG');
@@ -61,11 +61,11 @@ describe('item 10: merged Debug + Simulator panel', () => {
       update: () => undefined,
     }));
     expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
-    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(5);
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
     // Simulator subsection lives inside the merged panel, after debug log.
     const panel = html.slice(
       html.indexOf('除錯與模擬器 DEBUG / SIMULATOR'),
-      html.indexOf('語音警告 VOICE'),
+      html.indexOf('外觀主題 THEME'),
     );
     expect(panel).toContain('模擬器 SIMULATOR');
     expect(panel).toContain('模擬情境');
@@ -74,11 +74,11 @@ describe('item 10: merged Debug + Simulator panel', () => {
     expect(panel.indexOf('game.debug')).toBeLessThan(panel.indexOf('模擬器 SIMULATOR'));
   });
 
-  it('SettingsView source: 6 panel ids, setAllPanels toggles all 6', () => {
+  it('SettingsView source: 7 panel ids, setAllPanels toggles all 7', () => {
     const src = readFileSync(
       new URL('../src/renderer/mfd/SettingsView.tsx', import.meta.url), 'utf8',
     );
-    expect(src).toContain("'debug' | 'voice'");
+    expect(src).toContain("'debug' | 'theme' | 'voice'");
     expect(src).not.toContain("'simulator'");
     expect(src).toContain('SIMULATOR_SCENARIOS');
     expect(src).toContain('setSimulator');

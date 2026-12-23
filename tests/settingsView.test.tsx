@@ -6,6 +6,7 @@ import { AppState, defaultSettings, emptySnapshot } from '../src/shared/types';
 
 const PANEL_HEADINGS = [
   '除錯與模擬器 DEBUG / SIMULATOR',
+  '外觀主題 THEME',
   '語音警告 VOICE',
   '警報門檻 THRESHOLDS（全域預設）',
   '艦船資料集 / 煞車模型 SHIP DATA',
@@ -39,12 +40,12 @@ const render = (state: AppState) =>
   renderToStaticMarkup(<SettingsView state={state} update={() => undefined} />);
 
 describe('SettingsView 分解後 SSR smoke', () => {
-  it('6 個 panel 標題依序渲染（TASK-010J2B：Debug+Simulator 合併）', () => {
+  it('7 個 panel 標題依序渲染（含獨立外觀主題面板）', () => {
     const html = render(makeState());
     const positions = PANEL_HEADINGS.map((h) => html.indexOf(h));
     positions.forEach((p) => expect(p).toBeGreaterThan(-1));
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
     expect(html).not.toContain('更新 UPDATER');
   });
 
@@ -64,9 +65,9 @@ describe('SettingsView 分解後 SSR smoke', () => {
 });
 
 describe('SettingsView 可摺疊面板（TASK-008C）', () => {
-  it('預設 6 面板全摺疊，內容不渲染，工具列存在', () => {
+  it('預設 7 面板全摺疊，內容不渲染，工具列存在', () => {
     const html = render(makeState());
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
     expect(html).not.toContain('aria-expanded="true"');
     expect(html).toContain('全部展開');
     expect(html).toContain('全部摺疊');
@@ -85,7 +86,7 @@ describe('SettingsView 可摺疊面板（TASK-008C）', () => {
     };
     const html = render(s);
     expect(html).not.toContain('aria-expanded="true"');
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
   });
 
   it('Simulator 啟用時自動展開該面板', () => {
@@ -94,7 +95,7 @@ describe('SettingsView 可摺疊面板（TASK-008C）', () => {
     const html = render(s);
     // panel toggles only (expanded Simulator also renders a HelpTip button)
     expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
-    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(5);
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
     expect(html).toContain('模擬啟用中');
   });
 });

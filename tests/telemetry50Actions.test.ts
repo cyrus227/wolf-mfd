@@ -533,8 +533,8 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     } as Partial<AppState>);
     const html = renderToStaticMarkup(
       React.createElement(SettingsView, { state, update: () => undefined }));
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
   });
 });
 

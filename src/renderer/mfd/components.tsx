@@ -134,30 +134,49 @@ export function CircleDial({
     <div className={`circle-dial${className ? ` ${className}` : ''}`}
       role="img" aria-label={`${label} ${v === null ? '--' : `${Math.round(v)}%`}`}>
       <svg className="circle-dial-svg" viewBox="0 0 80 80" aria-hidden="true">
-        <circle cx="40" cy="40" r={r} fill="none" stroke="var(--surface-recessed)"
-          strokeWidth="7" />
+        <circle className="meter-outer-ring" cx="40" cy="40" r="38.6" fill="none"
+          stroke="var(--hairline)" strokeWidth="0.75" />
+        <circle className="meter-inner-ring" cx="40" cy="40" r="26.5" fill="none"
+          stroke="var(--hairline)" strokeWidth="0.75" />
+        <g className="meter-ticks">
+          {Array.from({ length: 12 }, (_, i) => {
+            const rad = ((-90 + i * 30) * Math.PI) / 180;
+            const major = i % 3 === 0;
+            const r1 = major ? 24.4 : 25.4;
+            const r2 = 28.4;
+            return (
+              <line key={i} className={major ? 'meter-tick-major' : 'meter-tick-minor'}
+                x1={40 + r1 * Math.cos(rad)} y1={40 + r1 * Math.sin(rad)}
+                x2={40 + r2 * Math.cos(rad)} y2={40 + r2 * Math.sin(rad)} />
+            );
+          })}
+        </g>
+        <circle className="circle-dial-track" cx="40" cy="40" r={r} fill="none"
+          stroke="var(--surface-recessed)" strokeWidth="7" />
         <circle cx="40" cy="40" r={r} fill="none" stroke="var(--hairline)"
           strokeWidth="1" />
         {v !== null && pct > 0 && (showMarker ? (
           <>
             {/* Burn segment: whole 0..pct arc dimmer blue first, then
                 0..marker in the normal color on top (zero gap). */}
-            <circle className="circle-dial-burn-arc" cx="40" cy="40" r={r}
+            <circle className="circle-dial-burn-arc circle-dial-fill" cx="40" cy="40" r={r}
               fill="none" stroke="#235f78" strokeWidth="7"
               strokeLinecap="round" strokeDasharray={arcDash(pct)}
               transform="rotate(-90 40 40)" />
             {marker !== null && marker > 0 && (
-              <circle cx="40" cy="40" r={r} fill="none" stroke={color}
+              <circle className="circle-dial-fill" cx="40" cy="40" r={r} fill="none" stroke={color}
                 strokeWidth="7" strokeLinecap="round"
                 strokeDasharray={arcDash(marker)}
                 transform="rotate(-90 40 40)" />
             )}
           </>
         ) : (
-          <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="7"
-            strokeLinecap="round" strokeDasharray={arcDash(pct)}
+          <circle className="circle-dial-fill" cx="40" cy="40" r={r} fill="none" stroke={color}
+            strokeWidth="7" strokeLinecap="round" strokeDasharray={arcDash(pct)}
             transform="rotate(-90 40 40)" />
         ))}
+        <circle className="meter-seg-mask" cx="40" cy="40" r={r} fill="none"
+          strokeWidth="8.2" transform="rotate(-90 40 40)" />
         {showMarker && marker !== null && (() => {
           // Crisp radial arrival tick, distinct from the leading tip.
           const rad = ((-90 + 3.6 * marker) * Math.PI) / 180;
@@ -294,13 +313,34 @@ export function EnvArcGauge({ label, value, unit, min, max, decimals = 0, crit =
     <div className="env-arc-gauge" role="img"
       aria-label={`${label} ${v === null ? '--' : `${v.toFixed(decimals)} ${unit}`}`}>
       <svg className="env-arc-svg" viewBox="0 0 84 58" aria-hidden="true">
-        <path d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`} fill="none"
+        <path className="meter-outer-ring" d="M 3.5 46 A 38.5 38.5 0 0 1 80.5 46" fill="none"
+          stroke="var(--hairline)" strokeWidth="0.75" />
+        <path className="meter-inner-ring" d="M 15 46 A 27 27 0 0 1 69 46" fill="none"
+          stroke="var(--hairline)" strokeWidth="0.75" />
+        <g className="meter-ticks">
+          {Array.from({ length: 9 }, (_, i) => {
+            const rad = (Math.PI * i) / 8;
+            const major = i % 4 === 0;
+            const r1 = major ? 24.5 : 25.8;
+            const r2 = 28.5;
+            const ux = -Math.cos(rad);
+            const uy = -Math.sin(rad);
+            return (
+              <line key={i} className={major ? 'meter-tick-major' : 'meter-tick-minor'}
+                x1={42 + r1 * ux} y1={46 + r1 * uy}
+                x2={42 + r2 * ux} y2={46 + r2 * uy} />
+            );
+          })}
+        </g>
+        <path className="env-arc-track" d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`} fill="none"
           stroke="var(--surface-recessed)" strokeWidth="7" strokeLinecap="round" />
         {v !== null && ratio > 0 && (
-          <path d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`} fill="none"
+          <path className="env-arc-fill" d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`} fill="none"
             stroke={color} strokeWidth="7" strokeLinecap="round"
             strokeDasharray={`${arcLength * ratio} ${arcLength}`} />
         )}
+        <path className="meter-seg-mask" d={`M ${42 - r} 46 A ${r} ${r} 0 0 1 ${42 + r} 46`}
+          fill="none" strokeWidth="8.2" />
         {ratio > 0 && (() => {
           // White radial tip bar across the semicircle's leading edge.
           const rad = Math.PI * ratio;

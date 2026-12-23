@@ -4,7 +4,8 @@ import { parseShardDisplay, shardChipLabel } from '../../shared/shard';
 import { Bookmark, Globe, History, Lock, MapPin, Minus, Rocket, Settings as SettingsIcon, SlidersHorizontal, Square, Unlock, User, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AppSettings, AppState, EMPTY_ACTIONS_STATE,
-  defaultSettings, emptySnapshot, isServerDegraded, isTelemetryGated, telemetryStandbyLabel,
+  defaultSettings, emptySnapshot, isServerDegraded, isTelemetryGated,
+  normalizeMfdTheme, telemetryStandbyLabel,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
 import { defaultUpdateStatus } from '../../shared/updater';
@@ -338,8 +339,13 @@ export function App() {
   const hasUpdate = state.updater.state === 'available'
     || state.updater.state === 'needs-dependency-confirm';
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
+  const activeTheme = normalizeMfdTheme(state.settings.theme);
+  useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme;
+  }, [activeTheme]);
   return (
-    <div className={`mfd-root${fitPage ? ' fit-mode' : ''}${guideOpen ? ' onboarding-active' : ''}`}>
+    <div className={`mfd-root${fitPage ? ' fit-mode' : ''}${guideOpen ? ' onboarding-active' : ''}`}
+      data-theme={activeTheme}>
       <MfdTooltipLayer />
       <header className="topbar">
         <div className="brand">
@@ -414,12 +420,6 @@ export function App() {
             </span>
           );
         })()}
-        {snap.crimeStat !== null && snap.crimeStat > 0 && (
-          <span className="status-chip crimestat-chip"
-            title={`CrimeStat ${snap.crimeStat}${snap.locationInfo?.jurisdiction ? ` · 管轄：${snap.locationInfo.jurisdiction}` : ''}`}>
-            <b>CS {snap.crimeStat}</b>
-          </span>
-        )}
         {(() => {
           // Always-visible server status light (TASK-010N): dim/off
           // when no debug metrics, green nominal, amber degraded,
@@ -542,6 +542,12 @@ export function App() {
         <nav className="tabs">
           <span className="tabs-left">{tabs.slice(0, 4).map(tabButton)}</span>
           <span className="tabs-right">
+            {snap.crimeStat !== null && snap.crimeStat > 0 && (
+              <span className="status-chip crimestat-chip"
+                title={`CrimeStat ${snap.crimeStat}${snap.locationInfo?.jurisdiction ? ` · 管轄：${snap.locationInfo.jurisdiction}` : ''}`}>
+                <b>CS {snap.crimeStat}</b>
+              </span>
+            )}
             <span className="topbar-auec"
               title={snap.walletAuec === null
                 ? 'aUEC --'

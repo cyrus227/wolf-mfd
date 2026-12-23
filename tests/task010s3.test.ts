@@ -229,7 +229,7 @@ describe('TASK-010S3 onboarding 5 steps', () => {
     const html = renderToStaticMarkup(React.createElement(SettingsView, {
       state, update: () => undefined,
     }));
-    expect(html.match(/<section class="panel"/g)).toHaveLength(6);
+    expect(html.match(/<section class="panel"/g)).toHaveLength(7);
     expect(html).not.toContain('aria-expanded="true"');
     expect(html).toContain('data-tour="panel-connection"');
     expect(html).toContain('data-tour="panel-voice"');

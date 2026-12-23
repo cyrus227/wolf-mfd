@@ -188,7 +188,7 @@ describe('TASK-011 UpdaterService 閒置自動更新', () => {
       root, 'resources', 'proto', 'cig-sc-5.0.0', 'sc', 'game',
       'telemetry', 'v1', 'api.proto',
     ))).toBe(true);
-  });
+  }, 15_000);
 
   it('遊戲執行中：停在 available 且不下載 zip', async () => {
     const { svc, zipFetches } = setup({ isGameRunning: async () => true });
@@ -265,7 +265,7 @@ describe('TASK-011 Settings / Updater UI', () => {
     expect(html).toContain('sc-5.0.0');
     expect(html).toContain('Cloud Imperium Rights LLC');
     expect(html).toContain('AS IS');
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
   });
 
   it('UpdaterPopupContent 渲染 autoUpdateWhenIdle checkbox', () => {

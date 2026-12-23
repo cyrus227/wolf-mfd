@@ -10,3 +10,4 @@ export * from './types/recorder';
 export * from './types/bridge';
 export * from './types/appState';
 export * from './types/actions';
+export * from './themes';

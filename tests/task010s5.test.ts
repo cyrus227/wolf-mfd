@@ -295,9 +295,9 @@ describe('TASK-010S5 SettingsView QT controls', () => {
     }),
   );
 
-  it('6 panels preserved; QT controls in window panel', () => {
+  it('7 panels preserved; QT controls in window panel', () => {
     const html = renderSettings(settingsState());
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
     expect(html).toContain('QT 疊加層自訂');
     expect(html).toContain('調整 QT 位置（主螢幕拖曳）');
     expect(html).toContain('重設 QT 預設值');

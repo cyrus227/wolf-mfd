@@ -151,8 +151,15 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
+      const cs = getComputedStyle(canvas);
+      const gridColor = cs.getPropertyValue('--ecg-grid').trim() || 'rgba(255, 255, 255, 0.06)';
+      const nominalColor = cs.getPropertyValue('--ecg-nominal').trim() || ecgBpmColor(bpmRef.current);
+      const warnColor = cs.getPropertyValue('--warn').trim() || '#f5a524';
+      const critColor = cs.getPropertyValue('--crit').trim() || '#e5484d';
+      const dotCoreColor = cs.getPropertyValue('--ecg-dot').trim() || '#ffffff';
+
       // faint medical grid
-      ctx.strokeStyle = 'rgba(56, 232, 255, 0.06)';
+      ctx.strokeStyle = gridColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let gx = 0; gx <= w; gx += 16) { ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, h); }
@@ -160,9 +167,15 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       ctx.stroke();
 
       const mid = h * 0.62, amp = h * 0.52;
-      const color = ecgBpmColor(bpmRef.current);
+      const bpmNow = bpmRef.current;
+      const color = bpmNow !== null && bpmNow >= 160
+        ? critColor
+        : bpmNow !== null && bpmNow >= 90
+          ? warnColor
+          : nominalColor;
       const gapPx = Math.max(8, Math.round(w * 0.11)); // cursor 前方 erase gap
 
+      const trailLen = Math.max(1, w - gapPx);
       ctx.lineWidth = 2;
       ctx.lineCap = 'round';
       for (let x = 0; x < w; x++) {
@@ -170,8 +183,10 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
         const ahead = (x - prevCol + w) % w;
         if (!staticFrame && ahead > 0 && ahead <= gapPx) continue; // erase gap：不畫
         const behind = (prevCol - x + w) % w;
-        const alpha = staticFrame ? 1 : 0.28 + 0.72 * (1 - behind / w);
-        ctx.strokeStyle = hexAlpha(color, alpha);
+        const age = Math.min(1, behind / trailLen);
+        const alpha = staticFrame ? 1 : Math.pow(1 - age, 1.8);
+        if (alpha <= 0.01) continue;
+        ctx.strokeStyle = color.startsWith('#') && color.length === 7 ? hexAlpha(color, alpha) : color;
         ctx.beginPath();
         ctx.moveTo(x + 0.5, mid - bufMax[x] * amp);
         ctx.lineTo(x + 0.5, mid - bufMin[x] * amp + 0.5);
@@ -181,8 +196,8 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       // bright leading dot
       const dotY = mid - lastDotVal * amp;
       ctx.save();
-      ctx.shadowColor = color; ctx.shadowBlur = 10;
-      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = color; ctx.shadowBlur = 8;
+      ctx.fillStyle = dotCoreColor;
       ctx.beginPath();
       ctx.arc(prevCol + 0.5, dotY, 3, 0, Math.PI * 2);
       ctx.fill();

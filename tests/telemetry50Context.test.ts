@@ -444,7 +444,7 @@ describe('simulator fixtures + settings invariants', () => {
     const html = renderToStaticMarkup(
       React.createElement(SettingsView, { state, update: () => undefined }),
     );
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
     const settings = defaultSettings();
     expect(settings.cueDefaultsVersion).toBe(4);
     expect(settings.cueEnabled['armistice_left']).toBe(false);

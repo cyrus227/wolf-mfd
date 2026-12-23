@@ -770,8 +770,8 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 30;
   min-width: 100%; display: flex; flex-direction: column; gap: 2px;
   background: var(--surface-elevated);
-  border: 1px solid var(--hairline-strong); border-radius: 2px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); padding: 4px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-ctrl, 2px);
+  box-shadow: var(--tooltip-shadow, 0 8px 24px rgba(0, 0, 0, 0.55)); padding: 4px;
 }
 .label-combobox-option {
   background: var(--surface-panel); color: var(--text-primary);
@@ -2792,4 +2792,1160 @@ button.bb-btn.btn-unsupported:disabled,
 @media (prefers-reduced-motion: reduce) {
   .overlay-qt-dest-lingering { animation: none; }
   .overlay-qt-done { transition: none; }
+}
+
+/* =====================================================================
+   UN-SLOP MULTI-THEME DESIGN SYSTEM
+   Single registry: src/shared/themes.ts
+   Default: instrument (Braun / Leica)
+   Options: pitwall (Motorsport), tactical (Field Manual), daylight (Light)
+   Note: Overlay (.overlay-body / .overlay-qt) stays independent.
+   ===================================================================== */
+
+/* Shared theme tokens & slop removal across all 4 themes */
+:root[data-theme],
+.mfd-root[data-theme] {
+  --radius-panel: 6px;
+  --radius-ctrl: 5px;
+  --accent-ink: #ffffff;
+  --ecg-grid: rgba(255, 255, 255, 0.05);
+  --ecg-nominal: var(--ok);
+  --ecg-dot: #ffffff;
+  --tooltip-bg: rgba(20, 22, 27, 0.96);
+  --tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --backdrop-bg: rgba(7, 9, 12, 0.62);
+  --hatch-stripe: rgba(160, 175, 195, 0.22);
+  --burn-arc: rgba(226, 230, 236, 0.24);
+  --meter-tip: #ffffff;
+  --meter-tip-border: #0a0c10;
+  --qt-marker: #f5f5f2;
+  --crit-soft: rgba(229, 72, 77, 0.14);
+  --crit-glow-shadow: rgba(229, 72, 77, 0.45);
+}
+
+/* Strip CRT scanline, radial cyan wash, and L-bracket corner reticles */
+.mfd-root[data-theme] {
+  background: var(--surface-base);
+  color: var(--text-primary);
+}
+.mfd-root[data-theme]::after {
+  display: none;
+}
+.mfd-root[data-theme] .panel {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+}
+.mfd-root[data-theme] .panel::before,
+.mfd-root[data-theme] .panel::after,
+.mfd-root[data-theme] .onboarding-card::before,
+.mfd-root[data-theme] .onboarding-card::after {
+  display: none;
+}
+.mfd-root[data-theme] .panel h2 {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.mfd-root[data-theme] .big-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.mfd-root[data-theme] .label {
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+.mfd-root[data-theme] .topbar {
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.mfd-root[data-theme] .status-chip {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+  color: var(--text-secondary);
+}
+.mfd-root[data-theme] .status-chip b {
+  color: var(--text-primary);
+}
+.mfd-root[data-theme] .tab-btn,
+.mfd-root[data-theme] .btn,
+.mfd-root[data-theme] .cockpit-mode-btn {
+  background: var(--surface-recessed);
+  color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.mfd-root[data-theme] .tab-btn:hover,
+.mfd-root[data-theme] .btn:hover:not(:disabled) {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--hairline-strong);
+}
+.mfd-root[data-theme] .tab-btn.active,
+.mfd-root[data-theme] .btn.primary {
+  background: var(--cyan);
+  color: var(--accent-ink);
+  border-color: var(--cyan);
+  font-weight: 700;
+}
+.mfd-root[data-theme] .tab-btn.active:hover,
+.mfd-root[data-theme] .btn.primary:hover {
+  color: var(--accent-ink);
+}
+.mfd-root[data-theme] select,
+.mfd-root[data-theme] input[type="text"],
+.mfd-root[data-theme] input[type="number"],
+.mfd-root[data-theme] .search-input {
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .setting-row,
+.mfd-root[data-theme] .timeline .ev,
+.mfd-root[data-theme] .history-events .ev,
+.mfd-root[data-theme] th,
+.mfd-root[data-theme] td {
+  border-bottom: 1px solid var(--hairline);
+}
+.mfd-root[data-theme] .bar {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .shield-face,
+.mfd-root[data-theme] .heading-tape,
+.mfd-root[data-theme] pre.guide {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .mfd-tooltip {
+  background: var(--tooltip-bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  box-shadow: var(--tooltip-shadow);
+  color: var(--text-primary);
+}
+.mfd-root[data-theme] .onboarding-overlay {
+  background: var(--backdrop-bg);
+}
+.mfd-root[data-theme] .onboarding-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--tooltip-shadow);
+}
+.mfd-root[data-theme] .updater-popup {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  box-shadow: var(--tooltip-shadow);
+}
+.mfd-root[data-theme] .btn-unsupported:disabled,
+.mfd-root[data-theme] button.bb-btn.btn-unsupported:disabled {
+  background-color: var(--surface-recessed);
+  background-image: repeating-linear-gradient(
+    -45deg, transparent 0 5px, var(--hatch-stripe) 5px 8px
+  );
+}
+/* Phase 3: eliminate hardcoded cyan leaks & sharpen telemetry/alert scannability */
+.mfd-root[data-theme] .circle-dial-burn-arc {
+  stroke: var(--burn-arc);
+}
+.mfd-root[data-theme] .meter-tip {
+  stroke: var(--meter-tip);
+}
+.mfd-root[data-theme] .meter-tip-border,
+.mfd-root[data-theme] .circle-dial-marker-border {
+  stroke: var(--meter-tip-border);
+}
+.mfd-root[data-theme] .circle-dial-marker {
+  stroke: var(--qt-marker);
+}
+.mfd-root[data-theme] .panel-spotlight-active {
+  border-color: var(--cyan-line);
+  box-shadow: 0 0 0 1px var(--cyan-soft), 0 4px 18px var(--cyan-soft);
+}
+.mfd-root[data-theme] .panel-spotlight-dim {
+  opacity: 0.48;
+}
+.mfd-root[data-theme] .onboarding-highlight {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--cyan-soft);
+}
+.mfd-root[data-theme] .crit-glow {
+  color: var(--crit);
+  text-shadow: 0 0 10px var(--crit-glow-shadow);
+}
+.mfd-root[data-theme] .gpws {
+  border-radius: var(--radius-ctrl);
+  letter-spacing: 0.14em;
+}
+.mfd-root[data-theme] .crimestat-chip {
+  background: var(--crit-soft);
+  border-color: var(--crit);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .shield-face.face-weakest {
+  border-color: var(--warn);
+}
+.mfd-root[data-theme] .note code,
+.mfd-root[data-theme] code.inline {
+  color: var(--text-primary);
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+}
+.mfd-root[data-theme] .data-table tbody tr:hover,
+.mfd-root[data-theme] .recorder-page .timeline .ev:hover {
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .debug-telemetry-row {
+  border-bottom-style: solid;
+}
+/* Narrow window (e.g. 480x540): keep row-1 clear of window controls,
+   while pulling row-2 right cluster (標記) and row-3 tabs flush-right. */
+@media (max-width: 560px) {
+  .mfd-root[data-theme] .topbar-right-cluster {
+    margin-right: -113px;
+  }
+  .mfd-root[data-theme] .topbar .tabs {
+    flex: 0 0 calc(100% + 113px);
+    max-width: none;
+    margin-right: -113px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   THEME 1 (DEFAULT): INSTRUMENT — 德系精密儀器 (Braun / Leica)
+   --------------------------------------------------------------------- */
+:root[data-theme="instrument"],
+.mfd-root[data-theme="instrument"] {
+  --surface-base: #111214;
+  --surface-panel: #181a1e;
+  --surface-recessed: #121417;
+  --surface-elevated: #22252b;
+  --cyan: #e2e6ec;
+  --cyan-soft: rgba(226, 230, 236, 0.12);
+  --cyan-line: rgba(226, 230, 236, 0.42);
+  --accent-ink: #111214;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f2;
+  --text-secondary: #92969f;
+  --text-dim: #5c6069;
+  --ok: #30a46c;
+  --warn: #f5a524;
+  --crit: #e5484d;
+  --cold: #60a5fa;
+  --cold-crit: #3b82f6;
+  --radius-panel: 6px;
+  --radius-ctrl: 5px;
+  --ecg-grid: rgba(255, 255, 255, 0.05);
+  --ecg-nominal: #30a46c;
+  --ecg-dot: #ffffff;
+}
+.mfd-root[data-theme="instrument"] .panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.mfd-root[data-theme="instrument"] .conn-dot.ok {
+  background: var(--ok);
+  box-shadow: 0 0 6px var(--ok);
+}
+.mfd-root[data-theme="instrument"] .status-chip.ok b,
+.mfd-root[data-theme="instrument"] .gpws.ok,
+.mfd-root[data-theme="instrument"] .pos {
+  color: var(--ok);
+}
+.mfd-root[data-theme="instrument"] .tab-btn.active {
+  background: #f5f5f2;
+  color: #111214;
+  border-color: #f5f5f2;
+}
+.mfd-root[data-theme="instrument"] .tab-btn.active:hover {
+  color: #111214;
+}
+.mfd-root[data-theme="instrument"] .bb-btn,
+.mfd-root[data-theme="instrument"] .control-btn {
+  background: linear-gradient(180deg, #23262c 0%, #1a1d22 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 3px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+}
+.mfd-root[data-theme="instrument"] .bb-btn:hover:not(:disabled),
+.mfd-root[data-theme="instrument"] .control-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2a2e36 0%, #20232a 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.mfd-root[data-theme="instrument"] .action-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.mfd-root[data-theme="instrument"] .bar {
+  height: 6px;
+  border-radius: 999px;
+}
+.mfd-root[data-theme="instrument"] .bar > div {
+  background: var(--cyan);
+  border-radius: 999px;
+}
+.mfd-root[data-theme="instrument"] .bar.warn > div { background: var(--warn); }
+.mfd-root[data-theme="instrument"] .bar.crit > div { background: var(--crit); }
+
+/* ---------------------------------------------------------------------
+   THEME 2: PITWALL — 賽車遙測儀表 (F1 / GT3 Motorsport)
+   --------------------------------------------------------------------- */
+:root[data-theme="pitwall"],
+.mfd-root[data-theme="pitwall"] {
+  --surface-base: #050608;
+  --surface-panel: #0d0f13;
+  --surface-recessed: #08090c;
+  --surface-elevated: #161920;
+  --cyan: #a3e635;
+  --cyan-soft: rgba(163, 230, 53, 0.14);
+  --cyan-line: rgba(163, 230, 53, 0.52);
+  --accent-ink: #050608;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #ffffff;
+  --text-secondary: #8a92a0;
+  --text-dim: #4c5360;
+  --ok: #a3e635;
+  --warn: #facc15;
+  --crit: #ff2e4c;
+  --cold: #38bdf8;
+  --cold-crit: #3b82f6;
+  --radius-panel: 3px;
+  --radius-ctrl: 2px;
+  --ecg-grid: rgba(255, 255, 255, 0.06);
+  --ecg-nominal: #a3e635;
+  --ecg-dot: #ffffff;
+  --burn-arc: rgba(163, 230, 53, 0.24);
+  --crit-soft: rgba(255, 46, 76, 0.16);
+  --crit-glow-shadow: rgba(255, 46, 76, 0.50);
+}
+.mfd-root[data-theme="pitwall"] .qt-destination,
+.mfd-root[data-theme="pitwall"] .qt-dest-val {
+  color: #e879f9;
+}
+.mfd-root[data-theme="pitwall"] .bb-btn,
+.mfd-root[data-theme="pitwall"] .control-btn {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+   THEME 3: TACTICAL — 工業儀表銘牌 (Tactical Field Manual)
+   --------------------------------------------------------------------- */
+:root[data-theme="tactical"],
+.mfd-root[data-theme="tactical"] {
+  --surface-base: #0e100e;
+  --surface-panel: #151815;
+  --surface-recessed: #101210;
+  --surface-elevated: #1d211d;
+  --cyan: #4ade80;
+  --cyan-soft: rgba(74, 222, 128, 0.14);
+  --cyan-line: rgba(74, 222, 128, 0.50);
+  --accent-ink: #0e100e;
+  --hairline: rgba(226, 232, 220, 0.13);
+  --hairline-strong: rgba(226, 232, 220, 0.28);
+  --text-primary: #eceae2;
+  --text-secondary: #9ba396;
+  --text-dim: #636b5f;
+  --ok: #4ade80;
+  --warn: #facc15;
+  --crit: #ef4444;
+  --cold: #7dd3fc;
+  --cold-crit: #60a5fa;
+  --radius-panel: 2px;
+  --radius-ctrl: 2px;
+  --ecg-grid: rgba(226, 232, 220, 0.06);
+  --ecg-nominal: #4ade80;
+  --ecg-dot: #eceae2;
+  --burn-arc: rgba(74, 222, 128, 0.24);
+  --crit-soft: rgba(239, 68, 68, 0.16);
+  --crit-glow-shadow: rgba(239, 68, 68, 0.45);
+}
+.mfd-root[data-theme="tactical"] .panel {
+  border-color: var(--hairline-strong);
+}
+.mfd-root[data-theme="tactical"] .panel h2 {
+  display: inline-flex;
+  align-self: flex-start;
+  background: var(--text-primary);
+  color: #0e100e;
+  padding: 2px 8px;
+  border-radius: 1px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.mfd-root[data-theme="tactical"] .bar {
+  background: repeating-linear-gradient(
+    90deg, rgba(255, 255, 255, 0.08) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root[data-theme="tactical"] .bar > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--cyan) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root[data-theme="tactical"] .bar.warn > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--warn) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root[data-theme="tactical"] .bar.crit > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--crit) 0 10px, transparent 10px 13px
+  );
+}
+
+/* ---------------------------------------------------------------------
+   THEME 4: DAYLIGHT — 星艦白晝紙墨 (Daylight Aerospace)
+   --------------------------------------------------------------------- */
+:root[data-theme="daylight"],
+.mfd-root[data-theme="daylight"] {
+  --surface-base: #e5e8ee;
+  --surface-panel: #f4f6f9;
+  --surface-recessed: #e9edf3;
+  --surface-elevated: #ffffff;
+  --cyan: #1d4ed8;
+  --cyan-soft: rgba(29, 78, 216, 0.10);
+  --cyan-line: rgba(29, 78, 216, 0.40);
+  --accent-ink: #ffffff;
+  --hairline: rgba(15, 23, 42, 0.10);
+  --hairline-strong: rgba(15, 23, 42, 0.22);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-dim: #64748b;
+  --ok: #15803d;
+  --warn: #b45309;
+  --crit: #dc2626;
+  --cold: #0284c7;
+  --cold-crit: #1d4ed8;
+  --radius-panel: 4px;
+  --radius-ctrl: 4px;
+  --ecg-grid: rgba(15, 23, 42, 0.08);
+  --ecg-nominal: #1d4ed8;
+  --ecg-dot: #0f172a;
+  --tooltip-bg: rgba(255, 255, 255, 0.98);
+  --tooltip-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  --backdrop-bg: rgba(15, 23, 42, 0.38);
+  --hatch-stripe: rgba(15, 23, 42, 0.14);
+  --burn-arc: rgba(29, 78, 216, 0.22);
+  --meter-tip: #0f172a;
+  --meter-tip-border: #f4f6f9;
+  --qt-marker: #0f172a;
+  --crit-soft: rgba(220, 38, 38, 0.10);
+  --crit-glow-shadow: transparent;
+}
+.mfd-root[data-theme="daylight"] .panel {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.mfd-root[data-theme="daylight"] .brand-mark {
+  background: #0f172a;
+  padding: 2px;
+}
+.mfd-root[data-theme="daylight"] .bb-btn,
+.mfd-root[data-theme="daylight"] .control-btn {
+  background: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.mfd-root[data-theme="daylight"] .bb-btn:hover:not(:disabled),
+.mfd-root[data-theme="daylight"] .control-btn:hover:not(:disabled) {
+  background: #eef2ff;
+  border-color: var(--cyan-line);
+}
+.mfd-root[data-theme="daylight"] .crit-glow {
+  color: var(--crit);
+  text-shadow: none;
+  font-weight: 800;
+}
+.mfd-root[data-theme="daylight"] .crit-cold-glow {
+  color: var(--cold-crit);
+  text-shadow: none;
+  font-weight: 800;
+}
+.mfd-root[data-theme="daylight"] .bar-tip,
+.mfd-root[data-theme="daylight"] .hull-vbar-tip {
+  background: #0f172a;
+  box-shadow: 0 0 0 1px #ffffff;
+}
+.mfd-root[data-theme="daylight"] .gpws.caution {
+  color: #ffffff;
+  background: var(--warn);
+}
+
+/* ---------------------------------------------------------------------
+   PER-THEME ENGINEERED METER STYLES (CircleDial / EnvArc / Shield / Hull)
+   --------------------------------------------------------------------- */
+.meter-tick-major {
+  stroke: var(--hairline-strong);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.meter-tick-minor {
+  stroke: var(--hairline);
+  stroke-width: 0.75;
+  stroke-linecap: round;
+}
+.meter-seg-mask {
+  display: none;
+  pointer-events: none;
+}
+.shield-reticle-inner {
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
+}
+.mfd-root[data-theme] .bar,
+.mfd-root[data-theme] .hull-vbar-track {
+  position: relative;
+}
+.mfd-root[data-theme] .hull-vbar-track {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* 1. INSTRUMENT — 德系精密機械錶盤 (Braun / Leica) */
+.mfd-root[data-theme="instrument"] .meter-outer-ring,
+.mfd-root[data-theme="instrument"] .shield-bezel-outer {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+.mfd-root[data-theme="instrument"] .meter-inner-ring {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 1.5 2.5;
+}
+.mfd-root[data-theme="instrument"] .meter-tick-major {
+  stroke: rgba(245, 245, 242, 0.42);
+  stroke-width: 1.25;
+}
+.mfd-root[data-theme="instrument"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(17, 18, 20, 0.55) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(17, 18, 20, 0.65) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(17, 18, 20, 0.55) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root[data-theme="instrument"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 24.5%, rgba(255, 255, 255, 0.16) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(255, 255, 255, 0.24) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(255, 255, 255, 0.16) 74.5% 75.5%, transparent 75.5%
+  );
+}
+
+/* 2. PITWALL — 賽車 24 段 LED 轉速環 (F1 / GT3) */
+.mfd-root[data-theme="pitwall"] .circle-dial-fill,
+.mfd-root[data-theme="pitwall"] .env-arc-fill,
+.mfd-root[data-theme="pitwall"] .env-arc-track,
+.mfd-root[data-theme="pitwall"] .shield-arc-fill,
+.mfd-root[data-theme="pitwall"] .shield-arc-track {
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="pitwall"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 1.8 7.1;
+}
+.mfd-root[data-theme="pitwall"] .meter-outer-ring,
+.mfd-root[data-theme="pitwall"] .shield-bezel-outer {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+.mfd-root[data-theme="pitwall"] .meter-tick-major {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.4;
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="pitwall"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1.5px),
+    var(--surface-panel) calc(10% - 1.5px) 10%
+  );
+}
+.mfd-root[data-theme="pitwall"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 calc(10% - 2px),
+    var(--surface-panel) calc(10% - 2px) 10%
+  );
+}
+
+/* 3. TACTICAL — 軍規 16 格硬派刻度與瞄準外框 (Field Manual) */
+.mfd-root[data-theme="tactical"] .circle-dial-fill,
+.mfd-root[data-theme="tactical"] .env-arc-fill,
+.mfd-root[data-theme="tactical"] .env-arc-track,
+.mfd-root[data-theme="tactical"] .shield-arc-fill,
+.mfd-root[data-theme="tactical"] .shield-arc-track {
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="tactical"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 2.6 10.75;
+}
+.mfd-root[data-theme="tactical"] .meter-outer-ring,
+.mfd-root[data-theme="tactical"] .shield-bezel-outer {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+}
+.mfd-root[data-theme="tactical"] .shield-reticle-inner {
+  stroke: var(--hairline-strong);
+  stroke-dasharray: 6 4;
+}
+.mfd-root[data-theme="tactical"] .meter-tick-major {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="tactical"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 7px,
+    var(--surface-panel) 7px 10px
+  );
+}
+
+/* 4. DAYLIGHT — 航太工程圖紙精密刻度 (Daylight Aerospace) */
+.mfd-root[data-theme="daylight"] .meter-outer-ring,
+.mfd-root[data-theme="daylight"] .shield-bezel-outer {
+  stroke: rgba(15, 23, 42, 0.24);
+  stroke-width: 0.9;
+}
+.mfd-root[data-theme="daylight"] .meter-inner-ring {
+  stroke: rgba(15, 23, 42, 0.16);
+}
+.mfd-root[data-theme="daylight"] .meter-tick-major {
+  stroke: rgba(15, 23, 42, 0.50);
+  stroke-width: 1.25;
+}
+.mfd-root[data-theme="daylight"] .meter-tick-minor {
+  stroke: rgba(15, 23, 42, 0.24);
+}
+.mfd-root[data-theme="daylight"] .hull-vbar-track {
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.10);
+}
+.mfd-root[data-theme="daylight"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(15, 23, 42, 0.22) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(15, 23, 42, 0.34) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(15, 23, 42, 0.22) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root[data-theme="daylight"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 24.5%, rgba(15, 23, 42, 0.22) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(15, 23, 42, 0.32) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(15, 23, 42, 0.22) 74.5% 75.5%, transparent 75.5%
+  );
+}
+
+/* ---------------------------------------------------------------------
+   SETTINGS THEME PICKER GRID
+   --------------------------------------------------------------------- */
+.settings-page .setting-row.theme-picker-row {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+  border-bottom: none;
+  padding: 2px 0;
+}
+.settings-page .setting-row.theme-picker-row label,
+.theme-preview-header > label {
+  flex: 0 0 auto;
+}
+.theme-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.theme-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.theme-preview-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.theme-preview-status.dirty {
+  color: var(--warn);
+  font-weight: 600;
+}
+.mfd-root.theme-preview-stage {
+  display: block;
+  height: fit-content;
+  min-height: 0;
+  flex: 0 0 auto;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-panel);
+}
+.theme-preview-topbar {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+  flex-wrap: wrap;
+}
+.theme-preview-brand {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+  margin-right: 2px;
+}
+.theme-preview-topbar .status-chip {
+  padding: 1px 6px;
+  font-size: 10px;
+}
+.theme-preview-topbar .topbar-auec {
+  margin-left: auto;
+  font-size: 11px;
+  padding-left: 0;
+}
+.theme-preview-tab {
+  padding: 2px 8px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.theme-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.theme-preview-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.theme-preview-stage[data-theme="instrument"] .theme-preview-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.theme-preview-stage[data-theme="tactical"] .theme-preview-card {
+  border-color: var(--hairline-strong);
+}
+.theme-preview-stage[data-theme="daylight"] .theme-preview-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.theme-preview-card h2 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.theme-preview-stage[data-theme="tactical"] .theme-preview-card h2 {
+  display: inline-flex;
+  align-self: flex-start;
+  background: var(--text-primary);
+  color: #0e100e;
+  padding: 2px 7px;
+  border-radius: 1px;
+  font-weight: 800;
+}
+/* Isolate nested Mini MFD preview from outer active theme's descendant rules */
+.mfd-root .theme-preview-stage .bar {
+  height: 10px;
+  border-radius: var(--radius-ctrl);
+  background: var(--surface-recessed);
+}
+.mfd-root .theme-preview-stage .bar > div {
+  background-color: var(--cyan);
+  background-image: none;
+  border-radius: 0;
+}
+.mfd-root .theme-preview-stage .bar.warn > div {
+  background-color: var(--warn);
+  background-image: none;
+}
+.mfd-root .theme-preview-stage .bar.crit > div {
+  background-color: var(--crit);
+  background-image: none;
+}
+.mfd-root .theme-preview-stage .bar::after {
+  content: none;
+  background: none;
+}
+.mfd-root .theme-preview-stage .circle-dial-fill {
+  stroke-linecap: round;
+}
+.mfd-root .theme-preview-stage .meter-seg-mask {
+  display: none;
+}
+.mfd-root .theme-preview-stage .meter-outer-ring {
+  stroke: var(--hairline);
+  stroke-width: 0.75;
+  stroke-dasharray: none;
+}
+.mfd-root .theme-preview-stage .meter-inner-ring {
+  stroke: var(--hairline);
+  stroke-dasharray: none;
+}
+.mfd-root .theme-preview-stage .meter-tick-major {
+  stroke: var(--hairline-strong);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.mfd-root .theme-preview-stage .bb-btn {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.mfd-root .theme-preview-stage .bb-btn.on {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.mfd-root .theme-preview-stage .action-led {
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+}
+.mfd-root .theme-preview-stage .bar-tip {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #000000;
+}
+.mfd-root .theme-preview-stage .crit-glow {
+  color: var(--crit);
+  text-shadow: 0 0 10px var(--crit-glow-shadow);
+}
+/* Re-apply each preview theme cleanly at (0,3,0) specificity */
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bar {
+  height: 6px;
+  border-radius: 999px;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bar > div {
+  border-radius: 999px;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(17, 18, 20, 0.55) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(17, 18, 20, 0.65) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(17, 18, 20, 0.55) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .meter-outer-ring {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .meter-inner-ring {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 1.5 2.5;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .meter-tick-major {
+  stroke: rgba(245, 245, 242, 0.42);
+  stroke-width: 1.25;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bb-btn {
+  background: linear-gradient(180deg, #23262c 0%, #1a1d22 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 3px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .action-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .circle-dial-fill {
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 1.8 7.1;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .meter-outer-ring {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .meter-tick-major {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.4;
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1.5px),
+    var(--surface-panel) calc(10% - 1.5px) 10%
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .circle-dial-fill {
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 2.6 10.75;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .meter-outer-ring {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .meter-tick-major {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar {
+  background: repeating-linear-gradient(
+    90deg, rgba(255, 255, 255, 0.08) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--cyan) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar.warn > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--warn) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar.crit > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--crit) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .meter-outer-ring {
+  stroke: rgba(15, 23, 42, 0.24);
+  stroke-width: 0.9;
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .meter-inner-ring {
+  stroke: rgba(15, 23, 42, 0.16);
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .meter-tick-major {
+  stroke: rgba(15, 23, 42, 0.50);
+  stroke-width: 1.25;
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(15, 23, 42, 0.22) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(15, 23, 42, 0.34) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(15, 23, 42, 0.22) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .bb-btn {
+  background: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .bar-tip {
+  background: #0f172a;
+  box-shadow: 0 0 0 1px #ffffff;
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .crit-glow {
+  text-shadow: none;
+  font-weight: 800;
+}
+.theme-preview-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.theme-preview-speed {
+  font-size: 20px;
+  line-height: 1;
+}
+.theme-preview-speed small {
+  font-size: 10px;
+}
+.theme-preview-dials {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+}
+.theme-preview-dials .circle-dial {
+  width: 72px;
+  height: 72px;
+}
+.theme-preview-bars .value-row {
+  padding: 1px 0;
+  border-bottom: none;
+  font-size: 11px;
+}
+.theme-preview-bars .bar {
+  margin: 2px 0 6px;
+}
+.theme-preview-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: auto;
+}
+.theme-preview-btns .bb-btn {
+  padding: 5px 6px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.theme-card-applied {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ok);
+  border: 1px solid var(--ok);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.theme-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  font-family: var(--font-ui);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.theme-card:hover {
+  background: var(--surface-elevated);
+  border-color: var(--cyan-line);
+}
+.theme-card.active {
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.theme-card:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.theme-swatch {
+  width: 12px;
+  height: 22px;
+  border-radius: 2px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+.theme-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.theme-card-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+.theme-card-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-card,
+  .mfd-root[data-theme] .tab-btn,
+  .mfd-root[data-theme] .btn {
+    transition: none;
+  }
 }

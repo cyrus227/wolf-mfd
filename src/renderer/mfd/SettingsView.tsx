@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AppSettings, AppState, MARK_MOMENT_HOTKEY_PRESETS, SIMULATOR_SCENARIOS,
-  SimulatorScenario, VOICE_CUES,
+  AppSettings, AppState, MARK_MOMENT_HOTKEY_PRESETS, MFD_THEMES, MfdThemeId,
+  SIMULATOR_SCENARIOS, SimulatorScenario, VOICE_CUES, normalizeMfdTheme,
 } from '../../shared/types';
+import { Bar, CircleDial } from './components';
 import { fuzzyMatch } from '../../shared/fuzzySearch';
 import {
   OVERLAY_QT_DEFAULTS, clampOverlayQtSettings,
@@ -14,10 +15,10 @@ import { ConnectionSection } from './settings/ConnectionSection';
 import { CollapsiblePanel } from './settings/CollapsiblePanel';
 import { HelpTip } from './settings/HelpTip';
 
-// TASK-010J2B: 6 panels (Debug + Simulator merged); updater lives in
-// the title-bar version badge popup.
+// 7 panels (Debug + Simulator merged, plus dedicated Theme panel);
+// updater lives in the title-bar version badge popup.
 export type SettingsPanelId =
-  | 'debug' | 'voice'
+  | 'debug' | 'theme' | 'voice'
   | 'thresholds' | 'shipData' | 'window' | 'connection';
 
 /**
@@ -29,6 +30,11 @@ export const SETTINGS_PANEL_KEYWORDS: Record<SettingsPanelId, string[]> = {
   debug: [
     'debug', 'simulator scenario', 'updater', 'update', 'version', 'export',
     '除錯', '模擬器', '模擬情境', '更新', '版本', '匯出除錯資訊',
+  ],
+  theme: [
+    'theme', 'appearance', 'style', 'skin', 'color',
+    'instrument', 'pitwall', 'tactical', 'daylight', 'light', 'dark',
+    '主題', '外觀', '外觀主題', '配色', '風格', '德系', '賽車', '工業', '白晝', '亮色', '暗色',
   ],
   voice: [
     'voice', 'audio', 'sound', 'volume', 'chime', 'mute', 'custom-audio',
@@ -77,11 +83,16 @@ export function SettingsView({
   const s = state.settings;
   const qt = clampOverlayQtSettings(s);
   const overlayEditMode = state.overlayEditMode === true;
-  // 6 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
+  const savedTheme = normalizeMfdTheme(s.theme);
+  const [previewTheme, setPreviewTheme] = useState<MfdThemeId>(savedTheme);
+  useEffect(() => { setPreviewTheme(savedTheme); }, [savedTheme]);
+  const themeDirty = previewTheme !== savedTheme;
+  // 7 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
   // 自動展開只在條件變化時觸發，使用者手動摺疊後不會被輪詢強制重開。
   const simulatorActive = s.simulatorScenario !== null;
   const [openPanels, setOpenPanels] = useState<Record<SettingsPanelId, boolean>>(() => ({
     debug: simulatorActive,
+    theme: false,
     voice: false,
     thresholds: false,
     shipData: false,
@@ -108,7 +119,7 @@ export function SettingsView({
     onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
   });
   const setAllPanels = (open: boolean) => setOpenPanels({
-    debug: open, voice: open,
+    debug: open, theme: open, voice: open,
     thresholds: open, shipData: open, window: open, connection: open,
   });
   return (
@@ -157,6 +168,103 @@ export function SettingsView({
           <p className="note">模擬啟用中：飛行紀錄頁顯示模擬事件按鈕；橋接 /api/state 與 /api/sessions 回空並標記 simulated。</p>
         )}
       </UpdaterDebugSection>
+      )}
+
+      {panelMatches('theme') && (
+      <CollapsiblePanel title="外觀主題 THEME" {...panel('theme')}>
+        <div className="setting-row theme-picker-row">
+          <div className="theme-preview-header">
+            <label>主題風格預覽 <HelpTip text="點選下方主題先在迷你 MFD 預覽效果，按下「套用主題」才會套用到整個視窗；主螢幕透明疊加層維持獨立高對比設定。" /></label>
+            <div className="theme-preview-actions">
+              <span className={`theme-preview-status${themeDirty ? ' dirty' : ''}`}>
+                {themeDirty ? '預覽中（尚未套用）' : '目前已套用'}
+              </span>
+              {themeDirty && (
+                <button type="button" className="btn"
+                  onClick={() => setPreviewTheme(savedTheme)}>
+                  還原
+                </button>
+              )}
+              <button type="button" className="btn primary"
+                disabled={!themeDirty}
+                onClick={() => update({ theme: previewTheme })}>
+                套用主題 Apply
+              </button>
+            </div>
+          </div>
+          <div className="mfd-root theme-preview-stage" data-theme={previewTheme}
+            aria-label="主題即時預覽">
+            <div className="theme-preview-topbar">
+              <span className="theme-preview-brand">WOLF MFD</span>
+              <span className="conn-dot ok" aria-hidden="true" />
+              <span className="status-chip"><b>SCM</b></span>
+              <span className="status-chip crimestat-chip"><b>CS 1</b></span>
+              <span className="topbar-auec">aUEC 1.25M</span>
+              <span className="tab-btn active theme-preview-tab">SHIP</span>
+            </div>
+            <div className="theme-preview-grid">
+              <div className="theme-preview-card">
+                <div className="theme-preview-card-head">
+                  <h2>FLIGHT / FUEL</h2>
+                  <span className="big-num theme-preview-speed">214<small> m/s</small></span>
+                </div>
+                <div className="theme-preview-dials">
+                  <CircleDial label="H2" value={86} warnBelow={25} critBelow={10} />
+                  <CircleDial label="QT" value={22} warnBelow={30} critBelow={10} />
+                </div>
+              </div>
+              <div className="theme-preview-card">
+                <h2>HULL / COCKPIT</h2>
+                <div className="theme-preview-bars">
+                  <div className="value-row"><span className="label">SHLD</span><b>92%</b></div>
+                  <Bar value={92} warnBelow={30} critBelow={15} />
+                  <div className="value-row"><span className="label">HULL</span><b className="crit-glow">18%</b></div>
+                  <Bar value={18} warnBelow={50} critBelow={25} />
+                </div>
+                <div className="theme-preview-btns">
+                  <span className="bb-btn on">
+                    <span className="action-btn-main">
+                      <span className="action-btn-label">GEAR</span>
+                      <span className="action-led led-on" aria-hidden="true" />
+                    </span>
+                  </span>
+                  <span className="bb-btn">
+                    <span className="action-btn-main">
+                      <span className="action-btn-label">VTOL</span>
+                      <span className="action-led" aria-hidden="true" />
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="theme-picker-grid" role="radiogroup" aria-label="外觀主題">
+            {MFD_THEMES.map((t) => {
+              const selected = previewTheme === t.id;
+              const applied = savedTheme === t.id;
+              return (
+                <button key={t.id} type="button" role="radio" aria-checked={selected}
+                  className={`theme-card${selected ? ' active' : ''}`}
+                  title={`${t.labelZh} — ${t.descZh}`}
+                  onClick={() => setPreviewTheme(t.id)}>
+                  <span className="theme-swatches" aria-hidden="true">
+                    {t.swatches.map((hex, idx) => (
+                      <span key={idx} className="theme-swatch" style={{ background: hex }} />
+                    ))}
+                  </span>
+                  <span className="theme-card-text">
+                    <span className="theme-card-name">
+                      {t.labelZh}
+                      {applied && <span className="theme-card-applied">使用中</span>}
+                    </span>
+                    <span className="theme-card-desc">{t.descZh}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </CollapsiblePanel>
       )}
 
       {panelMatches('voice') && (

@@ -252,6 +252,23 @@ function ShieldArcGauge({
   return (
     <div className="shield-arc-wrap">
       <svg className="shield-arc-svg" viewBox="6 6 168 168" role="img" aria-label={displayPct === null ? 'Shield N/A' : `Shield ${Math.round(displayPct)}%`}>
+        <circle className="shield-bezel-outer" cx={ARC_CX} cy={ARC_CY} r={76} fill="none"
+          stroke="var(--hairline)" strokeWidth="1" aria-hidden="true" />
+        <circle className="shield-reticle-inner" cx={ARC_CX} cy={ARC_CY} r={48} fill="none"
+          stroke="var(--hairline)" strokeWidth="1" aria-hidden="true" />
+        <g className="shield-ticks" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => {
+            const rad = ((-90 + i * 45) * Math.PI) / 180;
+            const major = i % 2 === 0;
+            const r1 = major ? 71 : 73;
+            const r2 = 77.5;
+            return (
+              <line key={i} className={major ? 'meter-tick-major' : 'meter-tick-minor'}
+                x1={ARC_CX + r1 * Math.cos(rad)} y1={ARC_CY + r1 * Math.sin(rad)}
+                x2={ARC_CX + r2 * Math.cos(rad)} y2={ARC_CY + r2 * Math.sin(rad)} />
+            );
+          })}
+        </g>
         {showRing ? (
           <g className="shield-arc-face">
             <title>{`${ringLabel} ${Math.round(ringValue)}%`}</title>
@@ -259,11 +276,11 @@ function ShieldArcGauge({
               stroke={shieldColor(ringValue, warnBelow, critBelow)}
               strokeOpacity={0.22} strokeWidth={ARC_STROKE} />
             {ringValue >= 99.5 ? (
-              <circle cx={ARC_CX} cy={ARC_CY} r={ARC_R} fill="none"
+              <circle className="shield-arc-fill" cx={ARC_CX} cy={ARC_CY} r={ARC_R} fill="none"
                 stroke={shieldColor(ringValue, warnBelow, critBelow)}
                 strokeWidth={ARC_STROKE} />
             ) : ringValue > 0 ? (
-              <path d={describeArc(-90, (360 * ringValue) / 100)} fill="none"
+              <path className="shield-arc-fill" d={describeArc(-90, (360 * ringValue) / 100)} fill="none"
                 stroke={shieldColor(ringValue, warnBelow, critBelow)}
                 strokeWidth={ARC_STROKE} strokeLinecap="round" />
             ) : null}
@@ -276,11 +293,11 @@ function ShieldArcGauge({
               return (
                 <g key={seg.key} className={`shield-arc-face${seg.weakest ? ' face-weakest' : ''}`}>
                   <title>{`${seg.label} ${Math.round(seg.value)}%`}</title>
-                  <path d={describeArc(seg.midDeg, seg.spanDeg)} fill="none"
+                  <path className="shield-arc-track" d={describeArc(seg.midDeg, seg.spanDeg)} fill="none"
                     stroke={color} strokeOpacity={0.24}
                     strokeWidth={ARC_STROKE} strokeLinecap="round" />
                   {seg.value > 0 && (
-                    <path d={describeArc(seg.midDeg, fillSpan)} fill="none"
+                    <path className="shield-arc-fill" d={describeArc(seg.midDeg, fillSpan)} fill="none"
                       stroke={color} strokeWidth={ARC_STROKE} strokeLinecap="round" />
                   )}
                 </g>

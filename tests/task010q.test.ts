@@ -105,7 +105,7 @@ describe('TASK-010Q Controls + Settings search UI', () => {
     expect(html).not.toContain('找不到符合的控制項目');
   });
 
-  it('SettingsView: search input + 使用引導, 6 panels when query empty', () => {
+  it('SettingsView: search input + 使用引導, 7 panels when query empty', () => {
     const html = render(React.createElement(SettingsView, {
       state: makeState(), update: () => undefined,
     }));
@@ -114,13 +114,13 @@ describe('TASK-010Q Controls + Settings search UI', () => {
     expect(html).toContain('使用引導');
     expect(html).toContain('全部展開');
     expect(html).toContain('全部摺疊');
-    expect(html.match(/class="panel"/g)).toHaveLength(6);
+    expect(html.match(/class="panel"/g)).toHaveLength(7);
     expect(html).not.toContain('找不到符合的設定項目');
   });
 
-  it('SETTINGS_PANEL_KEYWORDS covers all 6 panels EN + ZH + voice cues', () => {
+  it('SETTINGS_PANEL_KEYWORDS covers all 7 panels EN + ZH + voice cues', () => {
     expect(Object.keys(SETTINGS_PANEL_KEYWORDS).sort()).toEqual([
-      'connection', 'debug', 'shipData', 'thresholds', 'voice', 'window',
+      'connection', 'debug', 'shipData', 'theme', 'thresholds', 'voice', 'window',
     ]);
     for (const keywords of Object.values(SETTINGS_PANEL_KEYWORDS)) {
       expect(keywords.some((k) => /[a-z]/i.test(k))).toBe(true);
