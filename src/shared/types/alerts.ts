@@ -5,8 +5,8 @@ import type { Nullable } from './common';
 export type VoiceCueKey =
   | 'systems_online' | 'telemetry_connected' | 'telemetry_lost'
   | 'shields_low' | 'shields_critical' | 'shields_restored' | 'hull_critical' | 'fuel_low' | 'quantum_fuel_low'
-  | 'pull_up' | 'terrain' | 'sink_rate' | 'high_g' | 'missile_lock'
-  | 'braking_margin_low' | 'brake_now'
+  | 'terrain' | 'sink_rate' | 'high_g' | 'missile_lock'
+  | 'braking_margin_low'
   | 'landing_gear_deployed' | 'landing_gear_retracted' | 'vtol_engaged' | 'vtol_disengaged'
   | 'mode_scm' | 'mode_nav' | 'quantum_ready' | 'quantum_active'
   | 'oxygen_low' | 'oxygen_critical' | 'hydration_low' | 'nutrition_low'
@@ -27,8 +27,8 @@ export const GAME_DUPLICATED_CUES: ReadonlySet<VoiceCueKey> = new Set([
 
 /** 下降／進場啟發式 cue（TASK-010P）：推斷可能誤報，預設關閉，設定頁標示 Experimental。 */
 export const EXPERIMENTAL_CUES: ReadonlySet<VoiceCueKey> = new Set([
-  'pull_up', 'terrain', 'sink_rate',
-  'braking_margin_low', 'brake_now', 'deploy_landing_gear',
+  'terrain', 'sink_rate',
+  'braking_margin_low', 'deploy_landing_gear',
 ]);
 
 /** 預設關閉的 cue：遊戲已播報者 + high_g + player_death + EXPERIMENTAL_CUES（設定頁可手動開啟）。 */
@@ -81,11 +81,9 @@ export const VOICE_CUES: VoiceCueMeta[] = [
   { key: 'quantum_fuel_low', labelZh: 'QT 燃料不足', categoryZh: '飛船警報', speechEn: 'Quantum fuel low.' },
   { key: 'missile_lock', labelZh: '飛彈鎖定', categoryZh: '飛船警報', speechEn: 'Missile lock.' },
   { key: 'high_g', labelZh: '高 G 力', categoryZh: '飛船警報', speechEn: 'High G warning.' },
-  { key: 'pull_up', labelZh: 'GPWS 拉起', categoryZh: 'GPWS 近地', speechEn: 'Pull up. Pull up.' },
   { key: 'terrain', labelZh: 'GPWS 地形', categoryZh: 'GPWS 近地', speechEn: 'Terrain. Terrain.' },
   { key: 'sink_rate', labelZh: '下墜率過高', categoryZh: 'GPWS 近地', speechEn: 'Sink rate.' },
   { key: 'braking_margin_low', labelZh: '煞車餘裕不足', categoryZh: 'GPWS 近地', speechEn: 'Braking margin low.' },
-  { key: 'brake_now', labelZh: '立即煞車', categoryZh: 'GPWS 近地', speechEn: 'Brake now.' },
   { key: 'landing_gear_deployed', labelZh: '起落架放下', categoryZh: '座艙狀態回報', speechEn: 'Landing gear deployed.' },
   { key: 'landing_gear_retracted', labelZh: '起落架收起', categoryZh: '座艙狀態回報', speechEn: 'Landing gear retracted.' },
   { key: 'vtol_engaged', labelZh: 'VTOL 啟用', categoryZh: '座艙狀態回報', speechEn: 'Vee-tol engaged.' },

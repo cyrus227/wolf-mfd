@@ -95,11 +95,11 @@ describe('voice list counts and MD/CSV parity', () => {
     expect(mainFiles.size).toBe(68);
   });
 
-  it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 26 entries in order', () => {
-    expect(optionalMd).toHaveLength(26);
-    expect(optionalCsv).toHaveLength(26);
+  it('VOICE_LIST_OPTIONAL.md and .csv both parse to the same 24 entries in order', () => {
+    expect(optionalMd).toHaveLength(24);
+    expect(optionalCsv).toHaveLength(24);
     expect(optionalCsv.map(({ file, text }) => ({ file, text }))).toEqual(optionalMd);
-    expect(optionalFiles.size).toBe(26);
+    expect(optionalFiles.size).toBe(24);
   });
 
   it('category partition matches the locked spec', () => {
@@ -107,7 +107,7 @@ describe('voice list counts and MD/CSV parity', () => {
       modular_state: 6, modular_subject: 24, phrase: 8, number: 29, percent: 1,
     });
     expect(categoryCounts(optionalCsv)).toEqual({
-      modular_state: 3, modular_subject: 2, phrase: 21,
+      modular_state: 3, modular_subject: 2, phrase: 19,
     });
     for (const entry of [...mainCsv, ...optionalCsv]) {
       expect(VALID_CATEGORIES.has(entry.category), entry.file).toBe(true);
@@ -156,14 +156,14 @@ describe('voice list counts and MD/CSV parity', () => {
 });
 
 describe('voice list sync with code constants', () => {
-  it('cue counts: 50 total, 20 default-off, 30 default-on', () => {
-    expect(VOICE_CUES).toHaveLength(50);
-    expect(DEFAULT_OFF_CUES.size).toBe(20);
+  it('cue counts: 48 total, 18 default-off, 30 default-on', () => {
+    expect(VOICE_CUES).toHaveLength(48);
+    expect(DEFAULT_OFF_CUES.size).toBe(18);
     expect(VOICE_CUES.filter((c) => !DEFAULT_OFF_CUES.has(c.key))).toHaveLength(30);
     for (const key of GAME_DUPLICATED_CUES) {
       expect(DEFAULT_OFF_CUES.has(key), key).toBe(true);
     }
-    expect(EXPERIMENTAL_CUES.size).toBe(6);
+    expect(EXPERIMENTAL_CUES.size).toBe(4);
     for (const key of EXPERIMENTAL_CUES) {
       expect(DEFAULT_OFF_CUES.has(key), key).toBe(true);
     }
@@ -223,7 +223,7 @@ describe('voice list sync with code constants', () => {
     }
   });
 
-  it('optional cue mapping table covers all 20 DEFAULT_OFF_CUES', () => {
+  it('optional cue mapping table covers all 18 DEFAULT_OFF_CUES', () => {
     const mapped = new Set<string>();
     for (const line of optionalMdRaw.split('\n')) {
       const match = /^\| `([a-z0-9_]+)` \|/.exec(line.trim());
@@ -251,8 +251,8 @@ describe('voice list sync with code constants', () => {
       'ship_doors_open.mp3', 'leaving_armistice_zone.mp3', 'high_g.mp3',
       'aligning.mp3', 'cooldown.mp3',
       // Experimental descent/approach clips (TASK-010P).
-      'braking_margin.mp3', 'pull_up.mp3', 'terrain.mp3', 'sink_rate.mp3',
-      'brake_now.mp3', 'deploy_landing_gear.mp3',
+      'braking_margin.mp3', 'terrain.mp3', 'sink_rate.mp3',
+      'deploy_landing_gear.mp3',
       'death_onfoot_1.mp3', 'death_onfoot_2.mp3', 'death_onfoot_3.mp3',
       'death_onship_1.mp3', 'death_onship_2.mp3', 'death_onship_3.mp3',
     ];

@@ -162,13 +162,13 @@ describe('item 11: custom-audio docs sync', () => {
     const target = tempDir();
     writeFileSync(path.join(target, 'VOICE_LIST.csv'), 'stale');
     const audio = Buffer.from([0x49, 0x44, 0x33, 0x00, 0xff, 0x10]);
-    writeFileSync(path.join(target, 'pull_up.mp3'), audio);
+    writeFileSync(path.join(target, 'shields_critical.mp3'), audio);
     writeFileSync(path.join(target, 'notes.txt'), 'keep me');
     const result = syncCustomAudioDocs(target, repoRoot);
     expect(result.copied).toContain('VOICE_LIST.csv');
     expect(readFileSync(path.join(target, 'VOICE_LIST.csv')))
       .toEqual(readFileSync(path.join(repoRoot, 'VOICE_LIST.csv')));
-    expect(readFileSync(path.join(target, 'pull_up.mp3'))).toEqual(audio);
+    expect(readFileSync(path.join(target, 'shields_critical.mp3'))).toEqual(audio);
     expect(readFileSync(path.join(target, 'notes.txt'), 'utf8')).toBe('keep me');
   });
 

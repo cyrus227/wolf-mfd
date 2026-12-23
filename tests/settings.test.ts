@@ -9,7 +9,7 @@ describe('game-duplicated voice cues', () => {
     const s = defaultSettings();
     for (const key of GAME_DUPLICATED_CUES) expect(s.cueEnabled[key]).toBe(false);
     expect(s.cueEnabled['shields_low']).toBe(true);
-    expect(s.cueEnabled['pull_up']).toBe(false);
+    expect(s.cueEnabled['terrain']).toBe(false);
     expect(s.cueEnabled['oxygen_low']).toBe(true);
   });
 

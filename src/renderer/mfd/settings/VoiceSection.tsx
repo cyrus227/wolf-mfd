@@ -84,7 +84,7 @@ export function VoiceSection({
           <input type="checkbox" checked={s.combatFocus} onChange={(e) => update({ combatFocus: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>自訂語音資料夾 <HelpTip text="放入 <cue>.mp3 或 <cue>.wav 覆寫（.ogg 亦可；同名多格式優先序 mp3 > wav > ogg），例 pull_up.mp3 / pull_up.wav。本程式不產生語音檔；可使用合法離線 TTS（如 Piper、Windows SAPI）自行合成英文台詞，以 cue 名稱命名放入資料夾即可覆寫。" /><small>{customAudioDir}</small></label>
+          <label>自訂語音資料夾 <HelpTip text="放入 <cue>.mp3 或 <cue>.wav 覆寫（.ogg 亦可；同名多格式優先序 mp3 > wav > ogg），例 shields_critical.mp3 / shields_critical.wav。本程式不產生語音檔；可使用合法離線 TTS（如 Piper、Windows SAPI）自行合成英文台詞，以 cue 名稱命名放入資料夾即可覆寫。" /><small>{customAudioDir}</small></label>
           <button className="btn" onClick={() => void window.mfdApi?.openCustomAudioDir()}>
             <FolderOpen size={14} /> 開啟資料夾
           </button>

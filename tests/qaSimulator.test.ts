@@ -54,18 +54,15 @@ function runScenario(scenario: SimulatorScenario, seconds: number) {
 describe('QA Simulator 五情境', () => {
   it('巡航：無 CRITICAL，estimates 無 fuelMinutes（H2 ENDURANCE 已移除）', () => {
     const { keys, lastEstimates } = runScenario('ship_cruise', 30);
-    expect(keys).not.toContain('pull_up');
-    expect(keys).not.toContain('brake_now');
+    expect(keys).not.toContain('terrain');
+    expect(keys).not.toContain('braking_margin_low');
     expect(lastEstimates && 'fuelMinutes' in lastEstimates).toBe(false);
   });
 
-  it('GPWS：煞車兩段警告依序觸發（margin_low 先於 brake_now）', () => {
+  it('GPWS：煞車餘裕與 sink/terrain 警告觸發', () => {
     const { keys } = runScenario('ship_gpws', 20);
-    const low = keys.indexOf('braking_margin_low');
-    const nowIdx = keys.indexOf('brake_now');
-    expect(low).toBeGreaterThanOrEqual(0);
-    expect(nowIdx).toBeGreaterThan(low);
-    expect(keys).toContain('pull_up');
+    expect(keys).toContain('braking_margin_low');
+    expect(keys.some((k) => k === 'sink_rate' || k === 'terrain')).toBe(true);
   });
 
   it('戰鬥：護盾警報觸發，受損速率為正', () => {

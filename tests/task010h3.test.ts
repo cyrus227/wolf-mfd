@@ -80,7 +80,7 @@ describe('TASK-010H3 VoiceSection cleanup', () => {
     expect(html).not.toContain('遊戲已有音效');
     expect(html).not.toContain('預設關');
     expect(html).toContain('cue-row');
-    expect(html).toContain('title="pull_up — Experimental（實驗性功能，可能誤報）"');
+    expect(html).toContain('title="terrain — Experimental（實驗性功能，可能誤報）"');
     expect(html).toContain('help-tip-btn');
     // dynamic status stays visible
     expect(html).toContain('/tmp/custom-audio');

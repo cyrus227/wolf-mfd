@@ -18,23 +18,17 @@ function shipSnap(mutate: (s: TelemetrySnapshot) => void, now: number): Telemetr
 }
 
 describe('alertEngine', () => {
-  it('GPWS：低雷達高度 + 高下墜率 → PULL UP（CRITICAL，立即觸發）', () => {
+  it('GPWS：低雷達高度 + 高下墜率 → SINK RATE（debounce 後觸發）', () => {
     const engine = new AlertEngine();
-    const alerts = engine.evaluate(
-      shipSnap((s) => { s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; }, 1000),
-      defaultSettings(), 1000,
+    const mk = (now: number) => shipSnap(
+      (s) => { s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; }, now,
     );
-    expect(alerts.some((a) => a.key === 'pull_up' && a.level === 'CRITICAL')).toBe(true);
+    engine.evaluate(mk(1000), defaultSettings(), 1000);
+    const alerts = engine.evaluate(mk(1600), defaultSettings(), 1600);
+    expect(alerts.some((a) => a.key === 'sink_rate' && a.level === 'CAUTION')).toBe(true);
   });
 
-  it('GPWS cooldown：30 秒內不重複 PULL UP / SINK RATE', () => {
-    const engine = new AlertEngine();
-    const mk = (now: number) => shipSnap((s) => { s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; }, now);
-    expect(engine.evaluate(mk(1000), defaultSettings(), 1000).some((a) => a.key === 'pull_up')).toBe(true);
-    expect(engine.evaluate(mk(29000), defaultSettings(), 29000)
-      .some((a) => a.key === 'pull_up')).toBe(false);
-    expect(engine.evaluate(mk(31000), defaultSettings(), 31000)
-      .some((a) => a.key === 'pull_up')).toBe(true);
+  it('GPWS cooldown：30 秒內不重複 SINK RATE', () => {
 
     const sinkEngine = new AlertEngine();
     const mkSink = (now: number) => shipSnap((s) => {
@@ -96,18 +90,19 @@ describe('alertEngine', () => {
     expect(alerts.some((a) => a.key === 'oxygen_critical')).toBe(true);
   });
 
-  it('戰鬥專注：過濾水分 CAUTION 與起落架 INFO，保留 PULL UP', () => {
+  it('戰鬥專注：過濾水分 CAUTION 與起落架 INFO，保留 TERRAIN', () => {
     const engine = new AlertEngine();
     const settings = { ...defaultSettings(), combatFocus: true };
     const mk = (now: number, gear: boolean, gpws: boolean) => shipSnap((s) => {
       s.ship.radarAltitudeM = gpws ? 60 : 900;
       s.ship.verticalSpeedMps = gpws ? -35 : 0;
+      s.ship.speedMps = gpws ? 200 : 0;
       s.ship.gearDown = gear;
       s.character.hydrationPercent = 10;
     }, now);
     engine.evaluate(mk(0, false, false), settings, 0);
     const alerts = engine.evaluate(mk(5000, true, true), settings, 5000);
-    expect(alerts.some((a) => a.key === 'pull_up')).toBe(true);
+    expect(alerts.some((a) => a.key === 'terrain')).toBe(true);
     expect(alerts.some((a) => a.key === 'hydration_low')).toBe(false);
     expect(alerts.some((a) => a.key === 'landing_gear_deployed')).toBe(false);
   });
@@ -150,25 +145,24 @@ describe('煞車餘裕警報（v0.1.17）', () => {
     const engine = new AlertEngine();
     const alerts = engine.evaluate(mk(12, 1000), defaultSettings(), 1000);
     expect(alerts.some((a) => a.key === 'braking_margin_low' && a.level === 'CAUTION')).toBe(true);
-    expect(alerts.some((a) => a.key === 'brake_now')).toBe(false);
   });
 
-  it('餘裕 ≤5s CRITICAL brake_now', () => {
+  it('餘裕 ≤5s 仍 braking_margin_low（不再靜默）', () => {
     const engine = new AlertEngine();
     const alerts = engine.evaluate(mk(3, 1000), defaultSettings(), 1000);
-    expect(alerts.some((a) => a.key === 'brake_now' && a.level === 'CRITICAL')).toBe(true);
+    expect(alerts.some((a) => a.key === 'braking_margin_low' && a.level === 'CAUTION')).toBe(true);
   });
 
   it('餘裕充足或未下降不觸發', () => {
     const engine = new AlertEngine();
     expect(engine.evaluate(mk(30, 1000), defaultSettings(), 1000)
-      .some((a) => a.key === 'braking_margin_low' || a.key === 'brake_now')).toBe(false);
+      .some((a) => a.key === 'braking_margin_low')).toBe(false);
     const level = shipSnap((s) => {
       s.ship.radarAltitudeM = 600; s.ship.verticalSpeedMps = 0;
       s.estimates.brakingMarginSec = 3;
     }, 2000);
     expect(engine.evaluate(level, defaultSettings(), 2000)
-      .some((a) => a.key === 'brake_now')).toBe(false);
+      .some((a) => a.key === 'braking_margin_low')).toBe(false);
   });
 });
 
@@ -181,7 +175,7 @@ describe('煞車警告降落剖面門檻（v0.1.24 實機誤報修復）', () =>
     s.estimates.brakingMarginSec = margin;
   }, now);
   const brakingKeys = (alerts: { key: string }[]) =>
-    alerts.some((a) => a.key === 'braking_margin_low' || a.key === 'brake_now');
+    alerts.some((a) => a.key === 'braking_margin_low');
 
   it('正常降落 ra100 vs-6 gear down speed20 不警告（即使 margin 小）', () => {
     const engine = new AlertEngine();
@@ -193,7 +187,7 @@ describe('煞車警告降落剖面門檻（v0.1.24 實機誤報修復）', () =>
     expect(brakingKeys(engine.evaluate(landing(20, -8, 3, 1000), defaultSettings(), 1000))).toBe(false);
   });
 
-  it('俯衝 ra800 vs-60 兩段警告（margin 12 → CAUTION，margin 3 → CRITICAL）', () => {
+  it('俯衝 ra800 vs-60 警告（margin 12 與 margin 3 皆 CAUTION）', () => {
     const dive = (margin: number, now: number) => shipSnap((s) => {
       s.ship.radarAltitudeM = 800;
       s.ship.verticalSpeedMps = -60;
@@ -206,7 +200,7 @@ describe('煞車警告降落剖面門檻（v0.1.24 實機誤報修復）', () =>
       .some((a) => a.key === 'braking_margin_low' && a.level === 'CAUTION')).toBe(true);
     const e2 = new AlertEngine();
     expect(e2.evaluate(dive(3, 1000), defaultSettings(), 1000)
-      .some((a) => a.key === 'brake_now' && a.level === 'CRITICAL')).toBe(true);
+      .some((a) => a.key === 'braking_margin_low' && a.level === 'CAUTION')).toBe(true);
   });
 });
 
@@ -253,9 +247,9 @@ describe('降落意圖抑制（v0.1.25 實機）', () => {
   }, now);
   it('gear down ra50 vs-15 margin0 不警告 braking/sink', () => {
     const a = new AlertEngine().evaluate(mk(true, 50, -15, 0, 1000), defaultSettings(), 1000);
-    expect(a.some((x) => ['braking_margin_low', 'brake_now', 'sink_rate'].includes(x.key))).toBe(false);
+    expect(a.some((x) => ['braking_margin_low', 'sink_rate'].includes(x.key))).toBe(false);
   });
-  it('gear up 俯衝仍兩段', () => {
+  it('gear up 俯衝仍警告', () => {
     const dive = (margin: number) => shipSnap((s) => {
       s.ship.gearDown = false; s.ship.radarAltitudeM = 800; s.ship.verticalSpeedMps = -60;
       s.ship.speedMps = 200; s.estimates.brakingMarginSec = margin;
@@ -263,17 +257,17 @@ describe('降落意圖抑制（v0.1.25 實機）', () => {
     expect(new AlertEngine().evaluate(dive(12), defaultSettings(), 1000)
       .some((x) => x.key === 'braking_margin_low')).toBe(true);
     expect(new AlertEngine().evaluate(dive(3), defaultSettings(), 1000)
-      .some((x) => x.key === 'brake_now')).toBe(true);
+      .some((x) => x.key === 'braking_margin_low')).toBe(true);
   });
-  it('gear down vs-30 ra100 spd>=50 pull_up 觸發（spd<50 依 GPWS 速度下限抑制）', () => {
+  it('gear down vs-30 ra100 spd>150 terrain 觸發（spd 不足抑制）', () => {
     const fast = shipSnap((s) => {
       s.ship.gearDown = true; s.ship.radarAltitudeM = 100; s.ship.verticalSpeedMps = -30;
-      s.ship.speedMps = 80; s.estimates.brakingMarginSec = 0;
+      s.ship.speedMps = 200; s.estimates.brakingMarginSec = 0;
     }, 1000);
     const a = new AlertEngine().evaluate(fast, defaultSettings(), 1000);
-    expect(a.some((x) => x.key === 'pull_up' && x.level === 'CRITICAL')).toBe(true);
+    expect(a.some((x) => x.key === 'terrain' && x.level === 'CRITICAL')).toBe(true);
     const slow = new AlertEngine().evaluate(mk(true, 100, -30, 0, 1000), defaultSettings(), 1000);
-    expect(slow.some((x) => x.key === 'pull_up')).toBe(false);
+    expect(slow.some((x) => x.key === 'terrain')).toBe(false);
   });
 });
 
@@ -282,18 +276,18 @@ describe('低速低空進場不警告（v0.1.26 實機）', () => {
     s.ship.gearDown = false; s.ship.radarAltitudeM = ra; s.ship.speedMps = spd;
     s.ship.verticalSpeedMps = vs; s.estimates.brakingMarginSec = margin;
   }, 1000);
-  const keys = (a: { key: string }[]) => a.some((x) => ['braking_margin_low', 'brake_now', 'sink_rate'].includes(x.key));
+  const keys = (a: { key: string }[]) => a.some((x) => ['braking_margin_low', 'sink_rate'].includes(x.key));
   it('ra3 spd0 vs-8 margin0 gear up 不警告', () => {
     expect(keys(new AlertEngine().evaluate(mk(3, 0, -8, 0), defaultSettings(), 1000))).toBe(false);
   });
   it('ra100 spd20 vs-12 不警告', () => {
     expect(keys(new AlertEngine().evaluate(mk(100, 20, -12, 0), defaultSettings(), 1000))).toBe(false);
   });
-  it('俯衝 ra800 spd200 vs-60 兩段警告', () => {
+  it('俯衝 ra800 spd200 vs-60 警告', () => {
     expect(new AlertEngine().evaluate(mk(800, 200, -60, 12), defaultSettings(), 1000)
       .some((x) => x.key === 'braking_margin_low')).toBe(true);
     expect(new AlertEngine().evaluate(mk(800, 200, -60, 3), defaultSettings(), 1000)
-      .some((x) => x.key === 'brake_now')).toBe(true);
+      .some((x) => x.key === 'braking_margin_low')).toBe(true);
   });
 });
 
@@ -630,18 +624,17 @@ describe('TASK-007B 警報修訂', () => {
       .toContain('deploy_landing_gear');
   });
 
-  it('GPWS 速度下限：spd < 50 不觸發 pull_up / sink_rate', () => {
+  it('GPWS 速度下限：spd < 50 不觸發 sink_rate', () => {
     const mk = (spd: number, now: number) => shipSnap((x) => {
       x.ship.radarAltitudeM = 80; x.ship.verticalSpeedMps = -30; x.ship.speedMps = spd;
     }, now);
     const slow = new AlertEngine();
-    expect(keys(slow.evaluate(mk(49, 1000), defaultSettings(), 1000)))
-      .not.toContain('pull_up');
     expect(keys(slow.evaluate(mk(49, 3000), defaultSettings(), 3000)))
       .not.toContain('sink_rate');
     const fast = new AlertEngine();
-    expect(keys(fast.evaluate(mk(50, 1000), defaultSettings(), 1000)))
-      .toContain('pull_up');
+    fast.evaluate(mk(50, 1000), defaultSettings(), 1000);
+    expect(keys(fast.evaluate(mk(50, 1600), defaultSettings(), 1600)))
+      .toContain('sink_rate');
   });
 
   it('Zero-Mute：開機即 0% 不播（shields/oxygen）', () => {
@@ -778,18 +771,18 @@ describe('CRITICAL cooldown 同步抑制對應 CAUTION', () => {
     expect(keys(engine.evaluate(mk(15, 21000), defaultSettings(), 21000))).toContain('shields_low');
   });
 
-  it('pull_up 冷卻 30s 內抑制 sink_rate', () => {
+  it('terrain 冷卻 10s 內抑制 sink_rate', () => {
     const engine = new AlertEngine();
-    const mkPull = (now: number) => shipSnap((s) => {
-      s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; s.ship.speedMps = 80;
+    const mkTerrain = (now: number) => shipSnap((s) => {
+      s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -30; s.ship.speedMps = 200;
     }, now);
     const mkSink = (now: number) => shipSnap((s) => {
       s.ship.radarAltitudeM = 80; s.ship.verticalSpeedMps = -15; s.ship.speedMps = 80;
     }, now);
-    expect(keys(engine.evaluate(mkPull(1000), defaultSettings(), 1000))).toContain('pull_up');
+    expect(keys(engine.evaluate(mkTerrain(1000), defaultSettings(), 1000))).toContain('terrain');
     engine.evaluate(mkSink(5000), defaultSettings(), 5000);
-    expect(keys(engine.evaluate(mkSink(30000), defaultSettings(), 30000))).not.toContain('sink_rate');
-    expect(keys(engine.evaluate(mkSink(31000), defaultSettings(), 31000))).toContain('sink_rate');
+    expect(keys(engine.evaluate(mkSink(10000), defaultSettings(), 10000))).not.toContain('sink_rate');
+    expect(keys(engine.evaluate(mkSink(11000), defaultSettings(), 11000))).toContain('sink_rate');
   });
 
   it('hypothermia CRITICAL 冷卻 60s 內抑制 CAUTION', () => {

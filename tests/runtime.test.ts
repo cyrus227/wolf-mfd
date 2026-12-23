@@ -105,8 +105,8 @@ describe('WolfRuntime', () => {
     runtime.onGrpcSnapshot(grpcSnap(T0 + 2000));
     runtime.tick(T0 + 2000);
     runtime.pushAlert({
-      id: `test-${T0 + 2000}`, key: 'pull_up', level: 'CRITICAL',
-      titleEn: 'PULL UP (TEST)', titleZh: 'GPWS 拉起（測試）',
+      id: `test-${T0 + 2000}`, key: 'shields_critical', level: 'CRITICAL',
+      titleEn: 'CRITICAL ALERT (TEST)', titleZh: '關鍵警報（測試）',
       detail: 'overlay test', value: null, timestamp: T0 + 2000,
     });
     expect(blackbox.count).toBe(0);

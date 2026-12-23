@@ -277,7 +277,7 @@ export class SerialQueue {
   }
 }
 
-/** 相同台詞短時間去重；bypass（如 pull_up 重複警告、試聽）不去重但仍記錄。 */
+/** 相同台詞短時間去重；bypass（試聽）不去重但仍記錄。 */
 export class SpeechTextDeduper {
   private lastSpokenAt = new Map<string, number>();
   constructor(private readonly windowMs = 2000) {}
@@ -682,10 +682,7 @@ export class WolfVoiceEngine {
       const meta = VOICE_CUES.find((c) => c.key === alert.key);
       const text = alert.speechEnOverride ?? meta?.speechEn ?? alert.titleEn;
       const valueText = alert.speechEnOverride ? '' : valueSpeechText(alert.key, alert.value);
-      await this.speakText(text + valueText, settings, {
-        gen,
-        bypassDedupe: alert.key === 'pull_up', // GPWS 重複警告不去重（台詞本身已含兩次）
-      });
+      await this.speakText(text + valueText, settings, { gen });
     }
   }
 
