@@ -28,12 +28,6 @@ export interface UpdateManifest {
   /** 相依是否變更；true 時需使用者明確確認才執行 npm install。 */
   dependenciesChanged: boolean;
   notes: string;
-  /** TASK-014 portable .exe 下載 URL（主 repo Releases 白名單 + .exe）。 */
-  exeUrl?: string;
-  /** TASK-014 portable .exe 的 SHA-256（hex 小寫，64 字元）。 */
-  exeSha256?: string;
-  /** TASK-014 portable .exe 大小 bytes；未知為 null。 */
-  exeSize?: number | null;
 }
 
 export type UpdateStateKind =
@@ -130,27 +124,6 @@ export function parseUpdateManifest(raw: unknown): UpdateManifest | null {
   }
   const size = typeof m.size === 'number' && Number.isFinite(m.size) && m.size > 0
     ? Math.floor(m.size) : null;
-  // TASK-014 portable .exe fields: all absent = legacy manifest
-  // (fully backward-compatible). Any provided exe* field must be
-  // valid as a set: whitelisted .exe URL + 64-hex lowercase SHA-256
-  // (+ positive integer size when given), else reject the manifest.
-  const hasExe = m.exeUrl !== undefined || m.exeSha256 !== undefined
-    || m.exeSize !== undefined;
-  let exeFields: Pick<UpdateManifest, 'exeUrl' | 'exeSha256' | 'exeSize'> = {};
-  if (hasExe) {
-    if (typeof m.exeUrl !== 'string' || m.exeUrl.length === 0
-      || !isAllowedZipUrl(m.exeUrl)
-      || !m.exeUrl.toLowerCase().endsWith('.exe')) return null;
-    if (typeof m.exeSha256 !== 'string'
-      || !/^[0-9a-f]{64}$/.test(m.exeSha256)) return null;
-    let exeSize: number | null = null;
-    if (m.exeSize !== undefined && m.exeSize !== null) {
-      if (typeof m.exeSize !== 'number' || !Number.isInteger(m.exeSize)
-        || m.exeSize <= 0) return null;
-      exeSize = m.exeSize;
-    }
-    exeFields = { exeUrl: m.exeUrl, exeSha256: m.exeSha256, exeSize };
-  }
   return {
     version: m.version,
     zipUrl: m.zipUrl,
@@ -160,7 +133,6 @@ export function parseUpdateManifest(raw: unknown): UpdateManifest | null {
     deletions,
     dependenciesChanged: m.dependenciesChanged === true,
     notes: typeof m.notes === 'string' ? m.notes.slice(0, 2000) : '',
-    ...exeFields,
   };
 }
 

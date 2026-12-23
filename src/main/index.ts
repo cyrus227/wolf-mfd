@@ -15,7 +15,7 @@ import { BridgeServer, generateBridgeToken } from './bridge';
 import { loadLocalization } from './localization';
 import { APP_VERSION } from '../shared/version';
 import { BlackBoxRecorder } from './blackbox';
-import { UpdaterService } from './updater';
+import { ElectronAutoUpdaterLike, UpdaterService } from './updater';
 import { isGameRunning } from './userCfg';
 import { WolfRuntime } from './runtime';
 import { registerIpcHandlers } from './ipcHandlers';
@@ -312,15 +312,24 @@ app.whenReady().then(() => {
   runtime.loadWebsiteImport();
   blackbox.loadExisting();
 
-  // Updater：專案根目錄 = dist/main 上兩層；打包版停用原始碼更新。
+  // Updater：專案根目錄 = dist/main 上兩層；打包版走 electron-updater，
+  // 原始碼版走 manifest + zip。electron-updater 僅打包版 lazy require，
+  // dev/原始碼啟動不載入；載入失敗回 undefined（唯讀版本檢查 fallback）。
+  const loadAutoUpdater = (): ElectronAutoUpdaterLike | undefined => {
+    if (!app.isPackaged) return undefined;
+    try {
+      return (require('electron-updater') as {
+        autoUpdater: ElectronAutoUpdaterLike;
+      }).autoUpdater;
+    } catch { return undefined; }
+  };
+  const autoUpdater = loadAutoUpdater();
   updater = new UpdaterService({
     projectRoot: path.resolve(__dirname, '..', '..'),
     userDataDir: userData(),
     currentVersion: APP_VERSION,
     packaged: app.isPackaged,
-    // TASK-014: 原始 portable .exe（勿用 process.execPath，portable
-    // 版解壓至 %TEMP%）；非 portable 啟動時為 undefined。
-    portableExePath: process.env.PORTABLE_EXECUTABLE_FILE || undefined,
+    autoUpdater,
     onStatus: () => broadcast(true),
     quitApp,
     isGameRunning,

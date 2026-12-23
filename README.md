@@ -25,7 +25,7 @@ Star Citizen 5.0 桌面副螢幕輔助程式（Dark Holo 風格）：Ship MFD、
 
 ## 安裝與啟動（Windows）
 
-- **打包版（推薦）**：至 [GitHub Releases](../../releases/latest) 下載 portable `.exe` 直接執行。
+- **Windows 安裝版（推薦）**：至 [GitHub Releases](../../releases/latest) 下載 `Wolf.MFD.Setup.<版本>.exe`，一鍵安裝免系統管理員權限，內建自動更新。
 - **原始碼版**：安裝 Node.js LTS 後，於專案根目錄執行 `npm install`，之後雙擊 `Start Wolf MFD.bat`（或執行 `npm run dev`）。
 
 ```powershell
@@ -58,4 +58,4 @@ npm run build     # 建置 dist/
 ## 自動更新
 
 - **原始碼版**：自動檢查 GitHub Releases；`autoUpdateWhenIdle` 預設開啟（遊戲未執行且相依未變更時自動更新並重啟，遊戲執行中僅提示，可於更新彈窗關閉或回復上一版）。
-- **打包版 portable `.exe`**：同樣支援自動原地更新（GitHub Releases manifest 提供 `.exe` 欄位時，下載新版 `.exe`、SHA-256 校驗後替換並重啟；`autoUpdateWhenIdle` 開啟且遊戲未執行時自動套用）。無法自動更新時，仍可至 GitHub Releases 手動下載新版 portable `.exe`。
+- **Windows 安裝版**：經 `electron-updater` 自動下載新版安裝檔（`Wolf.MFD.Setup.<版本>.exe`）並安裝重啟；`autoUpdateWhenIdle` 預設開啟，遊戲執行中僅提示、不自動安裝。無法自動更新時，仍可至 GitHub Releases 手動下載新版安裝檔。

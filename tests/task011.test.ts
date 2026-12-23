@@ -221,14 +221,14 @@ describe('TASK-011 UpdaterService 閒置自動更新', () => {
     expect(zipFetches()).toBe(0);
   });
 
-  it('打包版：check 停在 available，install 指引 GitHub Releases portable .exe', async () => {
+  it('打包版（無 autoUpdater）：check 停在 available，install 指引 GitHub Releases 安裝檔', async () => {
     const { svc, zipFetches } = setup({ packaged: true });
     const checked = await svc.check();
     expect(checked.state).toBe('available');
     const st = await svc.install(false);
     expect(st.state).toBe('error');
     expect(st.message).toContain('GitHub Releases');
-    expect(st.message).toContain('portable .exe');
+    expect(st.message).toContain('安裝檔');
     expect(zipFetches()).toBe(0);
   });
 });
@@ -306,7 +306,7 @@ describe('TASK-011 License 與公開文件', () => {
     expect(readme).toContain('AS IS');
     expect(readme).toContain('100% local');
     expect(readme).toContain('autoUpdateWhenIdle');
-    expect(readme).toContain('portable `.exe`');
+    expect(readme).toContain('Wolf.MFD.Setup.<版本>.exe');
     expect(readme).not.toContain('wolf-mfd-releases');
     expect(readme).not.toContain('ElevenLabs');
     expect(readme).not.toContain('sc_make_proto');
