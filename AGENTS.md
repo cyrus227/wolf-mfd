@@ -681,20 +681,19 @@ real-machine confirmation when it is genuinely needed.
 <!-- AGENT:ANTIGRAVITY:START -->
 ## Segment: Antigravity (Architect & Diff-Only Reviewer)
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-24.
 
 ### Muse x Antigravity Workflow Pointer
 - **Transport**: GitHub Cloud Muse Mode by default. Antigravity plans compact single-milestone specs in local `.collab/SPEC.md` (gitignored) and embeds the spec in the kickoff prompt; Muse branches `muse/<task-slug>` from the locked `Base Commit SHA`, implements strictly within scope, runs `npm test`, `npm run typecheck`, and `npm run build`, pushes the branch, and returns the Handoff summary in chat/PR.
-- **Delivery Change**: Incremental changes flow via Git branches (`muse/<task-slug>` -> Antigravity diff-only review -> user-confirmed merge to base branch), not manual patch zips. Release zips are built only when publishing to the public release repo for Source Updater.
+- **Delivery Change**: Incremental changes flow via Git branches (`muse/<task-slug>` -> Antigravity diff-only review -> user-confirmed merge to base branch), not manual patch zips. Release zips, portable `.exe`, and `manifest.json` are built automatically via `.github/workflows/release.yml` on `v*` tag push and published to main-repo GitHub Releases.
 - **Implementation Guardrails**:
   - Stay strictly within `Allowed Files / Scope`; no drive-by refactors, no unrelated formatting, preserve original line endings (`CRLF`/`LF`).
   - Do not commit `.collab/`, add unauthorized dependencies, modify `.gitignore`/CI configs, or weaken/skip existing tests unless explicitly authorized in the task spec.
   - Never include personal names, account handles, local absolute paths, tokens, or user/game data in `AGENTS.md`, `.collab/`, or commits.
   - If blocked by missing repo access, ambiguity, or broken tooling, stop immediately and report `Status: BLOCKED` instead of guessing.
 - **Project Invariants Enforced at Review**:
-  - No game-memory/process injection or unauthorized key-injection macros; 5.0 native gRPC `TriggerGameAction` may be added as opt-in once a real 5.0 `.proto` is available.
-  - Never bundle `sc_make_proto` or extracted `.proto` files.
+  - No game-memory/process injection or unauthorized key-injection macros; opt-in 5.0 native gRPC `TriggerGameAction` is player-initiated only.
+  - Only bundle the official `cig-oss/starcitizen-sdk` (`sc-5.0.0`) proto + LICENSE + NOTICE under `resources/proto/cig-sc-5.0.0/`; never bundle extracted proprietary schemas.
   - Preserve local `node_modules` and manual Electron installation; keep 768x1336 portrait one-screen Ship MFD / Suit HUD layout.
-  - **Modular Voice & Pre-Synthesis Gate**: Every alert cue MUST compose from reusable modular word/number clips (`num_0..100`, `shields`, `quantum`, etc.) whenever possible — never add redundant monolithic phrase clips (e.g. `countdown_5..1` duplicating `num_5..1`). Before synthesizing any local voice clips, audit `alertEngine.ts` and `wolfVoiceEngine.ts`; if any cue is not using modular composition, fix the engine and `VOICE_LIST.{md,csv}` FIRST before synthesizing. Local personal synthesis (never committed) uses `eleven_v4` with native voice settings (no hardcoded `voice_settings` overrides) and `mp3_44100_192`.
-- **Next Muse Handoff/Kickoff Reminder**: Ask Muse to prune the bloated `Current state` / `Changelog` sections and update the outdated PR #1 and patch-zip delivery rules in `AGENT:MUSE` (see comment above).
+  - **Modular Voice & Pre-Synthesis Gate**: Every alert cue MUST compose from reusable modular word/number clips (`num_0..100`, `shields`, `quantum`, etc.) whenever possible — never add redundant monolithic phrase clips (e.g. `countdown_5..1` duplicating `num_5..1`). Before generating any local custom voice clips (never committed), audit `alertEngine.ts` and `wolfVoiceEngine.ts`; if any cue is not using modular composition, fix the engine and `VOICE_LIST.{md,csv}` FIRST.
 <!-- AGENT:ANTIGRAVITY:END -->

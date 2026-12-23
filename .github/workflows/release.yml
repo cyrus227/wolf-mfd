@@ -1,0 +1,138 @@
+name: Release Wolf MFD
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dependencies_changed:
+        description: 'Set true if package.json dependencies changed since previous release'
+        type: boolean
+        default: false
+      notes:
+        description: 'Optional release notes summary for manifest.json'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build app
+        run: npm run build
+
+      - name: Package Windows portable executable
+        run: npx electron-builder --win portable
+
+      - name: Build source-update zip, manifest.json, and SHA256SUMS.txt
+        shell: pwsh
+        env:
+          DEPS_CHANGED: ${{ inputs.dependencies_changed || 'false' }}
+          RELEASE_NOTES: ${{ inputs.notes || '' }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF_NAME: ${{ github.ref_name }}
+          GH_REF_TYPE: ${{ github.ref_type }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $version = $pkg.version
+          $tag = if ($env:GH_REF_TYPE -eq 'tag') { $env:GH_REF_NAME } else { "v$version" }
+          if ($env:GH_REF_TYPE -eq 'tag' -and $tag -ne "v$version") {
+            throw "Git tag ($tag) does not match package.json version (v$version)."
+          }
+
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          # 1. Copy portable .exe
+          $exes = Get-ChildItem -Path dist -Filter '*.exe' -File
+          if (-not $exes) {
+            throw 'No portable .exe produced by electron-builder in dist/.'
+          }
+          foreach ($exe in $exes) {
+            Copy-Item -Path $exe.FullName -Destination (Join-Path release-assets $exe.Name)
+          }
+
+          # 2. Build clean source-update zip from git HEAD (excludes .git, node_modules, dist, .env, .collab)
+          $zipName = "wolf-mfd-v$version.zip"
+          $zipPath = Join-Path release-assets $zipName
+          git archive --format=zip --output="$zipPath" HEAD
+
+          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $zipSize = (Get-Item -Path $zipPath).Length
+          $depsChanged = ($env:DEPS_CHANGED -eq 'true')
+          $notes = if ($env:RELEASE_NOTES) { $env:RELEASE_NOTES } else { "Wolf MFD v$version" }
+
+          # 3. Generate manifest.json matching src/shared/updater.ts schema
+          $manifest = [ordered]@{
+            version = $version
+            zipUrl = "https://github.com/$env:GH_REPO/releases/download/$tag/$zipName"
+            encoding = 'raw'
+            sha256 = $zipHash
+            size = $zipSize
+            deletions = @()
+            dependenciesChanged = $depsChanged
+            notes = $notes
+          }
+          $manifestJson = ($manifest | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Resolve-Path release-assets) 'manifest.json'),
+            $manifestJson + "`n",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          # 4. Generate SHA256SUMS.txt
+          $sumLines = @()
+          foreach ($file in (Get-ChildItem -Path release-assets -File | Where-Object { $_.Extension -in '.exe', '.zip' } | Sort-Object Name)) {
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sumLines += "$hash  $($file.Name)"
+          }
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Resolve-Path release-assets) 'SHA256SUMS.txt'),
+            ($sumLines -join "`n") + "`n",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-assets/*.exe
+            release-assets/wolf-mfd-v*.zip
+
+      - name: Upload workflow artifacts (dry-run on workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wolf-mfd-release-assets
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
