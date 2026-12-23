@@ -45,8 +45,8 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Package Windows portable executable
-        run: npx electron-builder --win portable
+      - name: Package Windows NSIS installer
+        run: npx electron-builder --win nsis --publish never
 
       - name: Build source-update zip, manifest.json, and SHA256SUMS.txt
         shell: pwsh
@@ -67,24 +67,22 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
 
-          # 1. Copy portable .exe (normalize spaces -> dots so asset name matches GitHub Releases URL)
+          # 1. Copy NSIS installer (.exe), blockmap, and electron-updater latest.yml
           $exes = @(Get-ChildItem -Path dist -Filter '*.exe' -File)
           if ($exes.Count -eq 0) {
-            throw 'No portable .exe produced by electron-builder in dist/.'
+            throw 'No NSIS installer .exe produced by electron-builder in dist/.'
           }
-          $primaryExePath = $null
-          $primaryExeName = $null
           foreach ($exe in $exes) {
-            $normName = $exe.Name -replace '\s+', '.'
-            $destPath = Join-Path release-assets $normName
-            Copy-Item -Path $exe.FullName -Destination $destPath
-            if (-not $primaryExePath) {
-              $primaryExePath = $destPath
-              $primaryExeName = $normName
-            }
+            Copy-Item -Path $exe.FullName -Destination (Join-Path release-assets $exe.Name)
           }
-          $exeHash = (Get-FileHash -Path $primaryExePath -Algorithm SHA256).Hash.ToLowerInvariant()
-          $exeSize = (Get-Item -Path $primaryExePath).Length
+          foreach ($bm in @(Get-ChildItem -Path dist -Filter '*.exe.blockmap' -File)) {
+            Copy-Item -Path $bm.FullName -Destination (Join-Path release-assets $bm.Name)
+          }
+          $latestYml = Join-Path dist 'latest.yml'
+          if (-not (Test-Path -LiteralPath $latestYml)) {
+            throw 'electron-builder did not produce dist/latest.yml for electron-updater.'
+          }
+          Copy-Item -Path $latestYml -Destination (Join-Path release-assets 'latest.yml')
 
           # 2. Build clean source-update zip from git HEAD (excludes .git, node_modules, dist, .env, .collab)
           $zipName = "wolf-mfd-v$version.zip"
@@ -96,7 +94,7 @@ jobs:
           $depsChanged = ($env:DEPS_CHANGED -eq 'true')
           $notes = if ($env:RELEASE_NOTES) { $env:RELEASE_NOTES } else { "Wolf MFD v$version" }
 
-          # 3. Generate manifest.json matching src/shared/updater.ts schema
+          # 3. Generate manifest.json matching src/shared/updater.ts schema (source-updater)
           $manifest = [ordered]@{
             version = $version
             zipUrl = "https://github.com/$env:GH_REPO/releases/download/$tag/$zipName"
@@ -106,9 +104,6 @@ jobs:
             deletions = @()
             dependenciesChanged = $depsChanged
             notes = $notes
-            exeUrl = "https://github.com/$env:GH_REPO/releases/download/$tag/$primaryExeName"
-            exeSha256 = $exeHash
-            exeSize = $exeSize
           }
           $manifestJson = ($manifest | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
           [System.IO.File]::WriteAllText(
