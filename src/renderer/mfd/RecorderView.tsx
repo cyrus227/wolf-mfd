@@ -192,10 +192,14 @@ export function RecorderView({
     prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
   ));
   const [, setNowTick] = useState(0);
+  // TASK-013: the 1 Hz tick only drives the active-run duration;
+  // run it only while a run is active, clear immediately otherwise.
+  const hasActiveRun = Boolean(state.activeRun);
   useEffect(() => {
+    if (!hasActiveRun) return undefined;
     const id = setInterval(() => setNowTick((n) => n + 1), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [hasActiveRun]);
   const cur = state.currentSession;
   const run = state.activeRun;
   const now = Date.now();

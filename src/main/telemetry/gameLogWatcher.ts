@@ -266,6 +266,11 @@ export function detectGameLogPath(manual: string): string {
   return manual || '';
 }
 
+/** TASK-013: one poll() never allocates a read buffer over 1 MB. */
+export const MAX_POLL_CHUNK_BYTES = 1024 * 1024;
+/** TASK-013: a newline-free partial line kept between polls is capped. */
+export const MAX_REMAINDER_BYTES = 64 * 1024;
+
 export class GameLogWatcher {
   private offset = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -367,13 +372,22 @@ export class GameLogWatcher {
     if (size === this.offset) return;
     const fd = fs.openSync(this.path, 'r');
     try {
-      const len = size - this.offset;
+      // TASK-013: bounded chunk — a huge append is consumed over
+      // successive polls (offset advances by the chunk only), so
+      // Buffer.alloc never exceeds MAX_POLL_CHUNK_BYTES and no
+      // appended line is skipped.
+      const len = Math.min(size - this.offset, MAX_POLL_CHUNK_BYTES);
       const buf = Buffer.alloc(len);
       fs.readSync(fd, buf, 0, len, this.offset);
-      this.offset = size;
+      this.offset += len;
       const text = this.remainder + buf.toString('utf8');
       const lines = text.split(/\r?\n/);
       this.remainder = lines.pop() ?? '';
+      // TASK-013: cap a newline-free remainder (keep the tail, which
+      // is where a completing newline / parseable suffix will land).
+      if (this.remainder.length > MAX_REMAINDER_BYTES) {
+        this.remainder = this.remainder.slice(-MAX_REMAINDER_BYTES);
+      }
       for (const line of lines) {
         captureDiagDeathLogLine(line);
         const ev = parseGameLogLine(line, Date.now(), this.localization);
