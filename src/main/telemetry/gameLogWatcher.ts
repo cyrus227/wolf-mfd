@@ -153,6 +153,14 @@ export function parseGameLogLine(
   if (/<Actor Death>/i.test(line)) {
     return { id: uid(now), timestamp: now, type: 'DEATH', title: '死亡事件（Game.log）', detail: line.slice(0, 160) };
   }
+  // TASK-012A: Backspace suicide — SC 5.0 may omit ACTOR_DEAD /
+  // ACTOR_DOWNED in hangar/station; explicit Suicide lines are death.
+  // Bare "Suicide" needs actor/player context (chat/config excluded).
+  if (/<Actor\s+Suicide>|CActor::\w*Suicide\w*/i.test(line)
+    || (/\bSuicide\b/i.test(line) && !/chat/i.test(line)
+      && /(<|CActor|Kill|Actor|player)/i.test(line))) {
+    return { id: uid(now), timestamp: now, type: 'DEATH', title: '死亡事件（Game.log）', detail: line.slice(0, 160) };
+  }
   // 擊殺 / 被擊殺：CActor::Kill（欄位格式隨版本不同，保守擷取引號內名稱）
   if (/CActor::Kill/.test(line)) {
     const names = quoted(line);
