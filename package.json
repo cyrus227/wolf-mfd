@@ -11,15 +11,31 @@
       "VOICE_LIST_OPTIONAL.md",
       "VOICE_LIST_OPTIONAL.csv"
     ],
+    "nsis": {
+      "artifactName": "Wolf.MFD.Setup.${version}.${ext}",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "oneClick": true,
+      "perMachine": false
+    },
     "productName": "Wolf MFD",
+    "publish": [
+      {
+        "owner": "cyrus227",
+        "provider": "github",
+        "repo": "wolf-mfd"
+      }
+    ],
     "win": {
       "icon": "resources/icon.ico",
-      "target": "portable"
+      "target": "nsis"
     }
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.13.0",
     "@grpc/proto-loader": "^0.7.15",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.525.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -45,7 +61,7 @@
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",
     "dev": "node scripts/dev.mjs",
-    "package": "npm run build && electron-builder --win portable",
+    "package": "npm run build && electron-builder --win nsis --publish never",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
