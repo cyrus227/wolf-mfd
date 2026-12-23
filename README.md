@@ -58,4 +58,4 @@ npm run build     # 建置 dist/
 ## 自動更新
 
 - **原始碼版**：自動檢查 GitHub Releases；`autoUpdateWhenIdle` 預設開啟（遊戲未執行且相依未變更時自動更新並重啟，遊戲執行中僅提示，可於更新彈窗關閉或回復上一版）。
-- **打包版**：不支援原始碼覆寫更新，請至 GitHub Releases 下載新版 portable `.exe`。
+- **打包版 portable `.exe`**：同樣支援自動原地更新（GitHub Releases manifest 提供 `.exe` 欄位時，下載新版 `.exe`、SHA-256 校驗後替換並重啟；`autoUpdateWhenIdle` 開啟且遊戲未執行時自動套用）。無法自動更新時，仍可至 GitHub Releases 手動下載新版 portable `.exe`。
