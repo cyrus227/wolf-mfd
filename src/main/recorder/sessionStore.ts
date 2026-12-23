@@ -25,6 +25,28 @@ export function computePerHour(net: number | null, startedAt: number, endedAt: n
   return net / hours;
 }
 
+/**
+ * TASK-010S4 smart no-contract default label for an AUEC_CHANGE
+ * (mission match, when present, always wins over this):
+ * - on foot, spending -> 購物
+ * - on foot or in ship, income -> 販售
+ * - in ship and landed, spending -> 船艦維護
+ * - otherwise (inShip unknown, or airborne spending) -> 未分類
+ */
+export function defaultAuecLabel(
+  delta: number, inShip: boolean | null, isLanded: boolean | null,
+): string {
+  if (delta < 0 && inShip === false) return '購物';
+  if (delta > 0 && (inShip === false || inShip === true)) return '販售';
+  if (delta < 0 && inShip === true && isLanded === true) return '船艦維護';
+  return '未分類';
+}
+
+/** Auto-assigned labels a later mission match may still overwrite. */
+export const AUTO_AUEC_LABELS = new Set([
+  '未分類', '購物', '販售', '船艦維護',
+]);
+
 export const HOUR_MS = 3600000;
 /** TASK-010S3: same-direction AUEC_CHANGE merge sliding window. */
 export const AUEC_MERGE_WINDOW_MS = 60_000;
@@ -243,7 +265,9 @@ export class SessionRecorder {
           title: delta > 0 ? `aUEC 收入 +${Math.round(delta).toLocaleString('en-US')}` : `aUEC 支出 ${Math.round(delta).toLocaleString('en-US')}`,
           auecDelta: delta, auecBalance: snapshot.walletAuec,
           activeDurationMs: s.activeDurationMs ?? 0,
-          label: mission?.name ?? '未分類',
+          label: mission?.name ?? defaultAuecLabel(
+            delta, snapshot.inShip, snapshot.ship.isLanded,
+          ),
           missionName: mission?.name ?? undefined,
           missionId: mission?.missionId ?? undefined,
         });
@@ -285,13 +309,17 @@ export class SessionRecorder {
         prev.title = prev.auecDelta > 0
           ? `aUEC 收入 +${Math.round(prev.auecDelta).toLocaleString('en-US')}`
           : `aUEC 支出 ${Math.round(prev.auecDelta).toLocaleString('en-US')}`;
-        if ((!prev.label || prev.label === '未分類')
-          && event.label && event.label !== '未分類') {
+        // TASK-010S4: smart auto labels (購物/販售/船艦維護/未分類)
+        // still yield to a mission match; manual labels never do
+        // (labelEdited already excluded this merge branch).
+        if ((!prev.label || AUTO_AUEC_LABELS.has(prev.label))
+          && event.label && !AUTO_AUEC_LABELS.has(event.label)) {
           prev.label = event.label;
           prev.missionName = event.missionName ?? prev.missionName;
           prev.missionId = event.missionId ?? prev.missionId;
         }
-        if ((!prev.label || prev.label === '未分類') && prev.auecDelta > 0) {
+        if ((!prev.label || AUTO_AUEC_LABELS.has(prev.label))
+          && prev.auecDelta > 0) {
           const mission = this.matchMission(event.timestamp, prev.auecDelta);
           if (mission) {
             prev.label = mission.name;
@@ -332,7 +360,7 @@ export class SessionRecorder {
     return { name: m.name, missionId: m.missionId };
   }
 
-  /** 任務完成/獎勵事件可能晚於入帳：回頭標記最近一筆未分類正收入（不覆寫手動標籤）。 */
+  /** 任務完成/獎勵事件可能晚於入帳：回頭標記最近一筆自動標籤正收入（不覆寫手動標籤）。 */
   private retroLabelMission(at: number): void {
     const m = this.lastMission;
     if (!m || !m.name || !this.current) return;
@@ -340,7 +368,7 @@ export class SessionRecorder {
     // 避免把稍早的無關收入誤標到此任務。
     const candidates = this.current.events.filter((e) =>
       e.type === 'AUEC_CHANGE' && (e.auecDelta ?? 0) > 0 && !e.labelEdited &&
-      (!e.label || e.label === '未分類') &&
+      (!e.label || AUTO_AUEC_LABELS.has(e.label)) &&
       (Math.abs(e.timestamp - at) <= 30000 ||
         (m.rewardAuec !== null && Math.abs((e.auecDelta ?? 0) - m.rewardAuec) <= 1 &&
           Math.abs(e.timestamp - at) <= 10 * 60000)));

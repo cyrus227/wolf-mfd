@@ -512,8 +512,14 @@ export function ShipMfdView({
       || (slot.id === 'transform' && s.transformation === null)
       || (slot.id === 'nightVision' && s.ifcs.lightAmplification == null)
     );
-    const unsupported = hardUnsupported
-      || actionMissing({ slot, action });
+    // TASK-010S4: turret buttons never get the unsupported-grey
+    // hatch — SC 5.0 telemetry cannot detect turret count, so a
+    // missing turret action is not proof the ship lacks turrets.
+    // VTOL/XFORM/LAMP hard-unsupported hatch above is unchanged,
+    // and actionsEnabled:false still disables via enableInput.
+    const unsupported = slot.group === 'turrets'
+      ? false
+      : hardUnsupported || actionMissing({ slot, action });
     const enabled = isControlButtonEnabled(input) && !actionBusy
       && !unsupported;
     return (

@@ -16,7 +16,9 @@ import { buildWizardReport, probeTcp } from './telemetry/connectionWizard';
 import { isGameRunning, readUserCfgExternal, writeDisplayInfoToUserCfg } from './userCfg';
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
 import { isValidBlackBoxId } from './blackbox';
-import { debugSummary, formatDebugLog, DebugLogInput } from './debugLog';
+import {
+  debugSummary, formatDebugLog, getDiagEntries, DebugLogInput,
+} from './debugLog';
 import { isShipPowerOff } from './engine/alertEngine';
 import { APP_VERSION } from '../shared/version';
 import { UpdaterService } from './updater';
@@ -255,6 +257,12 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
         })),
       };
     })(),
+    // TASK-010S4: bounded non-PII diagnostic ring buffer + redacted
+    // active Game.log path (formatDebugLog redacts the path again).
+    diagnostics: {
+      gameLogPath: runtime.gameLogPath,
+      entries: getDiagEntries(),
+    },
     devServerUrl: process.env.VITE_DEV_SERVER_URL ?? null,
     port5173Note: process.env.VITE_DEV_SERVER_URL
       ? `dev server at ${process.env.VITE_DEV_SERVER_URL} (auto-selected free port; 5173 held by an old process would be skipped, never connected)`

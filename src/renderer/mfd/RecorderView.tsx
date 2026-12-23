@@ -20,20 +20,78 @@ export const RECORDER_GRID_LABELS: Record<string, string> = {
 };
 
 
+/**
+ * TASK-010S4 收支明細 label presets (exact 7). The editor is a
+ * combobox: pick a preset from the dropdown or type any custom
+ * label manually; free text is always accepted.
+ */
+export const AUEC_LABEL_PRESETS = [
+  '合約獎勵', '購物', '販售', '船艦維護', '跑商採礦', '罰單費用', '其他',
+] as const;
+
 function EventLabelEditor({ sessionId, event }: { sessionId: string; event: ActivityEvent }) {
   const [value, setValue] = useState(event.label ?? '未分類');
   useEffect(() => { setValue(event.label ?? '未分類'); }, [event.label]);
   const save = () => { void window.mfdApi?.updateEventLabel(sessionId, event.id, value); };
+  const listId = `label-presets-${event.id}`;
   return (
     <span className="label-editor">
       <input type="text" value={value} aria-label="收支標籤"
+        list={listId} autoComplete="off"
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        className="label-editor-input" />
+        className="label-editor-input label-combobox" />
+      <datalist id={listId}>
+        {AUEC_LABEL_PRESETS.map((preset) => (
+          <option key={preset} value={preset} />
+        ))}
+      </datalist>
       {event.missionName && !event.labelEdited && <span className="note">自動關聯</span>}
     </span>
   );
+}
+
+export interface CollapsedEventGroup {
+  key: string;
+  /** First event of the run (representative row). */
+  event: ActivityEvent;
+  events: ActivityEvent[];
+  count: number;
+  /** Summed aUEC delta when every event in the run carries one. */
+  totalDelta: number | null;
+}
+
+/**
+ * TASK-010S4 HISTORY: collapse consecutive similar events (same
+ * type and same label-or-title) into one ×N group. Non-consecutive
+ * repeats stay separate so the timeline order is never rewritten.
+ */
+export function collapseSimilarEvents(
+  events: ActivityEvent[],
+): CollapsedEventGroup[] {
+  const groups: CollapsedEventGroup[] = [];
+  for (const event of events) {
+    const signature = `${event.type}|${event.label ?? event.title}`;
+    const last = groups[groups.length - 1];
+    if (last && last.key === signature) {
+      last.events.push(event);
+      last.count += 1;
+      last.totalDelta = last.totalDelta !== null
+        && typeof event.auecDelta === 'number'
+        ? last.totalDelta + event.auecDelta : null;
+    } else {
+      groups.push({
+        key: signature,
+        event,
+        events: [event],
+        count: 1,
+        totalDelta: typeof event.auecDelta === 'number'
+          ? event.auecDelta : null,
+      });
+    }
+  }
+  return groups;
 }
 
 export function RecorderView({
@@ -47,6 +105,12 @@ export function RecorderView({
 }) {
   const [runName, setRunName] = useState('');
   const [exportMsg, setExportMsg] = useState('');
+  // TASK-010S4 HISTORY expansion (one session + its ×N groups).
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const toggleGroup = (key: string) => setExpandedGroups((prev) => (
+    prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+  ));
   const [, setNowTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setNowTick((n) => n + 1), 1000);
@@ -99,7 +163,6 @@ export function RecorderView({
             {[
               ['時長（遊戲中）', `${fmtDuration(cur.activeDurationMs ?? 0)}${cur.paused ? ' 已暫停' : ''}`],
               ['飛船', cur.shipName ?? '--'],
-              ['目前 aUEC 餘額', fmtAuec(state.snapshot.walletAuec)],
               ['本航段淨收支', signed(cur.netAuec)],
               ['每小時收益（整點結算）', cur.auecPerHour === null
                 ? '--（未滿 1 小時）'
@@ -110,7 +173,6 @@ export function RecorderView({
               ['事件數', String(cur.events.length)],
               ['最後位置', cur.lastLocation ?? '--'],
               ['追蹤合約', cur.lastContractTitle ?? '--'],
-              ['Shard', cur.shardLabel ?? '--'],
               ['最低 Server FPS', cur.minServerFps !== null && cur.minServerFps !== undefined
                 ? cur.minServerFps.toFixed(1) : '--'],
             ].map(([label, value]) => (
@@ -119,11 +181,6 @@ export function RecorderView({
             ))}
           </div>
         ) : <p className="note">尚無進行中航段。</p>}
-        {cur && cur.locationsVisited && cur.locationsVisited.length > 0 && (
-          <p className="note session-locations">
-            到訪位置：{cur.locationsVisited.join(' › ')}
-          </p>
-        )}
         <div className="action-row">
           <button className="btn" onClick={() => void window.mfdApi?.newSession()}>結束並開新場次</button>
           <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> 匯出 JSON</button>
@@ -185,7 +242,7 @@ export function RecorderView({
               ))}
             </tbody>
           </table>
-        ) : <p className="note">尚無收支。任務完成後入帳會自動標記任務名，解析不到標「未分類」，可直接改。</p>}
+        ) : <p className="note">尚無收支。任務完成後入帳會自動標記任務名；無合約時依情境自動標籤，標籤可下拉選或直接輸入。</p>}
       </section>
     ),
     timeline: (
@@ -208,26 +265,92 @@ export function RecorderView({
       <section className="panel">
         <h2>歷史航段 HISTORY</h2>
         {state.sessions.length === 0 ? <p className="note">尚無歷史航段（「結束並開新場次」封存目前航段；關閉程式只暫停、重開續計）。</p> : (
-          <table className="data-table">
-            <thead><tr><th>開始</th><th>飛船</th><th>淨收支</th><th>aUEC/hr</th><th>事件</th><th /></tr></thead>
-            <tbody>
-              {state.sessions.map((s) => (
-                <tr key={s.id}>
-                  <td>{new Date(s.startedAt).toLocaleString('zh-TW', { hour12: false })}</td>
-                  <td>{s.shipName ?? '--'}</td>
-                  <td className={cls(s.netAuec)}>{signed(s.netAuec)}</td>
-                  <td>{fmtAuec(s.auecPerHour)}</td>
-                  <td>{s.events.length}</td>
-                  <td>
-                    <button className="btn" title="刪除此航段"
-                      onClick={() => void window.mfdApi?.deleteSession(s.id)}>
-                      <Trash2 size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="history-scroll">
+            <table className="data-table history-table">
+              <thead><tr><th>開始</th><th>飛船</th><th>淨收支</th><th>aUEC/hr</th><th>事件</th><th /></tr></thead>
+              <tbody>
+                {state.sessions.map((s) => {
+                  const expanded = expandedSessionId === s.id;
+                  const groups = expanded
+                    ? collapseSimilarEvents([...s.events].reverse()) : [];
+                  return (
+                    <React.Fragment key={s.id}>
+                      <tr>
+                        <td>{new Date(s.startedAt).toLocaleString('zh-TW', { hour12: false })}</td>
+                        <td>{s.shipName ?? '--'}</td>
+                        <td className={cls(s.netAuec)}>{signed(s.netAuec)}</td>
+                        <td>{fmtAuec(s.auecPerHour)}</td>
+                        <td>
+                          <button type="button" className="btn history-expand-btn"
+                            aria-expanded={expanded}
+                            title={expanded ? '收起事件' : '展開事件'}
+                            onClick={() => setExpandedSessionId(
+                              expanded ? null : s.id,
+                            )}>
+                            {s.events.length} {expanded ? '▾' : '▸'}
+                          </button>
+                        </td>
+                        <td>
+                          <button className="btn" title="刪除此航段"
+                            onClick={() => void window.mfdApi?.deleteSession(s.id)}>
+                            <Trash2 size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr className="history-events-row">
+                          <td colSpan={6}>
+                            <div className="history-events">
+                              {groups.length === 0
+                                ? <span className="note">此航段無事件。</span>
+                                : groups.map((g, gi) => {
+                                  const groupKey = `${s.id}:${gi}:${g.key}`;
+                                  const groupOpen = expandedGroups.includes(groupKey);
+                                  const head = g.event;
+                                  return (
+                                    <div className="history-event-group" key={groupKey}>
+                                      <div className="ev">
+                                        <time>{new Date(head.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+                                        <span className="ev-type">{head.type}</span>
+                                        <span>{head.title}
+                                          {head.label ? <span className="note"> · [{head.label}]</span> : null}
+                                          {g.count > 1 && g.totalDelta !== null
+                                            ? <span className={cls(g.totalDelta)}> {signed(g.totalDelta)}</span>
+                                            : null}
+                                        </span>
+                                        {g.count > 1 && (
+                                          <button type="button"
+                                            className="btn history-group-btn"
+                                            aria-expanded={groupOpen}
+                                            title={groupOpen ? '收起相同事件' : '展開相同事件'}
+                                            onClick={() => toggleGroup(groupKey)}>
+                                            ×{g.count} {groupOpen ? '▾' : '▸'}
+                                          </button>
+                                        )}
+                                      </div>
+                                      {g.count > 1 && groupOpen && g.events.map((e) => (
+                                        <div className="ev history-event-child" key={e.id}>
+                                          <time>{new Date(e.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+                                          <span className="ev-type">{e.type}</span>
+                                          <span>{e.title}
+                                            {e.label ? <span className="note"> · [{e.label}]</span> : null}
+                                            {e.detail ? <span className="note"> · {e.detail}</span> : null}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
         {cur && cur.runs.length > 0 && (
           <>

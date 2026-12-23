@@ -30,6 +30,7 @@ import { computeContractStats, isSimulatorEvent, topContractStat } from '../shar
 import { groupPlaystyles, topPlaystyle } from '../shared/playstyle';
 import { BlackBoxRecorder, sampleFromSnapshot } from './blackbox';
 import { findBlueprintReminder } from '../shared/blueprintReminder';
+import { recordDiag, redactDiagPath } from './debugLog';
 
 // Electron-free 核心 runtime：Telemetry（gRPC / Simulator 降級）+
 // Game.log 事件 → 警報引擎 + 紀錄器 + AppState 組裝。index.ts 只負責
@@ -297,10 +298,22 @@ export class WolfRuntime {
     if (snap.actorDead === true && !isTelemetryGated(snap)) {
       this.pendingActorDead = true;
       this.pendingActorDeadInShip = snap.inShip;
+      recordDiag('grpc-actor-dead-latched',
+        `inShip=${snap.inShip} gameState=${snap.gameState}`);
+    } else if (snap.actorDead === true) {
+      recordDiag('grpc-actor-dead-gated-ignored',
+        `inShip=${snap.inShip} gameState=${snap.gameState}`);
     }
     if (snap.actorLeftSeat === true && !isTelemetryGated(snap)) {
       this.pendingActorLeftSeat = true;
       this.pendingActorLeftSeatRole = snap.character.crewRole;
+      recordDiag('grpc-leave-seat-latched',
+        `role=${snap.character.crewRole ?? 'null'} inShip=${snap.inShip}`
+        + ` isLanded=${snap.ship.isLanded}`);
+    } else if (snap.actorLeftSeat === true) {
+      recordDiag('grpc-leave-seat-gated-ignored',
+        `role=${snap.character.crewRole ?? 'null'}`
+        + ` gameState=${snap.gameState} inShip=${snap.inShip}`);
     }
   }
 
@@ -356,6 +369,10 @@ export class WolfRuntime {
     watching: boolean,
     locStatus?: LocalizationStatus,
   ): void {
+    if (logPath && logPath !== this.gameLogPathState) {
+      recordDiag('gamelog-path',
+        `${redactDiagPath(logPath)} watching=${watching}`);
+    }
     this.gameLogPathState = logPath;
     this.gameLogWatchingState = watching;
     if (locStatus) this.localizationStatus = locStatus;
@@ -510,7 +527,14 @@ export class WolfRuntime {
   }
 
   /** 死亡語音（player_death，預設關）：徒步/船上各 3 句隨機、不重複上一句、20 秒去重。 */
-  private emitDeathVoice(now: number, inShip: boolean | null): void {
+  private emitDeathVoice(
+    now: number, inShip: boolean | null,
+    source: 'grpc-actor-dead' | 'gamelog-death' = 'grpc-actor-dead',
+  ): void {
+    // TASK-010S4 diagnostics: which trigger fired (or was deduped).
+    recordDiag('player-death-trigger',
+      `source=${source} inShip=${inShip}`
+      + ` deduped=${now - this.lastDeathVoiceAt < 20000}`, now);
     if (now - this.lastDeathVoiceAt < 20000) return;
     const onShip = inShip === true || (now - this.lastInShipAt <= 3000);
     const pool = onShip
@@ -544,7 +568,10 @@ export class WolfRuntime {
 
   onActivity(event: ActivityEvent): void {
     if (event.type === 'DEATH' && !isSimulatorEvent(event)) {
-      this.emitDeathVoice(event.timestamp, this.lastSnapshotState?.inShip ?? null);
+      this.emitDeathVoice(
+        event.timestamp, this.lastSnapshotState?.inShip ?? null,
+        'gamelog-death',
+      );
     }
     this.recorder.addEvent(event);
     // 黑盒子：活動事件記入（模擬事件排除）；死亡/載具摧毀觸發擷取。
@@ -644,7 +671,7 @@ export class WolfRuntime {
         ? this.pendingActorDeadInShip : snap.inShip;
       this.pendingActorDead = false;
       this.pendingActorDeadInShip = null;
-      this.emitDeathVoice(now, deathInShip);
+      this.emitDeathVoice(now, deathInShip, 'grpc-actor-dead');
     }
     // TASK-010S2: replay latched leave-seat into this tick's snapshot
     // so alertEngine sees the event exactly once. Gunner/crew seats
