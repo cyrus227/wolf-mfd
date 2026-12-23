@@ -5,10 +5,11 @@ import type {
   TriggerActionRequest, TriggerActionResult, UpdateStatus,
   UserCfgWriteResult, WizardReport,
 } from '../shared/types';
-import {
-  HeavyStateCache, mergeHeavyFields,
-} from '../shared/statePayload';
-import { EMPTY_ACTIONS_STATE } from '../shared/types';
+import type { HeavyStateCache } from '../shared/statePayload';
+
+// IMPORTANT: windows.ts enables `sandbox: true`. Electron's sandboxed preload
+// CANNOT `require()` relative modules (only `'electron'` is available at
+// runtime). Never add non-type relative imports to this file.
 
 // 安全 IPC 橋接：contextIsolation 開、nodeIntegration 關。
 // 控制僅暴露 actions:trigger / actions:refresh 兩條通道，main ActionGate
@@ -67,6 +68,26 @@ export interface MfdApi {
 // fields, seeding this cache. There is no getState() IPC in this
 // codebase (state is push-only via onState + notifyReady), so the
 // cache is seeded from those full payloads instead.
+const HEAVY_STATE_KEYS = [
+  'sessions', 'shipData', 'actionsState', 'websiteImport',
+] as const;
+
+function mergeHeavyFields(
+  incoming: Record<string, unknown>,
+  cache: HeavyStateCache,
+): { state: AppState; nextCache: HeavyStateCache } {
+  const nextCache: HeavyStateCache = { ...cache };
+  const state: Record<string, unknown> = { ...incoming };
+  for (const key of HEAVY_STATE_KEYS) {
+    if (key in incoming) {
+      (nextCache as Record<string, unknown>)[key] = incoming[key];
+    } else if (key in cache) {
+      state[key] = cache[key];
+    }
+  }
+  return { state: state as unknown as AppState, nextCache };
+}
+
 let heavyStateCache: HeavyStateCache = {
   // Safe defaults so a delta arriving before the first full payload
   // (late subscribe / reload) never yields undefined heavy fields;
@@ -77,7 +98,13 @@ let heavyStateCache: HeavyStateCache = {
     withDecelCount: 0, shipNames: [], latestPatch: null,
     updateState: 'idle', message: '',
   },
-  actionsState: EMPTY_ACTIONS_STATE,
+  actionsState: {
+    available: false,
+    actions: [],
+    discoveredAt: null,
+    error: null,
+    lastResult: null,
+  },
   websiteImport: null,
 };
 

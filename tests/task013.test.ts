@@ -293,10 +293,15 @@ describe('TASK-013 source contracts', () => {
     expect(src).toContain('windows?.setOverlayVisible(visible)');
   });
 
-  it('preload reconstructs full state via mergeHeavyFields', () => {
+  it('preload reconstructs full state via mergeHeavyFields and stays sandbox-safe (only electron runtime import)', () => {
     const src = read('src/preload/index.ts');
     expect(src).toContain('mergeHeavyFields(raw, heavyStateCache)');
     expect(src).toContain('heavyStateCache = merged.nextCache');
+    // Electron sandbox:true preload cannot require() relative modules.
+    // Every runtime import (non `import type`) must be `'electron'`.
+    const runtimeImports = [...src.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm)]
+      .map((m) => m[1]);
+    expect(runtimeImports).toEqual(['electron']);
   });
 
   it('RecorderView gates 1 Hz timer on activeRun', () => {
