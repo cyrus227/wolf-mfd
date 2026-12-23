@@ -237,27 +237,28 @@ function execFileP(file: string, args: string[], cwd: string, timeoutMs: number)
   });
 }
 
-/** 解壓 zip 至 staging：Windows 用 Expand-Archive，其他平台用 unzip。 */
+/** 解壓 zip 至 staging：Windows 用 .NET ZipFile（不依賴 PSModulePath/Expand-Archive），其他平台用 unzip。 */
 async function extractZip(zipPath: string, destDir: string): Promise<void> {
   fs.mkdirSync(destDir, { recursive: true });
   if (process.platform === 'win32') {
-    // 路徑經環境變數傳遞，不插值進腳本字串，避免引號注入。
+    // 路徑經環境變數傳遞，不插值進腳本字串，避免引號注入；清除 PSModulePath 避免從 pwsh 7 啟動時載入不相容模組。
+    const env: NodeJS.ProcessEnv = { ...process.env, WOLF_UPDATE_ZIP: zipPath, WOLF_UPDATE_DEST: destDir };
+    delete env.PSModulePath;
     await new Promise<void>((resolve, reject) => {
       const child = spawn('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-Command',
-        'Expand-Archive -LiteralPath $env:WOLF_UPDATE_ZIP -DestinationPath $env:WOLF_UPDATE_DEST -Force',
+        "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:WOLF_UPDATE_ZIP, $env:WOLF_UPDATE_DEST)",
       ], {
-        cwd: destDir, windowsHide: true,
-        env: { ...process.env, WOLF_UPDATE_ZIP: zipPath, WOLF_UPDATE_DEST: destDir },
+        cwd: destDir, windowsHide: true, env,
       });
       let err = '';
-      const timer = setTimeout(() => { child.kill(); reject(new Error('Expand-Archive 逾時')); }, 120000);
+      const timer = setTimeout(() => { child.kill(); reject(new Error('ZipFile 解壓逾時')); }, 120000);
       child.stderr.on('data', (d) => { err += String(d); });
       child.on('error', (e) => { clearTimeout(timer); reject(e); });
       child.on('exit', (code) => {
         clearTimeout(timer);
         if (code === 0) resolve();
-        else reject(new Error(`Expand-Archive 失敗（${code}）：${err.slice(-500)}`));
+        else reject(new Error(`ZipFile 解壓失敗（${code}）：${err.slice(-500)}`));
       });
     });
   } else {

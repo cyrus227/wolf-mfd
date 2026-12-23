@@ -181,7 +181,7 @@ describe('TASK-011 UpdaterService 閒置自動更新', () => {
   it('閒置 + 相依未變更：check 自動 install 至 restarting', async () => {
     const { root, svc, zipFetches } = setup();
     const st = await svc.check();
-    expect(st.state).toBe('restarting');
+    expect(st.state, st.message).toBe('restarting');
     expect(zipFetches()).toBe(1);
     expect(fs.readFileSync(path.join(root, 'src', 'keep.ts'), 'utf8')).toBe('keep-v2');
     expect(fs.existsSync(path.join(

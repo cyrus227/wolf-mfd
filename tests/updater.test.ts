@@ -200,7 +200,7 @@ describe('UpdaterService 套用/備份/回復', () => {
     expect(checked.state).toBe('available');
     expect(checked.latestVersion).toBe('0.1.48');
     const installed = await svc.install(false);
-    expect(installed.state).toBe('restarting');
+    expect(installed.state, installed.message).toBe('restarting');
     expect(fs.readFileSync(path.join(root, 'src', 'keep.ts'), 'utf8')).toBe('keep-v2');
     expect(fs.existsSync(path.join(root, 'src', 'added.ts'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'src', 'old.ts'))).toBe(false);
