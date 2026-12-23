@@ -67,14 +67,24 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
 
-          # 1. Copy portable .exe
-          $exes = Get-ChildItem -Path dist -Filter '*.exe' -File
-          if (-not $exes) {
+          # 1. Copy portable .exe (normalize spaces -> dots so asset name matches GitHub Releases URL)
+          $exes = @(Get-ChildItem -Path dist -Filter '*.exe' -File)
+          if ($exes.Count -eq 0) {
             throw 'No portable .exe produced by electron-builder in dist/.'
           }
+          $primaryExePath = $null
+          $primaryExeName = $null
           foreach ($exe in $exes) {
-            Copy-Item -Path $exe.FullName -Destination (Join-Path release-assets $exe.Name)
+            $normName = $exe.Name -replace '\s+', '.'
+            $destPath = Join-Path release-assets $normName
+            Copy-Item -Path $exe.FullName -Destination $destPath
+            if (-not $primaryExePath) {
+              $primaryExePath = $destPath
+              $primaryExeName = $normName
+            }
           }
+          $exeHash = (Get-FileHash -Path $primaryExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $exeSize = (Get-Item -Path $primaryExePath).Length
 
           # 2. Build clean source-update zip from git HEAD (excludes .git, node_modules, dist, .env, .collab)
           $zipName = "wolf-mfd-v$version.zip"
@@ -96,6 +106,9 @@ jobs:
             deletions = @()
             dependenciesChanged = $depsChanged
             notes = $notes
+            exeUrl = "https://github.com/$env:GH_REPO/releases/download/$tag/$primaryExeName"
+            exeSha256 = $exeHash
+            exeSize = $exeSize
           }
           $manifestJson = ($manifest | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
           [System.IO.File]::WriteAllText(
