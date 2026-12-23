@@ -6,6 +6,7 @@ import {
 import {
   LayoutProfilesSettings, sanitizeLayoutProfiles,
 } from '../gridLayout';
+import { OVERLAY_QT_DEFAULTS, clampOverlayQtSettings } from '../overlayQt';
 
 export type { LayoutProfilesSettings } from '../gridLayout';
 
@@ -93,6 +94,13 @@ export interface AppSettings {
   overlayEnabled: boolean;
   overlaySeconds: number;
   overlayVignette: boolean;
+  /** TASK-010S5 Overlay QT 錨點（視窗百分比；x 5-95、y 0-90）。 */
+  overlayQtX: number;
+  overlayQtY: number;
+  /** ETA 底框不透明度 0-1（0 = 全透明，明確值必須保留）。 */
+  overlayQtEtaOpacity: number;
+  /** QT 使用者縮放 0.5-2（再乘解析度係數）。 */
+  overlayQtScale: number;
   minimizeToTray: boolean;
   autoWakeOnTelemetry: boolean;
   grpcHost: string;
@@ -167,6 +175,10 @@ export function defaultSettings(): AppSettings {
     overlayEnabled: true,
     overlaySeconds: 6,
     overlayVignette: true,
+    overlayQtX: OVERLAY_QT_DEFAULTS.x,
+    overlayQtY: OVERLAY_QT_DEFAULTS.y,
+    overlayQtEtaOpacity: OVERLAY_QT_DEFAULTS.etaOpacity,
+    overlayQtScale: OVERLAY_QT_DEFAULTS.scale,
     minimizeToTray: false,
     autoWakeOnTelemetry: true,
     grpcHost: '127.0.0.1',
@@ -249,6 +261,8 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
     overlayEnabled: partial.overlayEnabled ?? base.overlayEnabled,
     overlaySeconds: partial.overlaySeconds ?? base.overlaySeconds,
     overlayVignette: partial.overlayVignette ?? base.overlayVignette,
+    // TASK-010S5: clamp + 非有限值回預設；明確 0（透明度）保留。
+    ...clampOverlayQtSettings(partial),
     minimizeToTray: partial.minimizeToTray ?? base.minimizeToTray,
     autoWakeOnTelemetry: partial.autoWakeOnTelemetry ?? base.autoWakeOnTelemetry,
     grpcHost: partial.grpcHost ?? base.grpcHost,

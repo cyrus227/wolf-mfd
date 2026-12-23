@@ -2524,19 +2524,42 @@ button.bb-btn:disabled { opacity: 0.72; }
 
 /* ===== TASK-010R overlay QT HUD + QT fuel burn segment ===== */
 /* Compact top-center QT ETA + destination readout (dark holo,
-   click-through). TASK-010S1: ETA above destination name. */
+   click-through). TASK-010S1: ETA above destination name.
+   S5: single percentage anchor (inline left/top), resolution +
+   user scaling via --overlay-qt-scale; the dark box lives on the
+   ETA only, the destination is borderless outlined text. */
 .overlay-qt {
-  position: absolute; top: 18px; left: 50%;
-  transform: translateX(-50%);
+  position: absolute; top: 2%; left: 50%;
+  transform: translateX(-50%) scale(var(--overlay-qt-scale, 1));
+  transform-origin: top center;
   display: inline-flex; flex-direction: column; align-items: center;
   gap: 2px;
-  padding: 7px 18px;
-  background: rgba(5, 9, 15, 0.82);
-  border: 1px solid var(--hairline-strong); border-radius: 2px;
-  box-shadow: 0 0 0 1px rgba(56, 232, 255, 0.08),
-    0 8px 28px rgba(0, 0, 0, 0.45);
+  background: none; border: none;
   color: var(--text-primary);
   pointer-events: none; white-space: nowrap;
+}
+/* Fixed-height slot: destination keeps its vertical anchor when
+   the ETA box hides on arrival. */
+.overlay-qt-eta-slot {
+  display: flex; justify-content: center; align-items: flex-start;
+  min-height: 34px;
+}
+.overlay-qt-eta {
+  padding: 5px 14px; line-height: 1.2;
+  background: rgba(5, 9, 15, var(--overlay-qt-eta-opacity, 0.72));
+  /* Border/shadow fade with the box (text stays full strength),
+     so 0% leaves truly borderless ETA text. */
+  border: 1px solid color-mix(in srgb,
+    var(--hairline-strong) calc(var(--overlay-qt-eta-opacity, 0.72) * 100%),
+    transparent);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb,
+      rgba(56, 232, 255, 0.08) calc(var(--overlay-qt-eta-opacity, 0.72) * 100%),
+      transparent),
+    0 8px 28px color-mix(in srgb,
+      rgba(0, 0, 0, 0.45) calc(var(--overlay-qt-eta-opacity, 0.72) * 100%),
+      transparent);
 }
 .overlay-qt-item {
   display: inline-flex; align-items: baseline; gap: 8px;
@@ -2547,11 +2570,21 @@ button.bb-btn:disabled { opacity: 0.72; }
   font-family: var(--font-display); font-size: 11px; font-weight: 600;
   letter-spacing: 0.22em; color: var(--cyan);
 }
-/* Destination name at 2x the ETA text size, no DIST/DEST label. */
+/* Destination name at 2x the ETA text size, no label; borderless
+   with a crisp black outline so it reads over bright scenery. */
 .overlay-qt-dest {
   font-family: var(--font-display); font-size: 34px; font-weight: 700;
   letter-spacing: 0.06em; line-height: 1.15; color: var(--text-primary);
   text-align: center;
+  background: none; border: none;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+  text-shadow:
+    2px 0 0 #000000, -2px 0 0 #000000,
+    0 2px 0 #000000, 0 -2px 0 #000000,
+    1.5px 1.5px 0 #000000, -1.5px 1.5px 0 #000000,
+    1.5px -1.5px 0 #000000, -1.5px -1.5px 0 #000000,
+    0 0 8px rgba(0, 0, 0, 0.85);
 }
 /* QT fuel burn segment + estimated-arrival tick on the CircleDial. */
 .circle-dial-burn-arc { stroke: rgba(56, 232, 255, 0.28); }
@@ -2686,4 +2719,52 @@ button.bb-btn.btn-unsupported:disabled,
   .onboarding-card, .history-expand-btn, .history-group-btn {
     transition: none; animation: none;
   }
+}
+
+/* ===== TASK-010S5 overlay QT customization ===== */
+/* Lingering destination fades out over its 5 s hold. */
+@keyframes overlayQtDestFade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.overlay-qt-dest-lingering {
+  animation: overlayQtDestFade 5s linear forwards;
+}
+/* Edit mode: draggable preview with a subtle dashed frame. The
+   outline (not padding/border) keeps the anchor pixel-identical
+   to normal mode, so exiting edit mode never shifts the HUD. */
+.overlay-qt-editing {
+  pointer-events: auto; cursor: grab; touch-action: none;
+  outline: 1px dashed var(--cyan-line); outline-offset: 8px;
+  background: rgba(5, 9, 15, 0.35);
+}
+.overlay-qt-dragging { cursor: grabbing; }
+.overlay-qt-done {
+  margin-top: 6px; padding: 4px 18px;
+  font-family: var(--font-ui); font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline-strong); border-radius: 2px;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease,
+    border-color 140ms ease;
+}
+.overlay-qt-done:hover {
+  color: var(--cyan); background: var(--cyan-soft);
+  border-color: var(--cyan-line);
+}
+.overlay-qt-done:active { color: var(--cyan); background: var(--cyan-soft); }
+.overlay-qt-done:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+/* Settings QT sliders: value readout in mono, fixed width so the
+   row does not jitter while sliding. */
+.settings-page .overlay-qt-slider { flex: 1 1 160px; min-width: 120px; }
+.overlay-qt-value {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  color: var(--text-primary); min-width: 52px; text-align: right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-qt-dest-lingering { animation: none; }
+  .overlay-qt-done { transition: none; }
 }

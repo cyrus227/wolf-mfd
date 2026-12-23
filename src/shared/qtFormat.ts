@@ -38,7 +38,9 @@ export function shouldShowOverlay(input: {
   isSimulator: boolean;
   hasTestAlert: boolean;
   gameForeground: boolean | undefined;
+  /** TASK-010S5: live QT position editing bypasses the gate. */
+  overlayEditMode?: boolean;
 }): boolean {
-  return input.isSimulator || input.hasTestAlert
-    || input.gameForeground === true;
+  return input.overlayEditMode === true || input.isSimulator
+    || input.hasTestAlert || input.gameForeground === true;
 }

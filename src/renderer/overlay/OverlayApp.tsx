@@ -1,14 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertEvent, AppState } from '../../shared/types';
 import { formatQtEta, shouldShowOverlay } from '../../shared/qtFormat';
+import {
+  clampOverlayQtSettings, computeOverlayQtScale, isOverlayAlertVisible,
+  pointerToOverlayQtPct,
+} from '../../shared/overlayQt';
 import { shortenLocationName } from '../../shared/location';
 
 // 主螢幕遊戲內關鍵警告疊加層：平常全透明，CRITICAL 時上方中央 Wolf MFD 橫幅 + 邊緣光暈。
 // 視窗本身 click-through / focusable false（main/windows.ts），不搶焦點、不注入遊戲。
 // TASK-010R: live overlay only while StarCitizen.exe is foreground
 // (Simulator / Ctrl+Shift+T test bypass). TASK-010S1: QT ETA above
-// the destination name (2x, no distance label) while traveling; the
-// destination lingers 5 s after travel ends.
+// the destination name (2x) while traveling; the destination
+// lingers 5 s after travel ends. TASK-010S5: ETA (boxed) and the
+// destination (borderless outlined text, 5 s fade) share one
+// draggable percentage anchor; PULL UP / BRAKE NOW never reach
+// this Overlay (test alerts exempt); session-only edit mode shows
+// a draggable sample preview.
 
 export interface OverlayAppProps {
   /** Test/SSR seed; live state arrives via IPC onState. */
@@ -25,10 +33,51 @@ export function OverlayApp(props: OverlayAppProps) {
   const [touchdownSec, setTouchdownSec] = useState<number | null>(null);
   const [testActiveUntil, setTestActiveUntil] = useState(0);
   const [lingerDest, setLingerDest] = useState<string | null>(null);
+  const [viewportHeight, setViewportHeight] = useState(
+    () => (typeof window !== 'undefined' ? window.innerHeight : 1080),
+  );
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const testTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lingerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasTravelingRef = useRef(false);
   const lastDestRef = useRef<string | null>(null);
+  const dragRef = useRef<{
+    pointerId: number; grabOffsetX: number; grabOffsetY: number;
+  } | null>(null);
+
+  // Resolution scaling follows the overlay viewport (SSR-safe).
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onResize = () => setViewportHeight(window.innerHeight);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const editMode = appState?.overlayEditMode === true
+    && (appState?.settings.overlayEnabled ?? enabled);
+  // Leaving edit mode drops any uncommitted local drag position.
+  useEffect(() => {
+    if (!editMode) {
+      dragRef.current = null;
+      setDragging(false);
+      setDragPos(null);
+    }
+  }, [editMode]);
+
+  // Once persisted settings echo the dragged position, hand control
+  // back to settings (so Settings sliders move the preview again).
+  const settingsQtX = appState?.settings.overlayQtX;
+  const settingsQtY = appState?.settings.overlayQtY;
+  useEffect(() => {
+    if (dragPos && !dragging
+      && settingsQtX !== undefined && settingsQtY !== undefined
+      && Math.abs(settingsQtX - dragPos.x) < 0.05
+      && Math.abs(settingsQtY - dragPos.y) < 0.05) {
+      setDragPos(null);
+    }
+  }, [dragPos, dragging, settingsQtX, settingsQtY]);
 
   useEffect(() => {
     document.body.classList.add('overlay-body');
@@ -78,7 +127,11 @@ export function OverlayApp(props: OverlayAppProps) {
         }
         lastDestRef.current = null;
       }
-      const critical = [...state.newAlerts].reverse().find((a) => a.level === 'CRITICAL');
+      // TASK-010S5: pull_up / brake_now are suppressed on the
+      // Overlay only (banner + vignette share this selection);
+      // synthetic test-* alerts stay visible.
+      const critical = [...state.newAlerts].reverse()
+        .find((a) => isOverlayAlertVisible(a));
       if (critical && state.settings.overlayEnabled) {
         setAlert(critical);
         setVisible(true);
@@ -94,6 +147,7 @@ export function OverlayApp(props: OverlayAppProps) {
       if (hideTimer) clearTimeout(hideTimer);
       if (testTimerRef.current) clearTimeout(testTimerRef.current);
       if (lingerTimerRef.current) clearTimeout(lingerTimerRef.current);
+      dragRef.current = null;
     };
   }, []);
 
@@ -108,6 +162,7 @@ export function OverlayApp(props: OverlayAppProps) {
     isSimulator,
     hasTestAlert,
     gameForeground: appState?.gameForeground,
+    overlayEditMode: editMode,
   });
 
   if (!gateOpen) {
@@ -121,20 +176,96 @@ export function OverlayApp(props: OverlayAppProps) {
   const showTouchdown = !show && enabledNow && touchdownSec !== null;
   const destRaw = traveling ? qt?.destinationName : lingerDest;
   const destName = destRaw?.trim() ? shortenLocationName(destRaw) : null;
-  const showQt = enabledNow && (traveling || destName !== null);
+  const showQt = enabledNow && (editMode || traveling || destName !== null);
+  const lingering = !traveling && lingerDest !== null && !editMode;
+  const qtSettings = clampOverlayQtSettings(appState?.settings);
+  // Local drag position wins until the persisted settings echo back.
+  const pos = dragPos ?? { x: qtSettings.overlayQtX, y: qtSettings.overlayQtY };
+  const qtStyle = {
+    left: `${pos.x}%`,
+    top: `${pos.y}%`,
+    '--overlay-qt-scale': computeOverlayQtScale(
+      viewportHeight, qtSettings.overlayQtScale,
+    ),
+    '--overlay-qt-eta-opacity': qtSettings.overlayQtEtaOpacity,
+  } as React.CSSProperties;
+  const etaText = traveling ? formatQtEta(qt?.etaSeconds ?? null) : '01:23';
+  const shownDest = destName ?? (editMode && !traveling ? 'Crusader' : null);
+
+  const onQtPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!editMode || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      // Anchor is the block top-center (translateX(-50%), origin top).
+      grabOffsetX: e.clientX - (rect.left + rect.width / 2),
+      grabOffsetY: e.clientY - rect.top,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    e.preventDefault();
+  };
+  const dragTo = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return null;
+    return pointerToOverlayQtPct(
+      e.clientX, e.clientY, window.innerWidth, window.innerHeight,
+      drag.grabOffsetX, drag.grabOffsetY,
+    );
+  };
+  const onQtPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const next = dragTo(e);
+    if (next) setDragPos(next);
+  };
+  const onQtPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const next = dragTo(e);
+    dragRef.current = null;
+    setDragging(false);
+    if (!next) return;
+    setDragPos(next);
+    void window.mfdApi?.updateSettings({
+      overlayQtX: next.x, overlayQtY: next.y,
+    });
+  };
+  const onQtPointerCancel = () => {
+    dragRef.current = null;
+    setDragging(false);
+    setDragPos(null);
+  };
+
   return (
     <div className="overlay-root">
       <div className={`overlay-vignette ${show && vignetteNow ? 'show' : ''}`} />
       {showQt && (
-        <div className="overlay-qt" role="status" aria-label="Quantum travel">
-          {traveling && (
-            <span className="overlay-qt-item overlay-qt-eta">
-              <span className="overlay-qt-label">ETA</span>
-              <b>{formatQtEta(qt?.etaSeconds ?? null)}</b>
-            </span>
+        <div
+          className={`overlay-qt${editMode ? ' overlay-qt-editing' : ''}`
+            + `${dragging ? ' overlay-qt-dragging' : ''}`}
+          role="status" aria-label="Quantum travel" style={qtStyle}
+          onPointerDown={onQtPointerDown}
+          onPointerMove={onQtPointerMove}
+          onPointerUp={onQtPointerUp}
+          onPointerCancel={onQtPointerCancel}
+        >
+          <div className="overlay-qt-eta-slot">
+            {(traveling || editMode) && (
+              <span className="overlay-qt-item overlay-qt-eta">
+                <span className="overlay-qt-label">ETA</span>
+                <b>{etaText}</b>
+              </span>
+            )}
+          </div>
+          {shownDest !== null && (
+            <div className={`overlay-qt-dest${lingering ? ' overlay-qt-dest-lingering' : ''}`}>
+              {shownDest}
+            </div>
           )}
-          {destName !== null && (
-            <div className="overlay-qt-dest">{destName}</div>
+          {editMode && (
+            <button type="button" className="overlay-qt-done"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => void window.mfdApi?.setOverlayEditMode(false)}>
+              完成
+            </button>
           )}
         </div>
       )}

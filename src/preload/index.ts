@@ -27,6 +27,7 @@ export interface MfdApi {
   openCustomAudioDir(): Promise<string>;
   pickFile(kind: 'proto' | 'gamelog'): Promise<string | null>;
   testOverlay(): Promise<void>;
+  setOverlayEditMode(enabled: boolean): Promise<boolean>;
   restartConnections(): Promise<void>;
   updateShipData(): Promise<ShipDataStatus>;
   wizardCheck(): Promise<WizardReport>;
@@ -75,6 +76,7 @@ const api: MfdApi = {
   openCustomAudioDir: () => ipcRenderer.invoke('voice:openCustomAudioDir'),
   pickFile: (kind) => ipcRenderer.invoke('dialog:pickFile', kind),
   testOverlay: () => ipcRenderer.invoke('overlay:test'),
+  setOverlayEditMode: (enabled) => ipcRenderer.invoke('overlay:setEditMode', enabled),
   restartConnections: () => ipcRenderer.invoke('connections:restart'),
   updateShipData: () => ipcRenderer.invoke('shipData:update'),
   wizardCheck: () => ipcRenderer.invoke('telemetry:wizardCheck'),

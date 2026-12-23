@@ -43,13 +43,32 @@ let blackbox: BlackBoxRecorder | null = null;
 let bridgeServer: BridgeServer | null = null;
 let updater: UpdaterService | null = null;
 let foregroundMonitor: ForegroundWindowMonitor | null = null;
+/** TASK-010S5 QT edit mode: session-only, never persisted; false
+ *  on launch, auto-reset when overlayEnabled turns off / on quit. */
+let overlayEditMode = false;
 
 const userData = () => app.getPath('userData');
 const customAudioDir = () => path.join(userData(), 'custom-audio');
 
 function quitApp(): void {
+  overlayEditMode = false;
+  windows?.setOverlayEditMode(false);
   (app as unknown as { isQuitting?: boolean }).isQuitting = true;
   app.quit();
+}
+
+/** Toggle QT edit mode; refuses to enable while overlay is off.
+ *  Broadcasts immediately on change. Returns the resulting state. */
+function setOverlayEditMode(enabled: boolean): boolean {
+  const next = enabled && settingsStore?.settings.overlayEnabled === true;
+  if (next === overlayEditMode) {
+    windows?.setOverlayEditMode(next);
+    return next;
+  }
+  overlayEditMode = next;
+  windows?.setOverlayEditMode(next);
+  broadcast(true);
+  return next;
 }
 
 function bridgeStatus(): BridgeStatus {
@@ -104,6 +123,7 @@ function broadcast(force = false): void {
   const state = {
     ...runtime.buildState(runtime.drainPendingAlerts()),
     gameForeground: foregroundMonitor?.isForeground() ?? false,
+    overlayEditMode,
   };
   for (const win of [windows?.mfd, windows?.overlay]) {
     if (win && !win.isDestroyed()) win.webContents.send('state:update', state);
@@ -248,6 +268,7 @@ app.whenReady().then(() => {
     scheduleFlush,
     broadcast,
     syntheticCritical,
+    setOverlayEditMode,
     quitApp,
     triggerAction: (request) => {
       const req = (request ?? {}) as Partial<TriggerActionRequest>;
@@ -313,6 +334,8 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  overlayEditMode = false;
+  windows?.setOverlayEditMode(false);
   (app as unknown as { isQuitting?: boolean }).isQuitting = true;
   if (tickTimer) clearInterval(tickTimer);
   if (flushTimer) clearInterval(flushTimer);
