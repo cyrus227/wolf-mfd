@@ -259,6 +259,16 @@ describe('TASK-015 packaged electron-updater flow', () => {
     expect(s.mock.downloadCalls).toBe(0);
     expect(s.mock.quitCalls).toHaveLength(0);
   });
+
+  it('strips GitHub Releases HTML tags from releaseNotes into plain text', async () => {
+    const s = setup({ auto: false });
+    s.mock.remoteVersion = '0.2.3';
+    s.mock.releaseNotes = '<p><strong>Full Changelog</strong>: <a class="commit-link" href="https://github.com/cyrus227/wolf-mfd/compare/v0.2.2...v0.2.3"><tt>v0.2.2...v0.2.3</tt></a></p>';
+    const st = await s.svc.check();
+    expect(st.notes).toBe('Full Changelog: v0.2.2...v0.2.3');
+    expect(st.notes).not.toContain('<p>');
+    expect(st.notes).not.toContain('<strong>');
+  });
 });
 
 describe('TASK-015 portable swap removal / regression', () => {

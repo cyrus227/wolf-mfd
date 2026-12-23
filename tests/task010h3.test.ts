@@ -110,12 +110,16 @@ describe('TASK-010H3 HelpTip', () => {
 });
 
 describe('TASK-010H3 UpdaterPopupContent', () => {
-  it('renders version info and all three actions', () => {
+  it('renders backup info and all three actions without redundant up-to-date text', () => {
     const html = render(React.createElement(UpdaterPopupContent, {
-      updater: updater({ latestVersion: '0.2.0', backupVersion: '0.1.48' }),
+      updater: updater({
+        state: 'up-to-date', latestVersion: '0.1.49',
+        backupVersion: '0.1.48', message: '已是最新版 v0.1.49',
+      }),
     }));
-    expect(html).toContain('目前 v0.1.49');
-    expect(html).toContain('最新 v0.2.0');
+    expect(html).not.toContain('目前 v0.1.49');
+    expect(html).not.toContain('最新 v0.1.49');
+    expect(html).not.toContain('已是最新版 v0.1.49');
     expect(html).toContain('可回復 v0.1.48');
     expect(html).toContain('檢查更新');
     expect(html).toContain('更新並重啟');

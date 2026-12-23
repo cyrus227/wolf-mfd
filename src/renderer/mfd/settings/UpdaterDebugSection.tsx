@@ -29,12 +29,12 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
   return (
     <div className="updater-popup-content">
         <div className="setting-row">
-          <label>版本 <HelpTip text="主 repo GitHub Releases 更新：啟動自動檢查，點更新後下載、SHA-256 校驗並重啟。原始碼版備份上一版後覆寫（保留 node_modules、設定與紀錄；相依變更需先勾選確認才執行 npm install）；Windows 安裝版經 electron-updater 自動下載新版安裝檔、安裝並重啟。" /><small className="mono-text">
-            目前 v{updater.currentVersion}
-            {updater.latestVersion ? ` · 最新 v${updater.latestVersion}` : ''}
-            {updater.backupVersion ? ` · 可回復 v${updater.backupVersion}` : ''}
-          </small></label>
-          <span className="updater-message">{updater.message}</span>
+          <label>版本 <HelpTip text="主 repo GitHub Releases 更新：啟動自動檢查，點更新後下載、SHA-256 校驗並重啟。原始碼版備份上一版後覆寫（保留 node_modules、設定與紀錄；相依變更需先勾選確認才執行 npm install）；Windows 安裝版經 electron-updater 自動下載新版安裝檔、安裝並重啟。" />{updater.backupVersion && (
+            <small className="mono-text">可回復 v{updater.backupVersion}</small>
+          )}</label>
+          {updater.state !== 'up-to-date' && updater.message && (
+            <span className="updater-message">{updater.message}</span>
+          )}
         </div>
         {updater.notes && <p className="note updater-notes">{updater.notes}</p>}
         <div className="setting-row">

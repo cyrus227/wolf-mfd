@@ -302,20 +302,37 @@ function walkStaging(dir: string, base = dir, out: string[] = []): string[] {
   return out;
 }
 
-/** TASK-015: electron-updater releaseNotes 正規化（字串或 {note} 陣列）。 */
+/** Strip GitHub Releases HTML markup into clean plain text. */
+function stripHtmlNotes(text: string): string {
+  return text
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** TASK-015: electron-updater releaseNotes 正規化（字串或 {note} 陣列，移除 HTML 標籤）。 */
 function normalizeReleaseNotes(raw: unknown): string {
-  if (typeof raw === 'string') return raw.trim().slice(0, 2000);
+  if (typeof raw === 'string') return stripHtmlNotes(raw).slice(0, 2000);
   if (Array.isArray(raw)) {
     const notes = raw
       .map((item) => {
-        if (typeof item === 'string') return item;
+        if (typeof item === 'string') return stripHtmlNotes(item);
         if (item && typeof item === 'object'
           && typeof (item as { note?: unknown }).note === 'string') {
-          return (item as { note: string }).note;
+          return stripHtmlNotes((item as { note: string }).note);
         }
         return '';
       })
-      .filter((note) => note.trim().length > 0);
+      .filter((note) => note.length > 0);
     return notes.join('\n').trim().slice(0, 2000);
   }
   return '';
