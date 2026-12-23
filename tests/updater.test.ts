@@ -16,7 +16,7 @@ import {
 const SHA = 'a'.repeat(64);
 const goodManifest = {
   version: '0.1.48',
-  zipUrl: 'https://raw.githubusercontent.com/cyrus227/wolf-mfd-releases/main/releases/wolf-mfd-v0.1.48.zip.b64',
+  zipUrl: 'https://github.com/cyrus227/wolf-mfd/releases/download/v0.1.48/wolf-mfd-v0.1.48.zip.b64',
   encoding: 'base64', sha256: SHA, size: 123,
   deletions: ['src/old.ts'], dependenciesChanged: false, notes: 'test',
 };

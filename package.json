@@ -5,6 +5,7 @@
       "dist/**",
       "resources/**",
       "package.json",
+      "LICENSE",
       "VOICE_LIST.md",
       "VOICE_LIST.csv",
       "VOICE_LIST_OPTIONAL.md",
@@ -34,6 +35,7 @@
     "vite": "^6.3.5",
     "vitest": "^3.2.4"
   },
+  "license": "MIT",
   "main": "dist/main/index.js",
   "name": "wolf-telemetry-mfd",
   "private": true,

@@ -12,7 +12,13 @@ const fmtDebug = (v: number | null | undefined, digits = 1, unit = ''): string =
 // (App.tsx .updater-popup), no longer a Settings panel. Full safety
 // preserved: dependenciesChanged confirmation checkbox guards
 // updateInstall(confirmDeps).
-export function UpdaterPopupContent({ updater }: { updater: AppState['updater'] }) {
+export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
+  onToggleAutoUpdateWhenIdle }: {
+  updater: AppState['updater'];
+  /** TASK-011：遊戲未執行時自動更新（預設開；舊呼叫端不傳亦可）。 */
+  autoUpdateWhenIdle?: boolean;
+  onToggleAutoUpdateWhenIdle?: (enabled: boolean) => void;
+}) {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [confirmDeps, setConfirmDeps] = useState(false);
   const runUpdate = async (fn: (() => Promise<unknown>) | undefined) => {
@@ -23,7 +29,7 @@ export function UpdaterPopupContent({ updater }: { updater: AppState['updater'] 
   return (
     <div className="updater-popup-content">
         <div className="setting-row">
-          <label>版本 <HelpTip text="公開 release repo 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校驗、備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。" /><small className="mono-text">
+          <label>版本 <HelpTip text="主 repo GitHub Releases 原始碼更新：啟動自動檢查，點更新後下載、SHA-256 校驗、備份上一版、覆寫並重啟；保留 node_modules、設定與紀錄。相依變更時需先勾選確認，才會執行 npm install（含 install scripts）。" /><small className="mono-text">
             目前 v{updater.currentVersion}
             {updater.latestVersion ? ` · 最新 v${updater.latestVersion}` : ''}
             {updater.backupVersion ? ` · 可回復 v${updater.backupVersion}` : ''}
@@ -31,6 +37,11 @@ export function UpdaterPopupContent({ updater }: { updater: AppState['updater'] 
           <span className="updater-message">{updater.message}</span>
         </div>
         {updater.notes && <p className="note updater-notes">{updater.notes}</p>}
+        <div className="setting-row">
+          <label>遊戲未執行時自動更新 <HelpTip text="開啟時，檢查到新版且 Star Citizen 未執行、相依未變更時，自動下載、套用並重啟；遊戲執行中或相依有變更時只提示、不自動套用。打包版請至 GitHub Releases 下載新版 portable .exe。" /></label>
+          <input type="checkbox" checked={autoUpdateWhenIdle}
+            onChange={(e) => onToggleAutoUpdateWhenIdle?.(e.target.checked)} />
+        </div>
         {updater.dependenciesChanged && updater.state !== 'up-to-date' && (
           <div className="setting-row">
             <label>相依變更確認 <HelpTip text="勾選後按更新將執行 npm install（含 install scripts）；未勾選不會下載或覆寫" /></label>

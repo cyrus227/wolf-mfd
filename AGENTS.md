@@ -92,17 +92,16 @@ voice lines, or docs; use `<user>` in example paths.
   No dependency change, no deletions. Tests 293/293, typecheck, build
   passed. Not yet verified on the real machine: income card layout at
   768x1336, panel collapse with the real web polling.
-- v0.1.47: source updater. Public release repo
-  `<owner>/wolf-mfd-releases` holds only `manifest.json`, `README.md`,
-  and `releases/wolf-mfd-v<version>.zip.b64` (complete source zip stored
-  base64 because the GitHub connector push is UTF-8 text only; manifest
-  `encoding: "base64"`, `sha256`/`size` are of the decoded zip; raw zip
-  also supported). Manifest fields: version, zipUrl (whitelist:
-  raw.githubusercontent.com / github.com under the release repo),
+- v0.1.47: source updater. Releases are published on the main repo's
+  GitHub Releases (`manifest.json` + binary source `.zip`; manifest
+  `encoding: "raw"` for release zips, legacy `"base64"` still parsed;
+  `sha256`/`size` are of the decoded zip). Manifest fields: version,
+  zipUrl (whitelist: github.com main-repo Releases download paths only),
   encoding, sha256, size, deletions, dependenciesChanged, notes.
   `src/shared/updater.ts`: pure manifest parse, version compare,
   safe-relative-path whitelist (rejects traversal/absolute/drive,
-  node_modules/dist/.git/voice-pack-src, .env, *.proto), zip central
+  node_modules/dist/.git/voice-pack-src, .env, *.proto outside the bundled
+official SDK dir `resources/proto/cig-sc-5.0.0/`), zip central
   directory listing + entry validation (symlink/duplicate/count/size
   caps, must contain package.json + src/), deletions plan, backup
   record parse. `src/main/updater.ts` `UpdaterService`: startup check
@@ -127,11 +126,14 @@ voice lines, or docs; use `<user>` in example paths.
   dependency confirm checkbox. Top bar shows new-version button linking
   to settings. IPC `update:check|install|rollback`.
   Publish flow for future versions: build full source zip (exclude
-  node_modules/dist/.env/*.proto/voice-pack-src), base64-encode to
-  `releases/wolf-mfd-v<version>.zip.b64`, update manifest.json
-  (sha256/size of decoded zip, deletions, dependenciesChanged), push to
-  the public release repo, read back and verify public download SHA.
-  Never put .proto/token/personal data/node_modules in the release repo.
+  node_modules/dist/.env/voice-pack-src and any *.proto outside the
+  bundled official SDK dir), attach the binary zip + manifest.json
+  (sha256/size of the zip, deletions, dependenciesChanged) to a main-repo
+  GitHub Release, read back and verify the public download SHA.
+  Never put token/personal data/node_modules in a release. Idle
+  auto-update (`autoUpdateWhenIdle`, default on) applies only when the
+  game is not running and dependencies are unchanged; packaged builds
+  are directed to the portable .exe on GitHub Releases.
   Tests 285/285, typecheck, build passed. Not yet verified on the real
   machine: Expand-Archive path, restart helper, first real update.
 
@@ -252,11 +254,8 @@ voice lines, or docs; use `<user>` in example paths.
   typecheck, build passed; web jsdom mock verified ranking / exclusion
   recalculation / offline zero requests. Pending real-machine checks:
   real language-pack hit rate, web ranking after merge.
-- v0.1.36: window/tray icon is the user's GitHub avatar
-  (`resources/icon.png` 460x460, `resources/tray.png` 64x64,
-  `scripts/fetch-icon.mjs` refetches). Project pushed to private repo
-  `<owner>/wolf-mfd` (snapshot push is text-only; binary icons are not in
-  the repo, run fetch-icon after clone).
+- v0.1.36: window/tray icon (`resources/icon.png` 460x460,
+  `resources/tray.png` 64x64). Project repo: `<owner>/wolf-mfd`.
 - Read-only MVP complete. Version is kept in sync in `package.json` and
   `src/shared/version.ts`, enforced by test.
 - Stack: Electron 35, Vite, React 19, TypeScript, plain CSS (no Tailwind).
@@ -320,10 +319,8 @@ voice lines, or docs; use `<user>` in example paths.
    front/back/left/right. Power shows subsystem on/off only, never fake
    pips. Missing fields show `--` / `N/A`; never invent data. Fields with
    no data must not trigger voice warnings.
-7. Do not clone an unauthorized third-party voice. ElevenLabs was removed
-   from this project at the user's request (2026-12-13) and the API key
-   was deleted by the user; do not re-add or use it without asking first
-   every time.
+7. Do not clone an unauthorized third-party voice. Do not re-add or use
+   any removed third-party voice service without asking first every time.
 8. Do not duplicate sounds the game already plays: cues the game covers
    are default-off (see changelog v0.1.14), and G-force is not displayed
    (the game HUD has it). Heading was likewise removed from Ship MFD
@@ -420,7 +417,6 @@ src/renderer/audio/wolfVoiceEngine.ts
 src/renderer/styles/wolf.css       dark holo visual system
 scripts/dev.mjs                    dev launch (build main/preload+Vite+Electron)
 scripts/build-ship-data.mjs        offline dataset rebuild (FleetYards API)
-scripts/fetch-icon.mjs             refetch GitHub avatar icon
 tests/*.test.ts                    Vitest suite
 ```
 
