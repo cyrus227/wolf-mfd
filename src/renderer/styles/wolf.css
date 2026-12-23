@@ -732,7 +732,9 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   position: relative; display: inline-flex; align-items: stretch;
   max-width: 100%;
 }
-.label-combobox {
+/* Specificity must beat .recorder-page input[type="text"]
+   (0,2,1) or its padding shorthand puts text under the toggle. */
+.recorder-page input[type="text"].label-combobox {
   background: var(--surface-recessed); color: var(--text-primary);
   border: 1px solid var(--hairline-strong); border-radius: 2px;
   padding-right: 30px;

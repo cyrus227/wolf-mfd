@@ -297,6 +297,10 @@ describe('TASK-010S4B RecorderView dark combobox', () => {
     expect(view).toContain("e.key === 'Escape'");
     expect(view).toContain("document.addEventListener('mousedown'");
     expect(view).toContain("document.removeEventListener('mousedown'");
+    // Review Round 1: Escape at document level while open, so it
+    // still closes when toggle-open left focus outside the wrap.
+    expect(view).toContain("document.addEventListener('keydown'");
+    expect(view).toContain("document.removeEventListener('keydown'");
     expect(view).toContain('e.relatedTarget');
     expect(view).toContain('e.preventDefault()');
     // Ledger time/amount cell classes for nowrap styling.
@@ -308,6 +312,12 @@ describe('TASK-010S4B RecorderView dark combobox', () => {
   it('dark MFD styling, autofill safeguard, nowrap ledger cells', () => {
     const css = read('src/renderer/styles/wolf.css');
     expect(css).toContain('.label-combobox-wrap');
+    // Review Round 1: padding-right must beat the recorder-page
+    // text-input shorthand (specificity 0,2,1), else text runs
+    // under the 26px toggle button.
+    expect(css).toMatch(
+      /\.recorder-page input\[type="text"\]\.label-combobox \{[^}]*padding-right: 30px;/,
+    );
     expect(css).toContain('.label-combobox-toggle');
     expect(css).toContain('.label-combobox-menu');
     expect(css).toContain('.label-combobox-option');

@@ -45,7 +45,10 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
   };
   const menuId = `label-presets-${event.id}`;
   // Outside click closes the menu; listener exists only while open
-  // and is always removed on close/unmount.
+  // and is always removed on close/unmount. Escape is handled at
+  // document level too: opening via the toggle while the input is
+  // unfocused leaves focus outside the wrap, so the wrap's own
+  // key handlers would never see Escape.
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (e: MouseEvent) => {
@@ -54,8 +57,15 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
         setOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
   const selectPreset = (preset: string) => {
     setValue(preset);
