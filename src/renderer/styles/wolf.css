@@ -442,7 +442,7 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 .tabs { margin-left: 0; }
 
 /* v0.1.30：視窗按鈕固定最右上角（absolute，不隨 topbar 換行）；版號徽章不被 .brand small 隱藏規則吞掉 */
-.mfd-root .topbar { position: relative; padding-right: 126px; }
+.mfd-root .topbar { position: relative; padding-right: 124px; }
 .window-controls { position: absolute; top: 6px; right: 8px; margin: 0; z-index: 10; }
 .brand h1 .app-version { display: inline-block; }
 
@@ -2537,4 +2537,87 @@ button.bb-btn.btn-unsupported:disabled,
 .mfd-root.onboarding-active .content { z-index: auto; }
 .mfd-root.onboarding-active .onboarding-highlight {
   position: relative; z-index: 1001; pointer-events: none;
+}
+
+/* ===== TASK-010S4 onboarding / topbar / recorder polish ===== */
+/* Guide card is a sibling of the backdrop (see OnboardingGuide):
+   fixed bottom-anchored at z-index:1002, above the highlight
+   (z-index:1001), so expanded Settings panels never cover it. */
+.onboarding-card {
+  position: fixed;
+  left: 50%; bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 1002;
+}
+/* Topbar stays inert mid-tour, but window controls must remain
+   clickable so the window can always be minimized/closed. */
+.mfd-root.onboarding-active .window-controls,
+.mfd-root:has(.onboarding-overlay) .window-controls,
+.mfd-root.onboarding-active .window-controls .win-btn,
+.mfd-root:has(.onboarding-overlay) .window-controls .win-btn {
+  pointer-events: auto;
+}
+/* Uniform topbar icon buttons: one box size for combat focus,
+   mute, grid lock, mark, and every tab. */
+.topbar .combat-focus-btn, .topbar .mute-btn,
+.topbar .grid-lock-btn, .topbar .mark-btn, .topbar .tab-btn {
+  width: 32px; height: 32px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; box-sizing: border-box;
+}
+.topbar .combat-focus-btn svg, .topbar .mute-btn svg,
+.topbar .grid-lock-btn svg, .topbar .mark-btn svg,
+.topbar .tab-btn svg {
+  width: 16px; height: 16px; flex: none;
+}
+/* Narrow windows (down to the 480px minimum): reserve the
+   window-controls corner on row 1 so brand/chips/focus-mute can
+   never slide under it, then give row 2 (.tabs) the full width
+   back. Chips shrink instead of colliding. */
+@media (max-width: 560px) {
+  .mfd-root .topbar { padding-right: 124px; gap: 4px; }
+  .topbar-right-cluster { margin-right: 0; }
+  .topbar .tabs {
+    flex: 1 1 calc(100% + 113px);
+    margin-right: -113px;
+  }
+  .brand-mark { width: 28px; height: 28px; }
+  .brand h1 { font-size: 12px; }
+  .topbar .location-chip { max-width: 96px; }
+  .topbar .status-chip { padding: 2px 6px; font-size: 11px; }
+  .tabs-left, .tabs-right { gap: 4px; }
+}
+/* Recorder: HISTORY scrolls inside a fixed-height box; expanded
+   per-session events collapse similar runs behind a count button. */
+.history-scroll {
+  max-height: 320px; overflow-y: auto; overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) var(--surface-base);
+}
+.history-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--surface-panel);
+}
+.history-expand-btn, .history-group-btn {
+  padding: 2px 8px; font-size: 12px; white-space: nowrap;
+}
+.history-events { display: flex; flex-direction: column; }
+.history-events .ev {
+  display: flex; gap: 10px; align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(56, 232, 255, 0.1);
+  font-size: 13px;
+}
+.history-events .ev time {
+  flex: 0 0 74px; font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; color: var(--text-dim);
+}
+.history-event-child { padding-left: 18px; opacity: 0.85; }
+.history-group-btn { margin-left: auto; flex: none; }
+/* Label combobox: preset dropdown plus free-text input. */
+.label-combobox { min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-card, .history-expand-btn, .history-group-btn {
+    transition: none; animation: none;
+  }
 }

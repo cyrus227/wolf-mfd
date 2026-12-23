@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import { ActivityEvent } from '../../shared/types';
 import { ZoneStatusPatch, parseLocationLogLine, parseZoneStatusLogLine } from '../../shared/location';
 import { ContractLocalization, MissionStatusKind } from '../localization';
+import { recordDiag, redactDiagLine, redactDiagPath } from '../debugLog';
 
 // Game.log 增量解析：byte offset 讀新行、保守 regex。
 // 注意：Game.log 格式未文件化、隨版本變動；解析不到就忽略，不猜測。
@@ -188,6 +189,25 @@ export function parseGameLogLine(
   return null;
 }
 
+/**
+ * TASK-010S4 diagnostics: Death/Kill/Suicide/Respawn lines are
+ * captured (redacted, non-PII) into the debug ring buffer whether
+ * or not the conservative parser above recognises them, so a PTU
+ * test shows the exact 5.0 line shapes. Capture only; the death
+ * heuristic itself is unchanged.
+ */
+export function isDiagDeathLogLine(line: string): boolean {
+  return /(Death|Kill|Suicide|Respawn)/i.test(String(line ?? ''));
+}
+
+export function captureDiagDeathLogLine(
+  line: string, now = Date.now(),
+): boolean {
+  if (!isDiagDeathLogLine(line)) return false;
+  recordDiag('gamelog-death-line', redactDiagLine(line), now);
+  return true;
+}
+
 /** 保守擷取載具名稱（進出載具行中的引號名稱）；無法辨識回傳 null，不猜測。 */
 export function extractShipNameFromLogLine(line: string): string | null {
   if (!/(EnterVehicle|entered vehicle|Entering vehicle|CVehicle)/i.test(line)) return null;
@@ -261,6 +281,9 @@ export class GameLogWatcher {
   start(filePath: string): boolean {
     this.stop();
     this.path = filePath;
+    // TASK-010S4: redacted active path only (parent dir + basename,
+    // e.g. <path>/PTU/Game.log) — never the local drive/user path.
+    if (filePath) recordDiag('gamelog-path', redactDiagPath(filePath));
     if (!filePath || !fs.existsSync(filePath)) return false;
     try {
       this.offset = fs.statSync(filePath).size; // 只看新行，不重播舊日誌
@@ -344,6 +367,7 @@ export class GameLogWatcher {
       const lines = text.split(/\r?\n/);
       this.remainder = lines.pop() ?? '';
       for (const line of lines) {
+        captureDiagDeathLogLine(line);
         const ev = parseGameLogLine(line, Date.now(), this.localization);
         if (ev) this.onEvent(ev);
         const shipName = extractShipNameFromLogLine(line);

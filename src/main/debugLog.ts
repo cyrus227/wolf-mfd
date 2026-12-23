@@ -26,6 +26,136 @@ export function redactDebugText(text: string, extraSecrets: string[] = []): stri
     .replace(/(\/(?:home|Users)\/)[^\/\s]+/g, '$1<user>');
 }
 
+/**
+ * TASK-010S4 diagnostic ring buffer (non-PII): bounded in-memory
+ * capture of raw gRPC game events, seat/ship transitions with
+ * engines_still_on skip reasons, death-trigger source, and redacted
+ * Death/Kill/Suicide/Respawn Game.log lines. One PTU session plus a
+ * debug-log export settles what SC 5.0 actually emits before any
+ * player_death / engines_still_on heuristic is rewritten.
+ */
+export interface DiagEntry {
+  t: number;
+  kind: string;
+  detail: string;
+}
+
+export const DIAG_RING_CAPACITY = 200;
+const DIAG_DETAIL_MAX = 600;
+const DIAG_DEDUPE_MS = 1000;
+
+/** Reduce a local path to `<path>/<parent>/<basename>` (no drive/user). */
+export function redactDiagPath(p: string): string {
+  const raw = String(p ?? '').trim();
+  if (!raw) return '';
+  const parts = raw.split(/[\\/]+/).filter((x) => x.length > 0);
+  if (!parts.length) return '<path>';
+  const tail = parts.slice(-2).join('/');
+  return `<path>/${tail}`;
+}
+
+/**
+ * Redact one Game.log line for diagnostics: token/Bearer/user-path,
+ * IP, email, nickname/account/player/handle values, any remaining
+ * Windows/Unix absolute path, and quoted names (player/ship names
+ * in death lines are PII; the line structure is what matters).
+ */
+export function redactDiagLine(line: string): string {
+  return redactGameLogLine(String(line ?? ''))
+    .replace(/[A-Za-z]:\\(?:[^\s\\]+\\)*[^\s\\]*/g, (m) => redactDiagPath(m))
+    .replace(/\/(?:[^\s/]+\/)+[^\s/]*/g, (m) => redactDiagPath(m))
+    .replace(/'[^']*'/g, "'<redacted>'")
+    .replace(/"[^"]*"/g, '"<redacted>"')
+    .slice(0, DIAG_DETAIL_MAX);
+}
+
+const DIAG_SENSITIVE_KEY = /player|nickname|handle|account|passphrase|token|authorization|email|password|secret|(^|_)(name|actor|killer|victim|target|entity)(_|$)/i;
+const DIAG_ID_KEY = /(^|_)(id|guid|uuid)$|Id$/;
+
+/**
+ * Whitelist-sanitize an arbitrary raw value (e.g. gRPC events.events)
+ * for diagnostics: bounded depth/width, sensitive keys and id-like
+ * values redacted, strings redacted and capped. Event type codes and
+ * names (the diagnostic payload) survive intact.
+ */
+export function sanitizeDiagValue(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined) return value ?? null;
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    return redactDebugText(value).slice(0, 120);
+  }
+  if (Array.isArray(value)) {
+    if (depth >= 4) return '[truncated]';
+    return value.slice(0, 16).map((v) => sanitizeDiagValue(v, depth + 1));
+  }
+  if (typeof value === 'object') {
+    if (depth >= 4) return '[truncated]';
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value as Record<string, unknown>).slice(0, 24)) {
+      if (DIAG_SENSITIVE_KEY.test(key)) {
+        // Enum-like values (ACTOR_DEAD) are the diagnostic payload,
+        // not PII; anything else under a name-like key is redacted.
+        out[key] = typeof v === 'string' && /^[A-Z][A-Z0-9_]+$/.test(v)
+          ? v : '[REDACTED]';
+      } else if (key !== 'type' && DIAG_ID_KEY.test(key)
+        && (typeof v === 'string' || typeof v === 'number')) {
+        out[key] = '[REDACTED]';
+      } else {
+        out[key] = sanitizeDiagValue(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return String(value).slice(0, 64);
+}
+
+/** Bounded ring buffer; identical kind+detail within 1s is deduped. */
+export class DiagRingBuffer {
+  private buf: DiagEntry[] = [];
+
+  constructor(private readonly capacity: number = DIAG_RING_CAPACITY) {}
+
+  push(kind: string, detail: string, now = Date.now()): void {
+    const cleanKind = String(kind ?? 'diag').slice(0, 48);
+    const cleanDetail = redactDebugText(String(detail ?? ''))
+      .slice(0, DIAG_DETAIL_MAX);
+    const last = this.buf[this.buf.length - 1];
+    if (last && last.kind === cleanKind && last.detail === cleanDetail
+      && now - last.t < DIAG_DEDUPE_MS) return;
+    this.buf.push({ t: now, kind: cleanKind, detail: cleanDetail });
+    if (this.buf.length > this.capacity) {
+      this.buf.splice(0, this.buf.length - this.capacity);
+    }
+  }
+
+  entries(): DiagEntry[] {
+    return [...this.buf];
+  }
+
+  clear(): void {
+    this.buf = [];
+  }
+
+  get size(): number {
+    return this.buf.length;
+  }
+}
+
+const diagRing = new DiagRingBuffer();
+
+/** Record one diagnostic entry into the shared bounded ring buffer. */
+export function recordDiag(kind: string, detail: string, now = Date.now()): void {
+  diagRing.push(kind, detail, now);
+}
+
+export function getDiagEntries(): DiagEntry[] {
+  return diagRing.entries();
+}
+
+export function clearDiagRingBuffer(): void {
+  diagRing.clear();
+}
+
 export interface DebugLogInput {
   version: string;
   generatedAt: string;
@@ -60,6 +190,32 @@ export interface DebugLogInput {
   } | null;
   devServerUrl: string | null;
   port5173Note: string;
+  /**
+   * TASK-010S4 diagnostics: redacted active Game.log path plus the
+   * bounded non-PII ring buffer (entries re-redacted on output).
+   */
+  diagnostics?: {
+    gameLogPath?: string | null;
+    entries?: DiagEntry[];
+  } | null;
+}
+
+/** Diagnostics whitelist: redacted path + bounded, re-redacted entries. */
+export function normalizeDiagnostics(
+  diagnostics: DebugLogInput['diagnostics'],
+): { gameLogPath: string; entries: DiagEntry[] } {
+  const entries = Array.isArray(diagnostics?.entries)
+    ? diagnostics.entries.slice(-DIAG_RING_CAPACITY).map((e) => ({
+      t: typeof e?.t === 'number' && Number.isFinite(e.t) ? e.t : 0,
+      kind: String(e?.kind ?? 'diag').slice(0, 48),
+      detail: redactDebugText(String(e?.detail ?? '')).slice(0, DIAG_DETAIL_MAX),
+    }))
+    : [];
+  return {
+    gameLogPath: diagnostics?.gameLogPath
+      ? redactDiagPath(diagnostics.gameLogPath) : '',
+    entries,
+  };
 }
 
 /** liveState 白名單正規化：只保留安全欄位並強制型別，防 PII 誤入輸出。 */
@@ -118,6 +274,7 @@ export function formatDebugLog(input: DebugLogInput): string {
       discoveredActionsCount: input.actions?.discoveredActionsCount ?? 0,
     }),
     section('live state', normalizeLiveState(input.liveState)),
+    section('diagnostics', normalizeDiagnostics(input.diagnostics)),
     section('dev server', {
       viteDevServerUrl: input.devServerUrl,
       port5173: input.port5173Note,
@@ -127,7 +284,7 @@ export function formatDebugLog(input: DebugLogInput): string {
 
 export function debugSummary(input: DebugLogInput): string {
   return redactDebugText(
-    `Wolf MFD v${input.version} | liveState=${JSON.stringify(normalizeLiveState(input.liveState))} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)} | actionsEnabled=${input.actions?.actionsEnabled === true} discoveredActionsCount=${input.actions?.discoveredActionsCount ?? 0}`,
+    `Wolf MFD v${input.version} | liveState=${JSON.stringify(normalizeLiveState(input.liveState))} | website=${JSON.stringify(input.website)} | grpc=${JSON.stringify(input.grpc)} | bridge=${JSON.stringify(input.bridge)} | actionsEnabled=${input.actions?.actionsEnabled === true} discoveredActionsCount=${input.actions?.discoveredActionsCount ?? 0} diagEntries=${normalizeDiagnostics(input.diagnostics).entries.length}`,
   ).slice(0, 1000);
 }
 

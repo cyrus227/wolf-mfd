@@ -4,6 +4,7 @@ import {
 } from '../../shared/types';
 
 export { formatEtaDurationSpeech, formatEtaSpeech } from '../../shared/types';
+import { recordDiag } from '../debugLog';
 
 // 警報規則引擎：門檻（per-ship profile fallback）、debounce、cooldown、
 // INFO/CAUTION/CRITICAL 分級、戰鬥專注模式過濾、座艙狀態變化 callout。
@@ -75,6 +76,21 @@ export const SHIELD_TRANSITION_DROP_PCT = 5;
 const finiteOrNull = (v: number | null | undefined): number | null => (
   typeof v === 'number' && Number.isFinite(v) ? v : null
 );
+
+/**
+ * TASK-010S4: shields have a real reading and it is below full.
+ * Overall or any face below SHIELD_FULL_PCT counts; no reading at
+ * all is unknown (never treated as below-full).
+ */
+export function shieldsBelowFull(
+  s: Pick<ShipState, 'shieldLevelPercent' | 'shields'>,
+): boolean {
+  const overall = finiteOrNull(s.shieldLevelPercent);
+  if (overall !== null && overall < SHIELD_FULL_PCT) return true;
+  return s.shields.some(
+    (f) => Number.isFinite(f) && f < SHIELD_FULL_PCT,
+  );
+}
 
 /**
  * 船體電力關閉判定：pwr annunciator off、全數已回報子系統皆 off，
@@ -152,6 +168,8 @@ export class AlertEngine {
   private sawDecoyAbove3 = false;
   private sawNoiseAbove1 = false;
   private prevShipName: string | null = null;
+  // TASK-010S4 review: locomotion edge tracking for seat-ship-transition diag.
+  private prevLocomotion: string | null = null;
   // 5.0 context cues：邊緣追蹤（首次觀測/gated 只同步，不觸發）。
   private prevArmistice: boolean | null = null;
   private prevCrimeStat: number | null = null;
@@ -160,6 +178,10 @@ export class AlertEngine {
   // (>=99.5%) 或自靜音期峰值跌 >5% 才解除。
   private prevMasterModeSeen: string | null = null;
   private shieldTransitionMuted = false;
+  // TASK-010S4: vehicle entry with no shield reading yet — latch
+  // when the first below-full reading arrives within 3s (a full
+  // first reading cancels; full->drop is a real hit, never latched).
+  private vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
   private shieldMutePeakOverall: number | null = null;
   private shieldMutePeakFaces: (number | null)[] | null = null;
   // 電力 OFF->ON 邊緣：開電後護盾自 0% 漸進回充，觸發 transition latch。
@@ -261,6 +283,7 @@ export class AlertEngine {
     this.sawDecoyAbove3 = false;
     this.sawNoiseAbove1 = false;
     this.prevShipName = null;
+    this.prevLocomotion = null;
     this.prevShieldFaces = null;
     this.clearShieldFaceTrackers();
     this.prevQtState = null;
@@ -270,6 +293,7 @@ export class AlertEngine {
     this.prevCrimeStat = null;
     this.prevMasterModeSeen = null;
     this.shieldTransitionMuted = false;
+    this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
     this.shieldMutePeakOverall = null;
     this.shieldMutePeakFaces = null;
     this.prevPowerOff = false;
@@ -416,7 +440,8 @@ export class AlertEngine {
    * gated 幀只同步 prev 追蹤並清除峰值，不觸發/解除 latch。
    */
   private updateShieldSuppression(
-    s: ShipState, opts: { gated?: boolean } = {},
+    s: ShipState,
+    opts: { gated?: boolean; vehicleEntry?: boolean } = {},
   ): boolean {
     const powerOff = isShipPowerOff(s);
     const navMode = isNavMasterMode(s.masterMode);
@@ -440,6 +465,14 @@ export class AlertEngine {
     // Transition latch triggers (mode null gaps keep last seen mode).
     const mode = s.masterMode?.trim().toUpperCase() || null;
     let latch = this.prevPowerOff && !powerOff;
+    // TASK-010S4 hoverbike / vehicle entry: entering a vehicle whose
+    // shields are still recharging (hovering bike: isLanded false,
+    // masterMode null, so no NAV/power/landed hard suppression and
+    // no mode/power edge) latches the same transition mute. It
+    // clears on the existing paths only: shields full, >5% drop
+    // from the mute-window peak, leaving the ship, ship change, or
+    // reset() on disconnect/simulator switch.
+    if (opts.vehicleEntry && shieldsBelowFull(s)) latch = true;
     if (mode !== null && this.prevMasterModeSeen !== null) {
       const prevWasNav = isNavMasterMode(this.prevMasterModeSeen);
       const curIsNav = isNavMasterMode(mode);
@@ -502,6 +535,7 @@ export class AlertEngine {
         const peakOverall = this.shieldMutePeakOverall;
         const peakFaces = this.shieldMutePeakFaces;
         this.shieldTransitionMuted = false;
+        this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
         this.shieldMutePeakOverall = null;
         this.shieldMutePeakFaces = null;
         this.shieldWasLow = false;
@@ -532,6 +566,15 @@ export class AlertEngine {
     // 5.0 gating：主選單/載入中不產生任何警報（連帶無語音/疊加層）；menuOpen 不 gating。
     // 邊緣追蹤照常同步，避免解除 gating 後補播暫停期間的 stale 轉換。
     if (isTelemetryGated(snapshot)) {
+      // TASK-010S4 diagnostics: gated death/leave-seat frames are
+      // ignored by design; record that they arrived at all.
+      if (snapshot.actorDead === true || snapshot.actorLeftSeat === true) {
+        recordDiag('gated-event-ignored',
+          `actorDead=${snapshot.actorDead === true}`
+          + ` actorLeftSeat=${snapshot.actorLeftSeat === true}`
+          + ` gameState=${snapshot.gameState} inShip=${snapshot.inShip}`,
+          now);
+      }
       this.syncContextTrackers(snapshot, now);
       // QT travel starting while gated still clears post-hit suppression.
       if (snapshot.ship.quantumTravel?.state === 'traveling'
@@ -601,6 +644,7 @@ export class AlertEngine {
       this.qtSpoolReadyPrev = null;
       this.prevMasterModeSeen = null;
       this.shieldTransitionMuted = false;
+      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
       this.shieldMutePeakOverall = null;
       this.shieldMutePeakFaces = null;
       this.prevPowerOff = false;
@@ -621,6 +665,7 @@ export class AlertEngine {
       this.qtSpoolReadyPrev = null;
       this.prevMasterModeSeen = null;
       this.shieldTransitionMuted = false;
+      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
       this.shieldMutePeakOverall = null;
       this.shieldMutePeakFaces = null;
       this.prevPowerOff = false;
@@ -639,6 +684,7 @@ export class AlertEngine {
       this.prevHullPercent = null;
       this.qtJumpEtaInitialized = false;
     }
+    const prevShipNameForDiag = this.prevShipName;
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
     if (s.gearDown !== null) this.prevGearDown = s.gearDown;
@@ -646,8 +692,53 @@ export class AlertEngine {
     // 護盾抑制先判定：抑制期間 zeroMute.shields 不更新（僅正值標記
     // seenPositive，見下），避免 NAV 0% 把 gate 觸發成 mute；開機即 0%
     // 從未見正值則維持靜音，不因抑制解除而誤標 seenPositive。
+    // TASK-010S4 diagnostics: seat/ship transitions (prevInShip is
+    // only overwritten at the end of evaluate, so this is the edge).
+    // Review Round 1: also log shipName / locomotion changes so a
+    // 1-frame shipName flip wiping the engines cache before
+    // actorLeftSeat is visible. Both-non-null only (matches the
+    // cache-wipe gate; null flicker neither wipes nor spams the ring).
+    const inShipEdge = this.prevInShip !== null && snapshot.inShip !== null
+      && this.prevInShip !== snapshot.inShip;
+    const shipNameChanged = snapshot.shipName !== null
+      && prevShipNameForDiag !== null
+      && snapshot.shipName !== prevShipNameForDiag;
+    const locomotionChanged = c.locomotion !== null
+      && this.prevLocomotion !== null
+      && c.locomotion !== this.prevLocomotion;
+    if (inShipEdge || shipNameChanged || locomotionChanged) {
+      recordDiag('seat-ship-transition',
+        `inShip ${this.prevInShip}->${snapshot.inShip}`
+        + ` shipName=${snapshot.shipName ?? 'null'}`
+        + ` prevShipName=${prevShipNameForDiag ?? 'null'}`
+        + ` locomotion=${c.locomotion ?? 'null'}`
+        + ` prevLocomotion=${this.prevLocomotion ?? 'null'}`
+        + ` gearDown=${s.gearDown} speedMps=${s.speedMps}`
+        + ` combatFocus=${settings.combatFocus === true}`
+        + ` role=${c.crewRole ?? this.lastCrewRoleInShip ?? 'null'}`
+        + ` isLanded=${s.isLanded} masterMode=${s.masterMode ?? 'null'}`
+        + ` shield=${s.shieldLevelPercent} actorLeftSeat=${snapshot.actorLeftSeat === true}`,
+        now);
+    }
+    if (c.locomotion !== null) this.prevLocomotion = c.locomotion;
+    const vehicleEntryEdge = this.prevInShip === false
+      && snapshot.inShip === true;
+    const shieldReadingKnown = finiteOrNull(s.shieldLevelPercent) !== null
+      || s.shields.some((f) => Number.isFinite(f));
+    if (vehicleEntryEdge && !shieldReadingKnown) {
+      this.vehicleEntryShieldPendingUntil = now + 3000;
+    } else if (shieldReadingKnown && !shieldsBelowFull(s)) {
+      // First reading is full: entry recharge does not apply.
+      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+    }
     const shieldSuppressed = snapshot.inShip
-      ? this.updateShieldSuppression(s) : false;
+      ? this.updateShieldSuppression(s, {
+        vehicleEntry: vehicleEntryEdge
+          || now <= this.vehicleEntryShieldPendingUntil,
+      }) : false;
+    if (this.shieldTransitionMuted) {
+      this.vehicleEntryShieldPendingUntil = Number.NEGATIVE_INFINITY;
+    }
     const minShieldAll = s.shields.length ? Math.min(...s.shields) : null;
     // 電力關閉守衛：關電期間清除 shields_restored / VTOL 邊緣追蹤，
     // 重新開電時護盾 0->100 或 VTOL 切換不誤報（prev.vtol 於下方指派處
@@ -1125,6 +1216,40 @@ export class AlertEngine {
         alert.speechEnOverride = 'Engines.';
         alert.voiceClips = ['engines'];
         out.push(alert);
+        // Review Round 1: combatFocus filters INFO at return, so the
+        // user-visible outcome is a skip, not a fire. Behaviour is
+        // unchanged (alert pushed, cooldown consumed, filtered below);
+        // only the diagnostic outcome matches what the user hears.
+        if (settings.combatFocus === true) {
+          recordDiag('engines-still-on',
+            `skipped:combat-focus role=${role ?? 'null'} landed=${landed}`
+            + ` enginesOn=${enginesOn} inShip=${snapshot.inShip}`
+            + ` combatFocus=true`, now);
+        } else {
+          recordDiag('engines-still-on',
+            `fired role=${role ?? 'null'} landed=${landed}`
+            + ` enginesOn=${enginesOn} inShip=${snapshot.inShip}`
+            + ` combatFocus=false`, now);
+        }
+      } else {
+        // TASK-010S4 diagnostics: exact skip reasons so one PTU
+        // leave-seat test shows which gate suppressed the reminder.
+        const reasons: string[] = [];
+        if (role === 'gunner' || role === 'crew') reasons.push(`role-${role}`);
+        if (!landed) reasons.push('not-landed');
+        if (!enginesOn) reasons.push('engines-off-or-unknown');
+        if (now - this.enginesStillOnLastFired < 15_000) reasons.push('cooldown');
+        recordDiag('engines-still-on',
+          `skipped reasons=${reasons.join(',') || 'none'}`
+          + ` role=${role ?? 'null'} landed=${landed}`
+          + ` lastLandedInShip=${this.lastLandedInShip}`
+          + ` landedTrueAgeMs=${Number.isFinite(this.lastLandedTrueAt) ? now - this.lastLandedTrueAt : 'never'}`
+          + ` enginesOn=${enginesOn}`
+          + ` lastEnginesOnInShip=${this.lastEnginesOnInShip}`
+          + ` enginesOnTrueAgeMs=${Number.isFinite(this.lastEnginesOnTrueAt) ? now - this.lastEnginesOnTrueAt : 'never'}`
+          + ` inShip=${snapshot.inShip} isLanded=${s.isLanded}`
+          + ` thr=${s.annunciators.thr ?? 'null'}`
+          + ` combatFocus=${settings.combatFocus === true}`, now);
       }
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;

@@ -113,8 +113,15 @@ export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // TASK-010S4: the card is a sibling of the backdrop, not a child.
+  // Inside the overlay (z-index:1000 stacking context) no card
+  // z-index could escape the highlight (z-index:1001), so expanded
+  // Settings panels covered the guide. As a sibling the card's
+  // z-index:1002 genuinely renders above the highlight, while the
+  // backdrop still dims/blocks the page below both.
   return (
-    <div className="onboarding-overlay">
+    <>
+      <div className="onboarding-overlay" aria-hidden="true" />
       <section className="onboarding-card" role="dialog" aria-modal="true"
         aria-label="使用引導">
         <div className="onboarding-head">
@@ -156,6 +163,6 @@ export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
           )}
         </div>
       </section>
-    </div>
+    </>
   );
 }

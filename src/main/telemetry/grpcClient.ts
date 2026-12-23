@@ -11,7 +11,10 @@ import {
   normalizeTriggerActionStatus,
 } from '../../shared/types';
 import { filterSafeActions, isDeniedAction } from '../../shared/actionsCatalog';
-import { redactDebugText, setActivePassphraseForRedaction } from '../debugLog';
+import {
+  recordDiag, redactDebugText, sanitizeDiagValue,
+  setActivePassphraseForRedaction,
+} from '../debugLog';
 
 // gRPC Telemetry client（唯讀，Star Citizen 5.0 LIVE 官方 SDK sc-5.0.0）：
 // - 內建官方未修改 .proto（resources/proto/cig-sc-5.0.0/，見 NOTICE.md）；
@@ -855,6 +858,16 @@ export function mapGrpcMessage(
     });
   snap.actorDead = hasEvent(2, 'ACTOR_DEAD');
   snap.actorLeftSeat = hasEvent(4, 'ACTOR_LEAVE_SEAT');
+  // TASK-010S4 diagnostics: capture the raw (sanitized, non-PII)
+  // events.events payload whenever it is non-empty, so one PTU test
+  // proves the exact GameEventType values SC 5.0 emits for death /
+  // leave-seat instead of guessing from the mapped booleans.
+  if (Array.isArray(eventList) && eventList.length > 0) {
+    recordDiag('grpc-events',
+      `events=${JSON.stringify(sanitizeDiagValue(eventList))}`
+      + ` actorDead=${snap.actorDead} actorLeftSeat=${snap.actorLeftSeat}`
+      + ` inShip=${snap.inShip} gameState=${snap.gameState}`);
+  }
   snap.environment = {
     gravityG: asNum(getPath(vitals, 'gravity')) ?? pickNumber(actor ?? msg, ['gravity', 'gravity_g', 'gravityG']),
     pressureKpa: asNum(getPath(vitals, 'pressure')) ?? pickNumber(actor ?? msg, ['pressure', 'pressure_kpa', 'atmospheric_pressure']),
