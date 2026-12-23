@@ -15,7 +15,8 @@ import {
   AlertEngine, shieldsBelowFull,
 } from '../src/main/engine/alertEngine';
 import {
-  AUEC_LABEL_PRESETS, RecorderView, collapseSimilarEvents,
+  AUEC_LABEL_PRESETS, LEDGER_LABEL_PRESETS, RecorderView,
+  collapseSimilarEvents,
 } from '../src/renderer/mfd/RecorderView';
 import { OnboardingGuide } from '../src/renderer/mfd/OnboardingGuide';
 import {
@@ -217,6 +218,63 @@ describe('TASK-010S4 diag capture hooks', () => {
     const engines = getDiagEntries()
       .find((e) => e.kind === 'engines-still-on');
     expect(engines?.detail).toContain('fired');
+  });
+
+  it('combatFocus logs engines skip, not fired (review R1)', () => {
+    const engine = new AlertEngine();
+    const settings = { ...defaultSettings(), combatFocus: true };
+    const at = (inShip: boolean, now: number) => engine.evaluate(
+      snap((s) => {
+        s.inShip = inShip;
+        s.actorLeftSeat = !inShip;
+        s.ship.isLanded = true;
+        s.ship.annunciators.thr = 'nominal';
+        s.ship.subsystems = [{ name: '引擎', on: true }];
+      }, now), settings, now,
+    );
+    at(true, 0);
+    const out = at(false, 1000);
+    // INFO alert filtered by combatFocus: user hears nothing.
+    expect(out.map((a) => a.key)).not.toContain('engines_still_on');
+    const engines = getDiagEntries()
+      .filter((e) => e.kind === 'engines-still-on');
+    expect(engines).toHaveLength(1);
+    expect(engines[0].detail).toContain('skipped:combat-focus');
+    expect(engines[0].detail).toContain('combatFocus=true');
+    expect(engines[0].detail).not.toContain('fired');
+  });
+
+  it('shipName/locomotion change logged, steady frame silent (review R1)', () => {
+    const engine = new AlertEngine();
+    const at = (
+      shipName: string, locomotion: string, now: number,
+    ) => engine.evaluate(snap((s) => {
+      s.shipName = shipName;
+      s.character.locomotion = locomotion;
+      s.ship.gearDown = true;
+      s.ship.speedMps = 0;
+    }, now), defaultSettings(), now);
+    at('Example Bike', 'seated', 0);
+    // Steady frame: no transition entry.
+    at('Example Bike', 'seated', 1000);
+    expect(getDiagEntries()
+      .filter((e) => e.kind === 'seat-ship-transition')).toHaveLength(0);
+    // 1-frame flip away and back: both flips logged with prev/new.
+    at('Example Ship', 'seated', 2000);
+    at('Example Bike', 'on_foot', 3000);
+    const transitions = getDiagEntries()
+      .filter((e) => e.kind === 'seat-ship-transition');
+    expect(transitions).toHaveLength(2);
+    expect(transitions[0].detail).toContain('shipName=Example Ship');
+    expect(transitions[0].detail).toContain('prevShipName=Example Bike');
+    expect(transitions[0].detail).toContain('locomotion=seated');
+    expect(transitions[0].detail).toContain('gearDown=true');
+    expect(transitions[0].detail).toContain('speedMps=0');
+    expect(transitions[0].detail).toContain('combatFocus=false');
+    expect(transitions[1].detail).toContain('shipName=Example Bike');
+    expect(transitions[1].detail).toContain('prevShipName=Example Ship');
+    expect(transitions[1].detail).toContain('locomotion=on_foot');
+    expect(transitions[1].detail).toContain('prevLocomotion=seated');
   });
 
   it('runtime/ipc wiring: death source + diagnostics export', () => {
@@ -472,6 +530,7 @@ describe('TASK-010S4 recorder polish', () => {
   });
 
   it('label combobox: exact 7 presets + free-text input', () => {
+    expect(LEDGER_LABEL_PRESETS).toBe(AUEC_LABEL_PRESETS);
     expect([...AUEC_LABEL_PRESETS]).toEqual([
       '合約獎勵', '購物', '販售', '船艦維護', '跑商採礦', '罰單費用', '其他',
     ]);

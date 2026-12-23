@@ -168,6 +168,8 @@ export class AlertEngine {
   private sawDecoyAbove3 = false;
   private sawNoiseAbove1 = false;
   private prevShipName: string | null = null;
+  // TASK-010S4 review: locomotion edge tracking for seat-ship-transition diag.
+  private prevLocomotion: string | null = null;
   // 5.0 context cues：邊緣追蹤（首次觀測/gated 只同步，不觸發）。
   private prevArmistice: boolean | null = null;
   private prevCrimeStat: number | null = null;
@@ -281,6 +283,7 @@ export class AlertEngine {
     this.sawDecoyAbove3 = false;
     this.sawNoiseAbove1 = false;
     this.prevShipName = null;
+    this.prevLocomotion = null;
     this.prevShieldFaces = null;
     this.clearShieldFaceTrackers();
     this.prevQtState = null;
@@ -681,6 +684,7 @@ export class AlertEngine {
       this.prevHullPercent = null;
       this.qtJumpEtaInitialized = false;
     }
+    const prevShipNameForDiag = this.prevShipName;
     if (snapshot.shipName !== null) this.prevShipName = snapshot.shipName;
     if (this.prevGearDown === true && s.gearDown === false) this.gearRetractedAt = now;
     if (s.gearDown !== null) this.prevGearDown = s.gearDown;
@@ -690,15 +694,33 @@ export class AlertEngine {
     // 從未見正值則維持靜音，不因抑制解除而誤標 seenPositive。
     // TASK-010S4 diagnostics: seat/ship transitions (prevInShip is
     // only overwritten at the end of evaluate, so this is the edge).
-    if (this.prevInShip !== null && snapshot.inShip !== null
-      && this.prevInShip !== snapshot.inShip) {
+    // Review Round 1: also log shipName / locomotion changes so a
+    // 1-frame shipName flip wiping the engines cache before
+    // actorLeftSeat is visible. Both-non-null only (matches the
+    // cache-wipe gate; null flicker neither wipes nor spams the ring).
+    const inShipEdge = this.prevInShip !== null && snapshot.inShip !== null
+      && this.prevInShip !== snapshot.inShip;
+    const shipNameChanged = snapshot.shipName !== null
+      && prevShipNameForDiag !== null
+      && snapshot.shipName !== prevShipNameForDiag;
+    const locomotionChanged = c.locomotion !== null
+      && this.prevLocomotion !== null
+      && c.locomotion !== this.prevLocomotion;
+    if (inShipEdge || shipNameChanged || locomotionChanged) {
       recordDiag('seat-ship-transition',
         `inShip ${this.prevInShip}->${snapshot.inShip}`
+        + ` shipName=${snapshot.shipName ?? 'null'}`
+        + ` prevShipName=${prevShipNameForDiag ?? 'null'}`
+        + ` locomotion=${c.locomotion ?? 'null'}`
+        + ` prevLocomotion=${this.prevLocomotion ?? 'null'}`
+        + ` gearDown=${s.gearDown} speedMps=${s.speedMps}`
+        + ` combatFocus=${settings.combatFocus === true}`
         + ` role=${c.crewRole ?? this.lastCrewRoleInShip ?? 'null'}`
         + ` isLanded=${s.isLanded} masterMode=${s.masterMode ?? 'null'}`
         + ` shield=${s.shieldLevelPercent} actorLeftSeat=${snapshot.actorLeftSeat === true}`,
         now);
     }
+    if (c.locomotion !== null) this.prevLocomotion = c.locomotion;
     const vehicleEntryEdge = this.prevInShip === false
       && snapshot.inShip === true;
     const shieldReadingKnown = finiteOrNull(s.shieldLevelPercent) !== null
@@ -1194,9 +1216,21 @@ export class AlertEngine {
         alert.speechEnOverride = 'Engines.';
         alert.voiceClips = ['engines'];
         out.push(alert);
-        recordDiag('engines-still-on',
-          `fired role=${role ?? 'null'} landed=${landed}`
-          + ` enginesOn=${enginesOn} inShip=${snapshot.inShip}`, now);
+        // Review Round 1: combatFocus filters INFO at return, so the
+        // user-visible outcome is a skip, not a fire. Behaviour is
+        // unchanged (alert pushed, cooldown consumed, filtered below);
+        // only the diagnostic outcome matches what the user hears.
+        if (settings.combatFocus === true) {
+          recordDiag('engines-still-on',
+            `skipped:combat-focus role=${role ?? 'null'} landed=${landed}`
+            + ` enginesOn=${enginesOn} inShip=${snapshot.inShip}`
+            + ` combatFocus=true`, now);
+        } else {
+          recordDiag('engines-still-on',
+            `fired role=${role ?? 'null'} landed=${landed}`
+            + ` enginesOn=${enginesOn} inShip=${snapshot.inShip}`
+            + ` combatFocus=false`, now);
+        }
       } else {
         // TASK-010S4 diagnostics: exact skip reasons so one PTU
         // leave-seat test shows which gate suppressed the reminder.
@@ -1214,7 +1248,8 @@ export class AlertEngine {
           + ` lastEnginesOnInShip=${this.lastEnginesOnInShip}`
           + ` enginesOnTrueAgeMs=${Number.isFinite(this.lastEnginesOnTrueAt) ? now - this.lastEnginesOnTrueAt : 'never'}`
           + ` inShip=${snapshot.inShip} isLanded=${s.isLanded}`
-          + ` thr=${s.annunciators.thr ?? 'null'}`, now);
+          + ` thr=${s.annunciators.thr ?? 'null'}`
+          + ` combatFocus=${settings.combatFocus === true}`, now);
       }
       this.lastLandedInShip = null;
       this.lastEnginesOnInShip = null;

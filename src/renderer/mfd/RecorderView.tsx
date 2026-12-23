@@ -29,6 +29,9 @@ export const AUEC_LABEL_PRESETS = [
   '合約獎勵', '購物', '販售', '船艦維護', '跑商採礦', '罰單費用', '其他',
 ] as const;
 
+/** Spec export name (TASK-010S4 review); same presets as above. */
+export const LEDGER_LABEL_PRESETS = AUEC_LABEL_PRESETS;
+
 function EventLabelEditor({ sessionId, event }: { sessionId: string; event: ActivityEvent }) {
   const [value, setValue] = useState(event.label ?? '未分類');
   useEffect(() => { setValue(event.label ?? '未分類'); }, [event.label]);
