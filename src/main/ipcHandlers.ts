@@ -41,6 +41,8 @@ export interface IpcHandlerDeps {
   scheduleFlush: () => void;
   broadcast: (force?: boolean) => void;
   syntheticCritical: () => void;
+  /** TASK-010S5 session-only QT edit mode toggle. */
+  setOverlayEditMode: (enabled: boolean) => boolean;
   quitApp: () => void;
   /** 同步手動標記全域快捷鍵（settings 變更時呼叫）。 */
   syncMarkMomentShortcut: (accel: string) => void;
@@ -54,7 +56,8 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   const {
     runtime, settingsStore, shipDataStore, getWindows, getUpdater,
     getBridgeStatus, getUserDataDir, getCustomAudioDir, syncBridge, startConnections,
-    scheduleFlush, broadcast, syntheticCritical, quitApp, syncMarkMomentShortcut,
+    scheduleFlush, broadcast, syntheticCritical, setOverlayEditMode, quitApp,
+    syncMarkMomentShortcut,
     triggerAction, refreshActions,
   } = deps;
   ipcMain.handle('renderer:ready', () => { runtime.onRendererReady(); });
@@ -71,6 +74,9 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
   ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => {
     const before = settingsStore.settings;
     const next = settingsStore.update(partial);
+    // TASK-010S5: turning the overlay off ends QT edit mode at once
+    // (restores click-through; never persisted either way).
+    if (!next.overlayEnabled) setOverlayEditMode(false);
     if (partial.simulatorScenario !== undefined && partial.simulatorScenario) {
       runtime.setSimulatorScenario(partial.simulatorScenario, { persist: false, broadcast: false });
     }
@@ -201,6 +207,11 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     return shipDataStore.status();
   });
   ipcMain.handle('overlay:test', () => syntheticCritical());
+  ipcMain.handle('overlay:setEditMode', (_e, enabled: unknown) => {
+    const result = setOverlayEditMode(enabled === true);
+    broadcast(true);
+    return result;
+  });
   ipcMain.handle('connections:restart', () => { startConnections(); broadcast(true); });
 
   // 網站橋接：token 重生、postMessage fallback 匯入、網站分頁 bounds。

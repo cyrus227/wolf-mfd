@@ -4,6 +4,9 @@ import {
   SimulatorScenario, VOICE_CUES,
 } from '../../shared/types';
 import { fuzzyMatch } from '../../shared/fuzzySearch';
+import {
+  OVERLAY_QT_DEFAULTS, clampOverlayQtSettings,
+} from '../../shared/overlayQt';
 import { UpdaterDebugSection } from './settings/UpdaterDebugSection';
 import { VoiceSection } from './settings/VoiceSection';
 import { ThresholdsShipSection } from './settings/ThresholdsShipSection';
@@ -49,9 +52,9 @@ export const SETTINGS_PANEL_KEYWORDS: Record<SettingsPanelId, string[]> = {
   ],
   window: [
     'window', 'overlay', 'tray', 'vignette', 'spotlight', 'hotkey',
-    'mark moment', 'auto wake',
+    'mark moment', 'auto wake', 'qt', 'quantum', 'eta',
     '視窗', '疊加層', '系統列', '邊緣光暈', '飛行階段聚焦', '快捷鍵',
-    '手動標記', '自動喚醒',
+    '手動標記', '自動喚醒', '量子', '目的地',
   ],
   connection: [
     'connection', 'telemetry', 'grpc', 'passphrase', 'game.log', 'log',
@@ -72,6 +75,8 @@ export function SettingsView({
   tourPanel?: SettingsPanelId | null;
 }) {
   const s = state.settings;
+  const qt = clampOverlayQtSettings(s);
+  const overlayEditMode = state.overlayEditMode === true;
   // 6 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
   // 自動展開只在條件變化時觸發，使用者手動摺疊後不會被輪詢強制重開。
   const simulatorActive = s.simulatorScenario !== null;
@@ -182,6 +187,66 @@ export function SettingsView({
         <div className="setting-row">
           <label>邊緣光暈 Vignette</label>
           <input type="checkbox" checked={s.overlayVignette} onChange={(e) => update({ overlayVignette: e.target.checked })} />
+        </div>
+        <h3 className="settings-subheading">QT 疊加層自訂</h3>
+        <div className="setting-row">
+          <label>QT 位置／大小（主螢幕即時預覽拖曳）</label>
+          <button type="button" className="btn" disabled={!s.overlayEnabled}
+            aria-pressed={overlayEditMode}
+            onClick={() => void window.mfdApi?.setOverlayEditMode(!overlayEditMode)}>
+            {overlayEditMode ? '完成 QT 位置調整' : '調整 QT 位置（主螢幕拖曳）'}
+          </button>
+          <button type="button" className="btn"
+            onClick={() => update({
+              overlayQtX: OVERLAY_QT_DEFAULTS.x,
+              overlayQtY: OVERLAY_QT_DEFAULTS.y,
+              overlayQtEtaOpacity: OVERLAY_QT_DEFAULTS.etaOpacity,
+              overlayQtScale: OVERLAY_QT_DEFAULTS.scale,
+            })}>
+            重設 QT 預設值
+          </button>
+        </div>
+        <div className="setting-row">
+          <label>ETA 底框透明度</label>
+          <input type="range" className="range-input overlay-qt-slider"
+            min={0} max={100} step={1}
+            value={Math.round(qt.overlayQtEtaOpacity * 100)}
+            aria-label="ETA 底框透明度"
+            onChange={(e) => update({
+              overlayQtEtaOpacity: Number(e.target.value) / 100,
+            })} />
+          <span className="overlay-qt-value">
+            {Math.round(qt.overlayQtEtaOpacity * 100)}%
+          </span>
+        </div>
+        <div className="setting-row">
+          <label>QT 大小縮放</label>
+          <input type="range" className="range-input overlay-qt-slider"
+            min={50} max={200} step={5}
+            value={Math.round(qt.overlayQtScale * 100)}
+            aria-label="QT 大小縮放"
+            onChange={(e) => update({
+              overlayQtScale: Number(e.target.value) / 100,
+            })} />
+          <span className="overlay-qt-value">
+            {Math.round(qt.overlayQtScale * 100)}%
+          </span>
+        </div>
+        <div className="setting-row">
+          <label>水平位置 X</label>
+          <input type="range" className="range-input overlay-qt-slider"
+            min={5} max={95} step={0.5} value={qt.overlayQtX}
+            aria-label="水平位置 X"
+            onChange={(e) => update({ overlayQtX: Number(e.target.value) })} />
+          <span className="overlay-qt-value">{qt.overlayQtX}%</span>
+        </div>
+        <div className="setting-row">
+          <label>垂直位置 Y</label>
+          <input type="range" className="range-input overlay-qt-slider"
+            min={0} max={90} step={0.5} value={qt.overlayQtY}
+            aria-label="垂直位置 Y"
+            onChange={(e) => update({ overlayQtY: Number(e.target.value) })} />
+          <span className="overlay-qt-value">{qt.overlayQtY}%</span>
         </div>
         <div className="setting-row">
           <label>關閉視窗時最小化至系統列（頂欄 X 一律結束程式並關閉啟動器）</label>

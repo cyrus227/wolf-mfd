@@ -77,4 +77,6 @@ export interface AppState {
   actionsState: ActionsState;
   /** StarCitizen.exe 是否為前景視窗（TASK-010R overlay 閘門；未知 = undefined）。 */
   gameForeground?: boolean;
+  /** TASK-010S5 QT 疊加層拖曳編輯模式；session-only，永不持久化。 */
+  overlayEditMode?: boolean;
 }

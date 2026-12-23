@@ -13,6 +13,9 @@ export interface WindowHandles {
   mfd: BrowserWindow;
   overlay: BrowserWindow;
   tray: Tray | null;
+  /** TASK-010S5: edit mode makes the overlay mouse-reachable for
+   *  QT dragging (still focusable: false); off restores click-through. */
+  setOverlayEditMode: (enabled: boolean) => void;
 }
 
 function loadRenderer(win: BrowserWindow, page: 'mfd' | 'overlay'): void {
@@ -150,7 +153,13 @@ export function createWindows(opts: {
     }
   });
 
-  return { mfd, overlay, tray };
+  const setOverlayEditMode = (enabled: boolean) => {
+    if (overlay.isDestroyed()) return;
+    if (enabled) overlay.setIgnoreMouseEvents(false);
+    else overlay.setIgnoreMouseEvents(true, { forward: true });
+  };
+
+  return { mfd, overlay, tray, setOverlayEditMode };
 }
 
 /** 全域快捷鍵；註冊失敗（被其他程式占用）容錯，不讓程式崩潰。 */
