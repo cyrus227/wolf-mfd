@@ -43,7 +43,9 @@ describe('SettingsView 分解後 SSR smoke', () => {
   it('7 個 panel 標題依序渲染（含獨立外觀主題面板）', () => {
     const html = render(makeState());
     const positions = PANEL_HEADINGS.map((h) => html.indexOf(h));
-    positions.forEach((p) => expect(p).toBeGreaterThan(-1));
+    positions.forEach((p) => {
+      expect(p).toBeGreaterThan(-1);
+    });
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(html.match(/class="panel"/g)).toHaveLength(7);
     expect(html).not.toContain('更新 UPDATER');

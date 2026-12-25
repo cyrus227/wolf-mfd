@@ -42,6 +42,7 @@
   },
   "description": "Wolf MFD — Star Citizen Telemetry（嚴格唯讀）",
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
@@ -61,6 +62,7 @@
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",
     "dev": "node scripts/dev.mjs",
+    "lint": "biome lint --diagnostic-level=error",
     "package": "npm run build && electron-builder --win nsis --publish never",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
