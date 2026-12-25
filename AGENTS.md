@@ -1,53 +1,41 @@
 # AGENTS.md — Wolf MFD
 
-> Durable repo invariants and navigation pointers only (enforced `<= 150` lines by `tests/repoHygiene.test.ts`). Never log per-task history, current-state recaps, or changelogs here — `git log` owns history and gitignored `.collab/` owns active task state.
+> Durable repo invariants and context pointers only (`<= 150` lines enforced by `tests/repoHygiene.test.ts`). History lives in `git log`; active task state lives in gitignored `.collab/`.
 
 ## Context Pointers
 
-- **Design, themes & meters** → read `DESIGN.md` (single source of truth for the 4-theme system, tokens, SVG gauges, and adding themes).
-- **Product scope & user context** → read `PRODUCT.md` (target displays, operating context, principles).
-- **Review & platform standards** → read `CODING_STANDARDS.md` during planning/review (Windows AV hygiene, PowerShell isolation, CSS/panel test contracts, release dry-run discipline).
-- **Voice pack spec** → `VOICE_LIST.md` (default-ON) and `VOICE_LIST_OPTIONAL.md` (optional), kept synced with `VOICE_LIST*.csv` via `tests/voiceListSync.test.ts`.
+- **UI / themes / gauges** → read `DESIGN.md` (4-theme architecture, tokens, SVG meters, adding themes).
+- **Product scope / rejected ideas** → read `PRODUCT.md` (target displays, operating context, principles, do-not-repropose list).
+- **Planning / code review / releases** → read `CODING_STANDARDS.md` (Windows AV hygiene, PowerShell isolation, CSS/panel review checks, release dry-run discipline).
+- **Voice pack files** → `VOICE_LIST.md` (default-ON) and `VOICE_LIST_OPTIONAL.md` (optional), synced with `VOICE_LIST*.csv` by `tests/voiceListSync.test.ts`.
 - **Setup & user guide** → `README.md`.
 
 ## Global Rules
 
-- **Language**: Write `AGENTS.md`, `CODING_STANDARDS.md`, and `.collab/*` in English. App UI copy is Traditional Chinese (TW/HK); code, identifiers, CLI, and paths stay English.
+- **Language**: Write repo docs (`AGENTS.md`, `CODING_STANDARDS.md`, `.collab/*`) in English; code, identifiers, CLI, and paths in English. App UI copy is Traditional Chinese (TW/HK) with concise English avionics labels (full multi-language i18n is future scope — do not introduce an i18n framework unasked).
 - **Privacy & Local Data (P0)**: Never commit personal/account names, local absolute paths (use `<user>` in examples), tokens, API keys, or user/game data; keep local data gitignored.
-- **Segment Ownership**: Edit only your own `AGENT:*` segment unless instructed otherwise. Do not modify `AGENTS.md` during feature/bugfix tasks unless explicitly listed in `allowed_files`.
-- **Context Mismatch Failsafe**: If an active chat is working on a different repo than a pasted Kickoff Prompt or Handoff (ignore in a fresh chat), stop immediately without reading files or running commands, and warn the user.
+- **Ownership & Failsafe**: Edit only your own `AGENT:*` segment unless instructed otherwise, and leave `AGENTS.md` untouched during feature/bugfix tasks unless listed in `allowed_files`. If an active chat is on a different repo than a pasted Kickoff/Handoff (ignore in a fresh chat), stop immediately and warn the user.
 
 ## Hard Project Invariants
 
-1. **Official SDK & Fair Play**: Bundle only the unmodified official `cig-oss/starcitizen-sdk` (`sc-5.0.0`) proto + `LICENSE` + `NOTICE.md` under `resources/proto/cig-sc-5.0.0/`. No game-memory/process injection, no scraping, no macros/automation; 5.0 native `TriggerGameAction` is player-initiated only (1 press = 1 action, dangerous actions require 2 s hold).
+1. **Official SDK & Fair Play**: Bundle only unmodified `cig-oss/starcitizen-sdk` (`sc-5.0.0`) proto + `LICENSE` + `NOTICE.md` under `resources/proto/cig-sc-5.0.0/`. No memory/process injection, scraping, or macros; `TriggerGameAction` is player-initiated only (1 press = 1 action; dangerous actions require 2 s hold).
 2. **Offline-First & Legal Voice**: Zero external CDN fonts or analytics. Use bundled fonts (`src/renderer/assets/fonts/`) and local custom audio or system TTS fallback — never unauthorized TTS endpoints or cloned third-party voices.
-3. **Zero-Lie Telemetry**: Missing fields show `--` / `N/A` and never fire voice warnings. Never re-add intentionally removed items (artificial horizon, G-Force, Ship MFD Heading, `PULL UP` / `BRAKE NOW`).
-4. **Target Layout & Packaging**: Ship MFD and Suit HUD fit one screen at **768×1336 portrait** without scrolling; Controls, Recorder, Website, and Settings scroll. Preserve local `node_modules`; keep `src/preload/index.ts` strictly `sandbox: true` (only `'electron'` runtime import).
-5. **Line Endings & Version Sync**: Use LF line endings on all edited files. Keep `package.json`, `package-lock.json`, and `src/shared/version.ts` version numbers synchronized.
-
-## Commands
-
-```powershell
-npm run typecheck   # renderer + main TypeScript checks
-npm test            # Vitest suite (70+ files, 1,060+ tests)
-npm run build       # dist/main + dist/renderer production build
-npm run dev         # local Vite HMR (auto port 5173-5183) + Electron
-```
+3. **Zero-Lie Telemetry**: Missing fields display `--` / `N/A` and never trigger alerts. Never re-add intentionally removed items (artificial horizon, G-Force, Ship MFD Heading, `PULL UP` / `BRAKE NOW`).
+4. **Target Layout & Packaging**: Ship MFD and Suit HUD fit one screen at **768×1336 portrait** without scrolling; Controls, Recorder, Website, and Settings scroll. Preserve local `node_modules`; keep `src/preload/index.ts` under `sandbox: true` with only `'electron'` runtime import.
+5. **Hygiene & Version Sync**: Use LF line endings on all edited files. Keep `package.json`, `package-lock.json`, and `src/shared/version.ts` synchronized.
 
 ---
 
 ## Segment: Muse Spark
 
-- **Role**: Implement single-milestone specs on `muse/<task-slug>` branched from the locked `Base Commit SHA`, strictly within `allowed_files`, then report Handoff after `npm run typecheck`, `npm test`, and `npm run build` pass.
-- **Keep This Segment Lean**: Do not append version history, `Current state`, or `Changelog` entries here (`tests/repoHygiene.test.ts` fails if `AGENTS.md` exceeds 150 lines or reintroduces those headings).
-- **Blocked Protocol**: If repo access, spec requirements, or verification commands fail, stop and report `Status: BLOCKED` instead of guessing or weakening tests.
+- Implement single-milestone specs on `muse/<task-slug>` branched from `Base Commit SHA`, strictly within `allowed_files`, and report Handoff after `npm run typecheck`, `npm test`, and `npm run build` pass.
+- If repo access, spec requirements, or verification commands fail, stop and report `Status: BLOCKED` instead of guessing or weakening tests.
 
 ---
 
 <!-- AGENT:ANTIGRAVITY:START -->
 ## Segment: Antigravity (Architect & Diff-Only Reviewer)
 
-- **Role**: Plan compact single-milestone specs in gitignored `.collab/SPEC.md`, run Tier 0 → Tier 1 → Tier 2 diff reviews against `CODING_STANDARDS.md`, merge on user confirmation, and handle `.github/workflows/*`, dependency bumps, and binary assets directly.
-- **Pre-Review Guardrails**: Never include `AGENTS.md` in `allowed_files` unless a task explicitly updates repo invariants. Enforce zero unauthorized lockfile/CI edits, zero test tampering, and zero PII/secret leaks.
-- **Releases**: `.github/workflows/release.yml` builds the one-click Windows NSIS installer (`Wolf.MFD.Setup.<version>.exe`, `.blockmap`, `latest.yml`) plus source `.zip` / `manifest.json` / `SHA256SUMS.txt` on `v*` tag push. Run `workflow_dispatch` dry-run before tagging packaging/updater changes.
+- Plan compact single-milestone specs in `.collab/SPEC.md`, review diffs against `CODING_STANDARDS.md`, merge on user confirmation, and handle `.github/workflows/*`, dependency bumps, and binary assets directly.
+- Releases run via `.github/workflows/release.yml` on `v*` tag push (one-click Windows NSIS installer + `.blockmap` + `latest.yml` + source `.zip` / `manifest.json` / `SHA256SUMS.txt`). Run `workflow_dispatch` dry-run before tagging packaging/updater changes.
 <!-- AGENT:ANTIGRAVITY:END -->

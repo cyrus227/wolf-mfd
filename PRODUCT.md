@@ -2,50 +2,45 @@
 
 ## Platform
 
-Windows desktop (Electron 35 + React 19 + TypeScript + Vite 6 + pure CSS)
+Windows desktop (Electron 35 + React 19 + TypeScript + Vite 6 + pure CSS — no Tailwind or CSS-in-JS).
 
 ## Users
-Star Citizen 5.0 players worldwide (both Traditional Chinese and English speakers) who run a secondary display—commonly a 768×1336 portrait sub-monitor or standard landscape display—alongside Borderless main-screen gameplay. Players glance at the dashboard mid-flight or in FPS combat to check critical ship/suit status, trigger permitted cockpit actions, track session aUEC earnings, and review blackbox events.
 
-## Product Purpose
-Wolf MFD is a 100% local, zero-telemetry desktop companion (Electron + React + Vite + pure CSS) for Star Citizen 5.0's official gRPC Telemetry SDK (`sc-5.0.0`). It turns raw flight, ship-system, suit-vital, and session data into an immediately scannable secondary-monitor MFD and a click-through main-screen alert/QT overlay, paired with offline voice warnings and a local WolfSCTool bridge.
+Star Citizen 5.0 players running a secondary display—commonly a **768×1336 portrait** sub-monitor, standard landscape monitor, or compact window down to **480×540**—alongside Borderless main-screen gameplay. Players glance at the dashboard mid-flight or in FPS combat to check critical ship/suit status, trigger permitted cockpit actions, track session aUEC earnings, and review blackbox events.
 
-Success means a pilot can read critical alerts and core telemetry in a split-second peripheral glance without visual clutter, and use secondary views (Controls, Recorder, Website, Settings) with the same clarity and polish as the primary flight screens.
+## Product Purpose & Positioning
 
-## Positioning
-Strictly local, offline-first, and compliant with CIG's unmodified official `sc-5.0.0` Telemetry gRPC proto—no memory injection, no process scraping, no automation macros, and zero external CDN or analytics dependencies—while offering player-initiated cockpit controls, customizable grid layouts, offline custom voice packs, and blackbox replay in one lightweight Windows app.
+Wolf MFD is a 100% local, offline-first desktop companion for Star Citizen 5.0's official gRPC Telemetry SDK (`sc-5.0.0`). It turns live flight, ship-system, suit-vital, and session data into an immediately scannable secondary-monitor MFD and a transparent click-through main-screen alert/QT overlay, paired with offline voice warnings and a local WolfSCTool bridge.
+
+Success means a pilot reads critical alerts and core telemetry in a split-second peripheral glance without visual clutter, while secondary views (`Controls`, `Recorder` + `BlackBoxReplayPanel`, `Website`, `Settings`) maintain the same clarity and polish as the primary flight screens.
 
 ## Operating Context
-- **Primary gameplay scene:** Dim or mixed-lighting desktop gaming setup; main monitor runs Star Citizen in Borderless mode with the transparent click-through overlay on top; secondary monitor (often 768×1336 portrait, or landscape/small resized window down to 480×540) displays Wolf MFD.
-- **No-game preview:** Built-in 5-scenario Simulator inside Settings allows full UI inspection and testing without running Star Citizen.
-- **Verification suite:** `npm run typecheck`, `npm test` (1,050+ Vitest unit and UI contract tests), and `npm run build`.
 
-## Capabilities and Constraints
-- **Core surfaces:** Frameless topbar + 7 views (`AUTO`, `Ship MFD`, `Suit HUD`, `Controls`, `Recorder` + `BlackBoxReplayPanel`, `Website`, `Settings`) plus the transparent click-through `Overlay`.
-- **Technical invariants:**
-  - Electron 35 + React 19 + TypeScript + Vite 6 + pure CSS (no Tailwind or CSS-in-JS).
-  - 100% offline bundled fonts and assets—never load external CDN fonts or scripts.
-  - `src/preload/index.ts` runs under `sandbox: true` and must only import `'electron'`.
-  - No idle high-frequency `requestAnimationFrame` or `setInterval` when hidden or without data.
-  - Never fabricate missing telemetry values (missing data displays `--` or `N/A`); never re-add intentionally removed items (artificial horizon, G-Force, Ship MFD Heading, `PULL UP` / `BRAKE NOW`).
-  - Preserve legal/MIT/CIG SDK `sc-5.0.0` disclaimer in Settings and transparent click-through behavior on Overlay.
-  - LF line endings; no personal account names, local absolute paths, or tokens in code or assets.
-- **Bilingual readiness:** Public release targets both Traditional Chinese and English players (full i18n coverage is an active goal).
+- **Primary setup:** Dim or mixed-lighting desktop gaming setup; main monitor runs Star Citizen in Borderless mode with the transparent click-through Overlay on top; secondary monitor runs Wolf MFD (`AUTO`, `Ship MFD`, `Suit HUD`, `Controls`, `Recorder`, `Website`, `Settings`).
+- **No-game preview:** Built-in 5-scenario Simulator (`src/shared/simulator.ts`) inside Settings enables full UI development and testing without running Star Citizen.
+- **Language scope:** Current app UI uses Traditional Chinese (TW/HK) with concise English avionics labels; full multi-language i18n is a future goal (do not introduce an i18n framework unless a task explicitly scopes it).
+- **Engineering invariants:** See `AGENTS.md` (single source of truth for SDK compliance, offline-first, zero-lie telemetry, sandbox preload, and layout rules).
 
-## Brand Commitments
-- **Name:** Wolf MFD.
-- **Existing asset:** Circular Wolf emblem (`src/renderer/assets/wolf-icon.png`).
-- **Visual system:** 4-theme precision instrument system (`instrument`, `pitwall`, `tactical`, `daylight`) defined in `DESIGN.md` and `src/shared/themes.ts`.
+## Brand & Visual System
 
-## Key References
-- Visual tokens, meter geometry & theme guide: `DESIGN.md`.
-- Review & platform guardrails: `CODING_STANDARDS.md`.
-- Bundled assets: `src/renderer/assets/wolf-icon.png` and `src/renderer/assets/fonts/` (`Chakra Petch`, `JetBrains Mono`).
-- No-game preview: built-in 5-scenario Simulator (`src/shared/simulator.ts`).
+- **Name:** Wolf MFD · **Emblem:** `src/renderer/assets/wolf-icon.png` · **Fonts:** bundled `Chakra Petch` & `JetBrains Mono` (`src/renderer/assets/fonts/`).
+- **Themes:** 4-theme precision instrument system (`instrument`, `pitwall`, `tactical`, `daylight`) specified in `DESIGN.md` and registered in `src/shared/themes.ts`.
 
 ## Product Principles
-1. **Split-second peripheral legibility:** Critical alerts and primary telemetry must separate cleanly from ambient status so a pilot never hunts through chrome mid-combat.
-2. **Signal over decoration:** Every border, tint, badge, and motion must encode real system state or user action—never sci-fi ornament for its own sake.
-3. **Zero-lie telemetry:** Missing, unsupported, or disconnected states stay honest and calm (`--`, standby, ghosted), never fake zeros or loud false alarms.
-4. **Uniform craft across all views:** Controls, Recorder, Website, and Settings must share the same disciplined hierarchy, spacing, and interaction quality as Ship MFD and Suit HUD.
-5. **Bilingual public polish:** Labels, microcopy, and layouts must read cleanly and stay balanced for both Traditional Chinese and English players.
+
+1. **Split-second peripheral legibility:** Critical alerts and primary telemetry separate cleanly from ambient status so a pilot never hunts through chrome mid-combat.
+2. **Signal over decoration:** Every border, tint, badge, and motion encodes real system state or user action—never sci-fi ornament for its own sake.
+3. **Zero-lie telemetry:** Missing, unsupported, or disconnected states stay honest and calm (`--`, standby, ghosted), never fake zeros or false alarms.
+4. **Uniform craft across all views:** Controls, Recorder, Website, and Settings share the same disciplined hierarchy, spacing, and interaction quality as Ship MFD and Suit HUD.
+
+## Explicitly Rejected (Do Not Re-Propose)
+
+- Local web server / phone-tablet browser companion (`本機網頁版`).
+- Location verb prefixes (`Landed at ...` / `Flying at ...`).
+- Topbar Master Warning replacing location (main-screen Overlay handles alerts).
+- Follow-the-Ship manufacturer themes.
+- 3-minute Trends chart on main UI (trend data belongs in debug/bug reports only).
+- Custom `.proto` path setting (replaced by bundled official `sc-5.0.0` proto).
+- Radar Ping (`v_invoke_ping`) button.
+- Voice cues: `server_degraded`, `master_mode_spooled`, `doors_unlocked`.
+- Removed flight/HUD items: artificial horizon, G-Force, Ship MFD Heading, `PULL UP` / `BRAKE NOW`.
