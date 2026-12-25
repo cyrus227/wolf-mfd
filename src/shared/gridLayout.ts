@@ -51,17 +51,31 @@ const item = (
   minW: number, minH: number,
 ): GridItemSpec => ({ id, x, y, w, h, minW, minH });
 
-// Unified cockpit deck (TASK-010J2A rows; TASK-010L 8x8 subdivision):
-// 16 buttons at w2/h2 keep the visual 4x4 layout, min 1x1 allows
-// half/quarter-size buttons in edit mode.
+// Unified cockpit deck (8x8 subdivision):
+// Row 1 (y=0, h=3): PWR | WPN | THR | SHLD (2x3 each)
+// Row 2 (y=3, h=2): XFORM | VTOL | GEAR | QT (2x2 each)
+// Row 3 (y=5, h=2): LGHT (1x2) | DOOR (3x2) | ATC (3x2) | LAMP (1x2)
+// Row 4 (y=7, h=1): GSAFE | CPLD | SPED | MODE (2x1 each)
 const shipDeckSpec: GridSpec = {
   cols: 8, rows: 8, fixedRows: 8,
   defaults: [
-    'power-core', 'power-weapons', 'power-thrusters', 'power-shields',
-    'gear', 'vtol', 'master-mode', 'qt',
-    'sys-lights', 'sys-doors', 'sys-transform', 'ifcs-coupled',
-    'ifcs-gsafe', 'ifcs-limiter', 'ifcs-lamp', 'ifcs-atc',
-  ].map((id, i) => item(id, (i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1)),
+    item('power-core', 0, 0, 2, 3, 1, 1),
+    item('power-weapons', 2, 0, 2, 3, 1, 1),
+    item('power-thrusters', 4, 0, 2, 3, 1, 1),
+    item('power-shields', 6, 0, 2, 3, 1, 1),
+    item('sys-transform', 0, 3, 2, 2, 1, 1),
+    item('vtol', 2, 3, 2, 2, 1, 1),
+    item('gear', 4, 3, 2, 2, 1, 1),
+    item('qt', 6, 3, 2, 2, 1, 1),
+    item('sys-lights', 0, 5, 1, 2, 1, 1),
+    item('sys-doors', 1, 5, 3, 2, 1, 1),
+    item('ifcs-atc', 4, 5, 3, 2, 1, 1),
+    item('ifcs-lamp', 7, 5, 1, 2, 1, 1),
+    item('ifcs-gsafe', 0, 7, 2, 1, 1, 1),
+    item('ifcs-coupled', 2, 7, 2, 1, 1, 1),
+    item('ifcs-limiter', 4, 7, 2, 1, 1, 1),
+    item('master-mode', 6, 7, 2, 1, 1, 1),
+  ],
 };
 
 const suitEmotesSpec: GridSpec = {
@@ -458,14 +472,13 @@ export function sanitizeGridLayout(raw: unknown, spec: GridSpec): GridItemLayout
     kept.push(rect);
   }
   // TASK-010L legacy migration: a persisted pre-subdivision profile
-  // (every item exactly at its old 4-wide 1x1 default) scales x2 so
-  // buttons keep their visual size on the 8-wide grid.
+  // (every item 1x1 inside the top-left 4 x rows/2 quadrant with no
+  // overlaps) scales x2 so buttons keep their visual size on 8-wide.
   if (spec.cols === 8 && kept.length === spec.defaults.length
-    && kept.every((rect) => {
-      const def = specOf(spec, rect.id);
-      return def !== undefined && rect.w === 1 && rect.h === 1
-        && rect.x === def.x / 2 && rect.y === def.y / 2;
-    })) {
+    && kept.every((rect) => rect.w === 1 && rect.h === 1
+      && rect.x >= 0 && rect.x < 4
+      && rect.y >= 0 && rect.y < spec.rows / 2)
+    && isValidGridLayout(kept, spec)) {
     for (const rect of kept) {
       rect.x *= 2; rect.y *= 2; rect.w = 2; rect.h = 2;
     }

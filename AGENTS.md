@@ -26,10 +26,12 @@
 
 ---
 
+<!-- AGENT:MUSE:START -->
 ## Segment: Muse Spark
 
 - Implement single-milestone specs on `muse/<task-slug>` branched from `Base Commit SHA`, strictly within `allowed_files`, and report Handoff after `npm run typecheck`, `npm test`, and `npm run build` pass.
 - If repo access, spec requirements, or verification commands fail, stop and report `Status: BLOCKED` instead of guessing or weakening tests.
+<!-- AGENT:MUSE:END -->
 
 ---
 

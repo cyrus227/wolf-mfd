@@ -2107,22 +2107,28 @@ button.bb-btn:disabled { opacity: 0.72; }
   color: var(--cyan); border-color: var(--cyan-line); background: var(--cyan-soft);
 }
 
-/* Compact <640px: single-column stacked scrolling, never clip. Inline
-   grid placement from the snapping engine is overridden here. */
+/* Compact <640px: outer page panels stack single-column for scrolling,
+   never clip; inner compact decks keep their multi-column grid layout
+   with fixed row units so buttons stay compact instead of full-width. */
 @media (max-width: 639px) {
-  .content .grid-canvas {
+  .content .grid-canvas:not(.grid-canvas-compact) {
     grid-template-columns: 1fr !important;
     grid-template-rows: none !important;
   }
-  .content .grid-canvas > .grid-item {
+  .content .grid-canvas:not(.grid-canvas-compact) > .grid-item {
     grid-column: auto !important;
     grid-row: auto !important;
   }
-  .grid-page { height: auto; }
-  .grid-canvas-compact .grid-item > *:not(.grid-grip):not(.grid-hide):not(.grid-resize) {
-    height: auto;
+  .content .grid-canvas-compact.power-core-deck {
+    grid-template-rows: repeat(8, 34px) !important;
   }
-  .emote-grid.grid-canvas .emote-slot-card { min-height: 40px; }
+  .content .grid-canvas-compact.power-core-deck .grid-item {
+    container-type: size;
+  }
+  .content .grid-canvas-compact.emote-grid {
+    grid-template-rows: repeat(6, 26px) !important;
+  }
+  .grid-page { height: auto; }
 }
 
 

@@ -325,7 +325,7 @@ describe('TASK-010M2A cockpit panel', () => {
       const spec = GRID_LAYOUT_SPECS[orientation].shipDeck;
       expect(spec.defaults).toHaveLength(16);
       const transform = spec.defaults.find((d) => d.id === 'sys-transform');
-      expect(transform).toMatchObject({ x: 4, y: 4, w: 2, h: 2, minW: 1, minH: 1 });
+      expect(transform).toMatchObject({ x: 0, y: 3, w: 2, h: 2, minW: 1, minH: 1 });
       expect(spec.defaults.map((d) => d.id)).not.toContain('sys-mode');
     }
     const html = render(React.createElement(ShipMfdView, {

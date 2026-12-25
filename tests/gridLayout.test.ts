@@ -94,10 +94,10 @@ describe('gridLayout engine (TASK-010J)', () => {
 
   it('push on resize: deck power-core w=4 ok, w=6 blocked rejects unchanged (8x8)', () => {
     const hidden = hideGridItem(defaultGridLayout(deck), 'power-weapons').items;
-    const grown = resizeGridItem(hidden, 'power-core', 4, 2, deck);
+    const grown = resizeGridItem(hidden, 'power-core', 4, 3, deck);
     expect(grown.ok).toBe(true);
-    expect(byId(grown.items, 'power-core')).toMatchObject({ x: 0, y: 0, w: 4, h: 2 });
-    const blocked = resizeGridItem(grown.items, 'power-core', 6, 2, deck);
+    expect(byId(grown.items, 'power-core')).toMatchObject({ x: 0, y: 0, w: 4, h: 3 });
+    const blocked = resizeGridItem(grown.items, 'power-core', 6, 3, deck);
     expect(blocked.ok).toBe(false);
     expect(blocked.items).toEqual(grown.items);
   });
@@ -113,18 +113,18 @@ describe('gridLayout engine (TASK-010J)', () => {
     expect(moveGridItem(base, 'nope', 0, 0, ship).ok).toBe(false);
   });
 
-  it('hide and restore: gear returns to (0,2,2,2); full deck restore rejects (8x8)', () => {
+  it('hide and restore: gear returns to (4,3,2,2); full deck restore rejects (8x8)', () => {
     const hidden = hideGridItem(defaultGridLayout(deck), 'gear').items;
     expect(byId(hidden, 'gear').hidden).toBe(true);
     const restored = restoreGridItem(hidden, 'gear', deck);
     expect(restored.ok).toBe(true);
-    expect(byId(restored.items, 'gear')).toMatchObject({ x: 0, y: 2, w: 2, h: 2 });
+    expect(byId(restored.items, 'gear')).toMatchObject({ x: 4, y: 3, w: 2, h: 2 });
     expect(byId(restored.items, 'gear').hidden).toBeUndefined();
     // Every cell occupied by resized items: even 1x1 cannot fit.
     const full = [
-      { id: 'power-core', x: 0, y: 0, w: 8, h: 2 },
-      { id: 'gear', x: 0, y: 2, w: 2, h: 2, hidden: true },
-      { id: 'vtol', x: 0, y: 2, w: 8, h: 2 },
+      { id: 'power-core', x: 0, y: 0, w: 8, h: 3 },
+      { id: 'gear', x: 4, y: 3, w: 2, h: 2, hidden: true },
+      { id: 'vtol', x: 0, y: 3, w: 8, h: 2 },
     ];
     const merged = sanitizeGridLayout(full, deck);
     const noRoom = restoreGridItem(
@@ -356,13 +356,17 @@ describe('wolf.css grid hygiene', () => {
     }
   });
 
-  it('reduced motion and <640px compact single-column fallback present', () => {
+  it('reduced motion and <640px compact single-column fallback present (inner decks stay multi-column)', () => {
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     const compact = css.slice(css.lastIndexOf('@media (max-width: 639px)'));
+    expect(compact).toContain('.content .grid-canvas:not(.grid-canvas-compact)');
     expect(compact).toContain('grid-template-columns: 1fr !important');
     expect(compact).toContain('grid-template-rows: none !important');
     expect(compact).toContain('grid-column: auto !important');
     expect(compact).toContain('grid-row: auto !important');
+    expect(compact).toContain('.content .grid-canvas-compact.power-core-deck');
+    expect(compact).toContain('grid-template-rows: repeat(8, 34px) !important');
+    expect(compact).toContain('.content .grid-canvas-compact.emote-grid');
   });
 
 

@@ -48,15 +48,15 @@ function makeState(mutate?: (state: AppState) => void): AppState {
 }
 
 describe('item 1: finer inner grids 8x8 / 8x6', () => {
-  it('shipDeck 8x8 + suitEmotes 8x6, w2/h2 defaults, min 1x1, valid', () => {
+  it('shipDeck 8x8 + suitEmotes 8x6, min 1x1, valid full-coverage defaults', () => {
     for (const orientation of ['portrait', 'landscape'] as const) {
       const deck = GRID_LAYOUT_SPECS[orientation].shipDeck;
       expect([deck.cols, deck.rows, deck.fixedRows]).toEqual([8, 8, 8]);
       expect(deck.defaults).toHaveLength(16);
-      deck.defaults.forEach((d, i) => {
-        expect([d.x, d.y, d.w, d.h, d.minW, d.minH], d.id)
-          .toEqual([(i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1]);
+      deck.defaults.forEach((d) => {
+        expect([d.minW, d.minH], d.id).toEqual([1, 1]);
       });
+      expect(deck.defaults.reduce((s, d) => s + d.w * d.h, 0)).toBe(64);
       expect(isValidGridLayout(defaultGridLayout(deck), deck)).toBe(true);
       const emotes = GRID_LAYOUT_SPECS[orientation].suitEmotes;
       expect([emotes.cols, emotes.rows, emotes.fixedRows]).toEqual([8, 6, 6]);
@@ -84,11 +84,14 @@ describe('item 1: finer inner grids 8x8 / 8x6', () => {
 
   it('legacy 4-wide persisted profile migrates x2 on sanitize', () => {
     const deck = getGridSpec('portrait', 'shipDeck');
-    const legacy = deck.defaults.map((d) => ({
-      id: d.id, x: d.x / 2, y: d.y / 2, w: 1, h: 1,
+    const legacy = deck.defaults.map((d, i) => ({
+      id: d.id, x: i % 4, y: Math.floor(i / 4), w: 1, h: 1,
     }));
     const migrated = sanitizeGridLayout(legacy, deck);
-    expect(migrated).toEqual(defaultGridLayout(deck));
+    expect(migrated).toEqual(deck.defaults.map((d, i) => ({
+      id: d.id, x: (i % 4) * 2, y: Math.floor(i / 4) * 2, w: 2, h: 2,
+    })));
+    expect(isValidGridLayout(migrated, deck)).toBe(true);
   });
 });
 

@@ -205,23 +205,36 @@ describe('item 4: non-breaking minimums', () => {
 });
 
 describe('items 5-7: unified deck, labels, missile lock removal', () => {
-  it('shipDeck spec: 16 items in 8x8 subdivision (TASK-010L), both orientations', () => {
-    const expected = [
-      'power-core', 'power-weapons', 'power-thrusters', 'power-shields',
-      'gear', 'vtol', 'master-mode', 'qt',
-      'sys-lights', 'sys-doors', 'sys-transform', 'ifcs-coupled',
-      'ifcs-gsafe', 'ifcs-limiter', 'ifcs-lamp', 'ifcs-atc',
+  it('shipDeck spec: 16 items in 8x8 subdivision, exact default layout, both orientations', () => {
+    const expected: [string, number, number, number, number][] = [
+      ['power-core', 0, 0, 2, 3],
+      ['power-weapons', 2, 0, 2, 3],
+      ['power-thrusters', 4, 0, 2, 3],
+      ['power-shields', 6, 0, 2, 3],
+      ['sys-transform', 0, 3, 2, 2],
+      ['vtol', 2, 3, 2, 2],
+      ['gear', 4, 3, 2, 2],
+      ['qt', 6, 3, 2, 2],
+      ['sys-lights', 0, 5, 1, 2],
+      ['sys-doors', 1, 5, 3, 2],
+      ['ifcs-atc', 4, 5, 3, 2],
+      ['ifcs-lamp', 7, 5, 1, 2],
+      ['ifcs-gsafe', 0, 7, 2, 1],
+      ['ifcs-coupled', 2, 7, 2, 1],
+      ['ifcs-limiter', 4, 7, 2, 1],
+      ['master-mode', 6, 7, 2, 1],
     ];
     for (const orientation of ['portrait', 'landscape'] as const) {
       const spec = GRID_LAYOUT_SPECS[orientation].shipDeck;
       expect(spec.cols).toBe(8);
       expect(spec.rows).toBe(8);
       expect(spec.fixedRows).toBe(8);
-      expect(spec.defaults.map((d) => d.id)).toEqual(expected);
-      spec.defaults.forEach((d, i) => {
-        expect([d.x, d.y, d.w, d.h, d.minW, d.minH], d.id)
-          .toEqual([(i % 4) * 2, Math.floor(i / 4) * 2, 2, 2, 1, 1]);
+      expect(spec.defaults.map((d) => [d.id, d.x, d.y, d.w, d.h])).toEqual(expected);
+      spec.defaults.forEach((d) => {
+        expect([d.minW, d.minH], d.id).toEqual([1, 1]);
       });
+      const area = spec.defaults.reduce((sum, d) => sum + d.w * d.h, 0);
+      expect(area).toBe(64);
     }
   });
 
@@ -234,13 +247,13 @@ describe('items 5-7: unified deck, labels, missile lock removal', () => {
     const buttons = deckButtons(html);
     expect(buttons).toHaveLength(16);
     expect(buttons.map((b) => b.text)).toEqual([
-      'PWR', 'WPN', 'THR', 'SHLD', 'GEAR', 'VTOL', 'MODE', 'QT',
-      'LGHT', 'DOOR', 'XFORM', 'CPLD', 'GSAFE', 'SPED', 'LAMP', 'ATC',
+      'PWR', 'WPN', 'THR', 'SHLD', 'XFORM', 'VTOL', 'GEAR', 'QT',
+      'LGHT', 'DOOR', 'ATC', 'LAMP', 'GSAFE', 'CPLD', 'SPED', 'MODE',
     ]);
     const originals = [
-      '電力核心', '武器', '引擎', '護盾', '起落架', 'VTOL', 'Operator Mode',
-      '量子 QT', '燈光', '艙門/門鎖', 'Transform', 'Coupled', 'G-Safe',
-      'Speed Limiter', '夜視', '呼叫塔台',
+      '電力核心', '武器', '引擎', '護盾', 'Transform', 'VTOL', '起落架',
+      '量子 QT', '燈光', '艙門/門鎖', '呼叫塔台', '夜視', 'G-Safe',
+      'Coupled', 'Speed Limiter', 'Operator Mode',
     ];
     buttons.forEach((b, i) => {
       expect(b.text.length, b.text).toBeLessThanOrEqual(5);

@@ -452,10 +452,10 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     state.snapshot = { ...state.snapshot, ship: { ...state.snapshot.ship, vtol: false } };
     const html = renderToStaticMarkup(React.createElement(ShipMfdView, { state }));
     const buttons = bbButtons(html);
-    // TASK-010H: power 4 first (undiscovered -> disabled), then core 4.
-    expect(buttons[4]).not.toContain('disabled');
+    // Row 1: power 4 (undiscovered -> disabled); Row 2: XFORM(4), VTOL(5), GEAR(6), QT(7).
+    expect(buttons[4]).toContain('disabled');
     expect(buttons[5]).not.toContain('disabled');
-    expect(buttons[6]).toContain('disabled');
+    expect(buttons[6]).not.toContain('disabled');
     expect(buttons[7]).toContain('disabled');
     expect(html).not.toContain('v_toggle_landing_system'); // friendly label only
   });
@@ -472,9 +472,9 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
       ...menu.snapshot, menuOpen: true, ship: { ...menu.snapshot.ship, vtol: false },
     };
     const menuHtml = renderToStaticMarkup(React.createElement(ShipMfdView, { state: menu }));
-    // GEAR / VTOL 已發現（power 4 之後），暫停選單開啟仍啟用。
-    expect(bbButtons(menuHtml)[4]).not.toContain('disabled');
+    // VTOL(5) / GEAR(6) 已發現，暫停選單開啟仍啟用。
     expect(bbButtons(menuHtml)[5]).not.toContain('disabled');
+    expect(bbButtons(menuHtml)[6]).not.toContain('disabled');
     const frontEnd = makeState();
     frontEnd.settings = { ...frontEnd.settings, actionsEnabled: true };
     frontEnd.snapshot = { ...frontEnd.snapshot, gameState: 'FRONT_END' };
