@@ -1,10 +1,8 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
-web
+Windows desktop (Electron 35 + React 19 + TypeScript + Vite 6 + pure CSS)
 
 ## Users
 Star Citizen 5.0 players worldwide (both Traditional Chinese and English speakers) who run a secondary display—commonly a 768×1336 portrait sub-monitor or standard landscape display—alongside Borderless main-screen gameplay. Players glance at the dashboard mid-flight or in FPS combat to check critical ship/suit status, trigger permitted cockpit actions, track session aUEC earnings, and review blackbox events.
@@ -32,20 +30,18 @@ Strictly local, offline-first, and compliant with CIG's unmodified official `sc-
   - Never fabricate missing telemetry values (missing data displays `--` or `N/A`); never re-add intentionally removed items (artificial horizon, G-Force, Ship MFD Heading, `PULL UP` / `BRAKE NOW`).
   - Preserve legal/MIT/CIG SDK `sc-5.0.0` disclaimer in Settings and transparent click-through behavior on Overlay.
   - LF line endings; no personal account names, local absolute paths, or tokens in code or assets.
-- **Flexible for redesign:** Layout rules from `UI_HANDOFF.md` and existing UI/CSS test assertions may be updated when a substantially clearer UX justifies it, while keeping core telemetry integrity, one-screen scannability on primary flight/suit views, and test suite passing.
 - **Bilingual readiness:** Public release targets both Traditional Chinese and English players (full i18n coverage is an active goal).
 
 ## Brand Commitments
 - **Name:** Wolf MFD.
 - **Existing asset:** Circular Wolf emblem (`src/renderer/assets/wolf-icon.png`).
-- **Visual theme:** Open to complete replacement; existing "Upgraded Dark Holo" styling in `design-system/MASTER.md` is treated as incumbent evidence, not a binding commitment.
+- **Visual system:** 4-theme precision instrument system (`instrument`, `pitwall`, `tactical`, `daylight`) defined in `DESIGN.md` and `src/shared/themes.ts`.
 
-## Evidence on Hand
-- Repository codebase (`src/renderer/mfd/*`, `src/renderer/overlay/*`, `src/renderer/styles/wolf.css`, `src/shared/*`).
-- `UI_HANDOFF.md` (architecture map, contract notes, and suggested improvement areas).
-- `design-system/MASTER.md` (incumbent Dark Holo token and component spec).
-- `src/renderer/assets/wolf-icon.png` and bundled `Chakra Petch` / `JetBrains Mono` `.woff2` fonts.
-- Built-in 5-scenario Simulator (`src/shared/simulator.ts`) for live state preview.
+## Key References
+- Visual tokens, meter geometry & theme guide: `DESIGN.md`.
+- Review & platform guardrails: `CODING_STANDARDS.md`.
+- Bundled assets: `src/renderer/assets/wolf-icon.png` and `src/renderer/assets/fonts/` (`Chakra Petch`, `JetBrains Mono`).
+- No-game preview: built-in 5-scenario Simulator (`src/shared/simulator.ts`).
 
 ## Product Principles
 1. **Split-second peripheral legibility:** Critical alerts and primary telemetry must separate cleanly from ambient status so a pilot never hunts through chrome mid-combat.

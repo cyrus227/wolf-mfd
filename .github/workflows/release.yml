@@ -45,6 +45,16 @@ jobs:
       - name: Build app
         run: npm run build
 
+      - name: Verify compiled preload stays sandbox-safe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $preload = Get-Content -Raw dist/preload/index.js
+          $reqs = [regex]::Matches($preload, 'require\((["''])([^"'']+)\1\)') | ForEach-Object { $_.Groups[2].Value }
+          if ($reqs.Count -ne 1 -or $reqs[0] -ne 'electron') {
+            throw "dist/preload/index.js must only require('electron') under sandbox:true; found: $($reqs -join ', ')"
+          }
+
       - name: Package Windows NSIS installer
         run: npx electron-builder --win nsis --publish never
 

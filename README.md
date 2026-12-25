@@ -1,6 +1,6 @@
 # Wolf MFD
 
-Star Citizen 5.0 桌面副螢幕輔助程式（Dark Holo 風格）：Ship MFD、Suit HUD、座艙控制、主螢幕疊加層、離線語音與飛行紀錄。
+Star Citizen 5.0 桌面副螢幕輔助程式（4 套可切換精密儀表主題）：Ship MFD、Suit HUD、座艙控制、主螢幕疊加層、離線語音與飛行紀錄。
 
 ## Disclaimer / 免責聲明
 

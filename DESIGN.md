@@ -1,6 +1,6 @@
 # Wolf MFD — Design System (`DESIGN.md`)
 
-> Single source of truth for Wolf MFD's multi-theme visual architecture, semantic tokens, per-theme instrument meters, and extensibility rules.
+> Single source of truth for Wolf MFD's multi-theme visual architecture, semantic tokens, per-theme instrument meters, and extensibility rules. For CSS/panel test contracts and review guardrails, also see `CODING_STANDARDS.md`.
 
 ## 1. Visual Architecture
 
