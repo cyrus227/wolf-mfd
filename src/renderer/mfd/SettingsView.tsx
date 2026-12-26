@@ -14,6 +14,9 @@ import { ThresholdsShipSection } from './settings/ThresholdsShipSection';
 import { ConnectionSection } from './settings/ConnectionSection';
 import { CollapsiblePanel } from './settings/CollapsiblePanel';
 import { HelpTip } from './settings/HelpTip';
+import {
+  UI_LANGUAGE_OPTIONS, normalizeUiLanguage, t, uiLangFromState,
+} from '../../shared/i18n';
 
 // 7 panels (Debug + Simulator merged, plus dedicated Theme panel);
 // updater lives in the title-bar version badge popup.
@@ -33,6 +36,7 @@ export const SETTINGS_PANEL_KEYWORDS: Record<SettingsPanelId, string[]> = {
   ],
   theme: [
     'theme', 'appearance', 'style', 'skin', 'color',
+    'language', 'english', '中文', '語言',
     'instrument', 'pitwall', 'tactical', 'daylight', 'light', 'dark',
     '主題', '外觀', '外觀主題', '配色', '風格', '德系', '賽車', '工業', '白晝', '亮色', '暗色',
   ],
@@ -81,6 +85,7 @@ export function SettingsView({
   tourPanel?: SettingsPanelId | null;
 }) {
   const s = state.settings;
+  const lang = uiLangFromState(state);
   const qt = clampOverlayQtSettings(s);
   const overlayEditMode = state.overlayEditMode === true;
   const savedTheme = normalizeMfdTheme(s.theme);
@@ -172,6 +177,18 @@ export function SettingsView({
 
       {panelMatches('theme') && (
       <CollapsiblePanel title="外觀主題 THEME" {...panel('theme')}>
+        <div className="setting-row">
+          <label>{t(lang, 'settings.languageLabel')}</label>
+          <select aria-label="介面語言 / Language"
+            value={normalizeUiLanguage(s.language)}
+            onChange={(e) => update({
+              language: normalizeUiLanguage(e.target.value),
+            })}>
+            {UI_LANGUAGE_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
+            ))}
+          </select>
+        </div>
         <div className="setting-row theme-picker-row">
           <div className="theme-preview-header">
             <label>主題風格預覽 <HelpTip text="點選下方主題先在迷你 MFD 預覽效果，按下「套用主題」才會套用到整個視窗；主螢幕透明疊加層維持獨立高對比設定。" /></label>

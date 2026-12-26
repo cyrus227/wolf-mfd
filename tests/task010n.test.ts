@@ -26,6 +26,7 @@ import { App } from '../src/renderer/mfd/App';
 import { ControlsView } from '../src/renderer/mfd/ControlsView';
 import { QtHalfArcs, ShipMfdView } from '../src/renderer/mfd/ShipMfdView';
 import { CircleDial } from '../src/renderer/mfd/components';
+import { I18N_DICT } from '../src/shared/i18n';
 
 // TASK-010N: real-machine polish fixes from TASK-010M1/M2A/M2B.
 
@@ -120,9 +121,16 @@ describe('TASK-010N topbar tooltips, tab order, server light', () => {
     expect(right.indexOf('topbar-auec'))
       .toBeLessThan(right.indexOf('aria-label="控制"'));
     const app = read('src/renderer/mfd/App.tsx');
-    expect(app).toContain("state === 'severe' ? '伺服器嚴重降級'");
-    expect(app).toContain('Server FPS：');
-    expect(app).toContain('Packet Loss：');
+    // TASK-019A: server status copy resolves through i18n; zh-TW
+    // dictionary preserves the exact legacy strings.
+    expect(app).toContain("state === 'severe' ? t(lang, 'app.serverSevere')");
+    expect(app).toContain("t(lang, 'app.serverFpsLine'");
+    expect(app).toContain("t(lang, 'app.packetLossLine'");
+    expect(I18N_DICT['zh-TW']['app.serverSevere']).toBe('伺服器嚴重降級');
+    expect(I18N_DICT['zh-TW']['app.serverFpsLine'])
+      .toBe('Server FPS：{value}');
+    expect(I18N_DICT['zh-TW']['app.packetLossLine'])
+      .toBe('Packet Loss：{value}');
   });
 });
 

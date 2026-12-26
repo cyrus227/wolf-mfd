@@ -9,6 +9,7 @@ import {
   TelemetrySnapshot, VOICE_CUES, defaultSettings, emptySnapshot,
 } from '../src/shared/types';
 import { App } from '../src/renderer/mfd/App';
+import { I18N_DICT } from '../src/shared/i18n';
 
 // TASK-010M2B: topbar/tooltips polish, qt_spool_ready "Ready.",
 // engines_still_on 5s latch, player_death priority over health_low.
@@ -69,17 +70,31 @@ describe('TASK-010M2B topbar & tab row', () => {
     expect(app).toContain('className="brand-text"');
     expect(app).toContain('shortenLocationName(snap.location)');
     // Rich multi-line tooltips for status light and shard chip.
-    expect(app).toContain('`狀態：${connState}`');
-    expect(app).toContain('`來源：${sourceLabel}`');
-    expect(app).toContain('`速率：${snap.hz.toFixed(0)} Hz`');
-    expect(app).toContain('`區域：${shard.regionLabel ?? \'--\'}`');
-    expect(app).toContain('Server FPS：');
-    expect(app).toContain('封包遺失：');
+    // TASK-019A: tooltip lines resolve through i18n; zh-TW copy
+    // preserves the exact legacy prefixes.
+    expect(app).toContain("t(lang, 'app.statusLine', { value: connState })");
+    expect(app).toContain("t(lang, 'app.sourceLine', { value: sourceLabel })");
+    expect(app).toContain(
+      "t(lang, 'app.rateLine', { value: snap.hz.toFixed(0) })",
+    );
+    expect(app).toContain(
+      "t(lang, 'app.regionLine', { value: shard.regionLabel ?? '--' })",
+    );
+    expect(app).toContain("t(lang, 'app.serverFpsLine'");
+    expect(app).toContain("t(lang, 'app.packetLossZhLine'");
+    expect(I18N_DICT['zh-TW']['app.statusLine']).toBe('狀態：{value}');
+    expect(I18N_DICT['zh-TW']['app.sourceLine']).toBe('來源：{value}');
+    expect(I18N_DICT['zh-TW']['app.rateLine']).toBe('速率：{value} Hz');
+    expect(I18N_DICT['zh-TW']['app.regionLine']).toBe('區域：{value}');
+    expect(I18N_DICT['zh-TW']['app.serverFpsLine'])
+      .toBe('Server FPS：{value}');
+    expect(I18N_DICT['zh-TW']['app.packetLossZhLine'])
+      .toBe('封包遺失：{value}');
     // Shard chip hidden while editing so controls stay on one line.
     expect(app).toContain('{!(editMode && layoutEditable) && (() => {');
     const order = [
       'className="brand"', 'conn-dot ok', 'location-chip', 'shard-chip',
-      'combat-focus-btn', 'title="靜音', 'topbar-right-cluster',
+      'combat-focus-btn', "t(lang, 'app.muteTitle')", 'topbar-right-cluster',
       '<GridEditTopbarControls', 'grid-lock-btn', 'mark-btn',
       'window-controls', 'nav className="tabs"',
     ].map((needle) => app.indexOf(needle));
@@ -90,7 +105,8 @@ describe('TASK-010M2B topbar & tab row', () => {
   });
 
   it('bookmark icon-only; tabs left/right groups + aUEC far right', () => {
-    expect(app).toContain('aria-label="標記"');
+    expect(app).toContain("aria-label={t(lang, 'app.mark')}");
+    expect(I18N_DICT['zh-TW']['app.mark']).toBe('標記');
     expect(app).toContain('<Bookmark size={14} />');
     expect(app).not.toContain(": '標記')}");
     expect(app).toContain("state.blackboxSummary.capturing ? ' capturing' : ''");

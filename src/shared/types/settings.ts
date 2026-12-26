@@ -8,6 +8,9 @@ import {
 } from '../gridLayout';
 import { OVERLAY_QT_DEFAULTS, clampOverlayQtSettings } from '../overlayQt';
 import { DEFAULT_MFD_THEME, MfdThemeId, normalizeMfdTheme } from '../themes';
+import {
+  DEFAULT_UI_LANGUAGE, UiLanguage, normalizeUiLanguage,
+} from '../i18n';
 
 export type { LayoutProfilesSettings } from '../gridLayout';
 export type { MfdThemeId } from '../themes';
@@ -139,6 +142,8 @@ export interface AppSettings {
   onboardingDone?: boolean;
   /** MFD 視覺主題（見 src/shared/themes.ts；預設 instrument）。 */
   theme: MfdThemeId;
+  /** UI language (TASK-019A; default 'zh-TW', see src/shared/i18n.ts). */
+  language: UiLanguage;
 }
 
 export const DEFAULT_EMOTE_SLOTS: (string | null)[] = [
@@ -205,6 +210,7 @@ export function defaultSettings(): AppSettings {
     layoutProfiles: { portrait: {}, landscape: {} },
     onboardingDone: false,
     theme: DEFAULT_MFD_THEME,
+    language: DEFAULT_UI_LANGUAGE,
   };
 }
 
@@ -308,6 +314,7 @@ export function mergeSettings(partial: Partial<AppSettings> | null | undefined):
       || (partial.onboardingDone === undefined
         && Object.keys(partial).length > 0),
     theme: normalizeMfdTheme(partial.theme),
+    language: normalizeUiLanguage(partial.language),
   };
 }
 

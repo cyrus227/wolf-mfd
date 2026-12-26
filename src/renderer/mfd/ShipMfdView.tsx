@@ -14,6 +14,7 @@ import {
   isControlButtonEnabled, isGameMenuBlocked, resolveControlSlots,
 } from '../../shared/actionsCatalog';
 import { Bar, CircleDial } from './components';
+import { I18nKey, UiLanguage, t, uiLangFromState } from '../../shared/i18n';
 import { shortenLocationName } from '../../shared/location';
 import { ActionButton, toggleStateForSlot } from './ActionButton';
 import {
@@ -103,6 +104,52 @@ export const SUBSYSTEM_SHORT_LABELS: Record<string, { label: string; original: s
   subGravity: { label: 'GRAV', original: '重力產生器' },
 };
 
+const SUBSYSTEM_ORIGINAL_KEYS: Record<string, I18nKey> = {
+  subCoolers: 'ship.subCoolers',
+  subLifeSupport: 'ship.subLifeSupport',
+  subSensors: 'ship.subSensors',
+  subShieldEmitters: 'ship.subShieldEmitters',
+  subGravity: 'ship.subGravity',
+};
+
+/** Canonical telemetry subsystem names -> i18n keys (en chrome). */
+const SUBSYSTEM_NAME_KEYS: Record<string, I18nKey> = {
+  '電力核心': 'ship.deckPowerCore',
+  '電力': 'ship.deckPower',
+  '護盾': 'ship.deckShields',
+  '引擎': 'ship.deckEngines',
+  '武器': 'ship.deckWeapons',
+  '冷卻': 'ship.subCoolers',
+  '維生': 'ship.subLifeSupport',
+  '感測器': 'ship.subSensors',
+  '護盾產生器': 'ship.subShieldGenerators',
+  '護盾發射器': 'ship.subShieldEmitters',
+  '重力產生器': 'ship.subGravity',
+};
+
+function subsystemDisplayName(lang: UiLanguage, name: string): string {
+  const key = SUBSYSTEM_NAME_KEYS[name];
+  return key ? t(lang, key) : name;
+}
+
+/**
+ * controlDisabledReason (shared/actionsCatalog, TASK-019B) still
+ * returns zh-TW strings; map its known reasons at this call site so
+ * English chrome stays CJK-free without touching the catalog.
+ */
+const DISABLED_REASON_KEYS: Record<string, I18nKey> = {
+  '未在 ListTriggerableActions 發現此動作': 'ship.disabledNotDiscovered',
+  '控制未啟用（設定頁已關閉）': 'ship.disabledControlsOff',
+  'Simulator 模式停用控制': 'ship.disabledSimulator',
+  'Telemetry 未連線': 'ship.disabledTelemetryOffline',
+  '主選單/載入中，控制停用': 'ship.disabledMenuBlocked',
+};
+
+function localizedDisabledReason(lang: UiLanguage, reason: string): string {
+  const key = DISABLED_REASON_KEYS[reason];
+  return key ? t(lang, key) : reason;
+}
+
 const ARC_CX = 90;
 const ARC_CY = 90;
 const ARC_R = 72;
@@ -174,14 +221,31 @@ interface ArcSegment {
   weakest: boolean;
 }
 
+const SHIELD_FACE_KEYS: Record<string, I18nKey> = {
+  FRONT: 'ship.shieldFront',
+  REAR: 'ship.shieldRear',
+  LEFT: 'ship.shieldLeft',
+  RIGHT: 'ship.shieldRight',
+  BUBBLE: 'ship.shieldOmni',
+};
+
+function shieldFaceDisplayLabel(
+  lang: UiLanguage | undefined,
+  label: { en: string; zh: string },
+): string {
+  const key = SHIELD_FACE_KEYS[label.en];
+  return key ? t(lang, key) : label.en;
+}
+
 function ShieldArcGauge({
-  shields, overallPercent, warnBelow, critBelow, maxWeights,
+  shields, overallPercent, warnBelow, critBelow, maxWeights, lang,
 }: {
   shields: number[];
   overallPercent: number | null;
   warnBelow: number;
   critBelow: number;
   maxWeights?: number[];
+  lang?: UiLanguage;
 }) {
   const displayPct = overallPercent !== null
     ? overallPercent
@@ -201,7 +265,7 @@ function ShieldArcGauge({
 
   let segments: ArcSegment[] = [];
   let showRing = false;
-  let ringLabel = 'OVERALL 整體';
+  let ringLabel = t(lang, 'ship.shieldOverall');
   let ringValue = 0;
 
   if (shields.length === 4) {
@@ -215,7 +279,7 @@ function ShieldArcGauge({
     segments = layout.map(({ i, midDeg }) => {
       const v = shields[i];
       const lbl = labels[i];
-      const text = lbl.zh === lbl.en ? lbl.en : `${lbl.zh} ${lbl.en}`;
+      const text = shieldFaceDisplayLabel(lang, lbl);
       return {
         key: lbl.en,
         label: text,
@@ -233,7 +297,7 @@ function ShieldArcGauge({
     segments = layout.map(({ i, midDeg }) => {
       const v = shields[i];
       const lbl = labels[i];
-      const text = lbl.zh === lbl.en ? lbl.en : `${lbl.zh} ${lbl.en}`;
+      const text = shieldFaceDisplayLabel(lang, lbl);
       return {
         key: lbl.en,
         label: text,
@@ -246,7 +310,9 @@ function ShieldArcGauge({
   } else {
     showRing = true;
     ringValue = Math.max(0, Math.min(100, shields.length === 1 ? shields[0] : (overallPercent ?? 0)));
-    ringLabel = shields.length === 1 ? `${labels[0].zh} ${labels[0].en}` : 'OVERALL 整體';
+    ringLabel = shields.length === 1
+      ? shieldFaceDisplayLabel(lang, labels[0])
+      : t(lang, 'ship.shieldOverall');
   }
 
   return (
@@ -417,20 +483,21 @@ export interface ShipMfdViewProps {
 export function ShipMfdView({
   state, editMode = false, orientation = 'portrait', onUpdateSettings,
 }: ShipMfdViewProps) {
+  const lang = uiLangFromState(state);
   const snap = state.snapshot;
   const s = snap.ship;
-  const t = resolveThresholds(state.settings, snap.shipName);
+  const thr = resolveThresholds(state.settings, snap.shipName);
   const ra = s.radarAltitudeM;
   const vs = s.verticalSpeedMps;
-  const gpws = ra !== null && vs !== null && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps
+  const gpws = ra !== null && vs !== null && ra < thr.gpwsRadarAltitudeM && vs < thr.gpwsSinkRateMps
     ? { cls: 'gpws critical', text: '⚠ SINK RATE' }
-    : ra !== null && vs !== null && ra < t.gpwsRadarAltitudeM && vs < t.gpwsSinkRateMps / 2
+    : ra !== null && vs !== null && ra < thr.gpwsRadarAltitudeM && vs < thr.gpwsSinkRateMps / 2
       ? { cls: 'gpws caution', text: 'SINK RATE' }
       : { cls: 'gpws ok', text: ra === null ? 'GPWS N/A' : 'GPWS CLEAR' };
   const est = snap.estimates;
   // 5.0 schema 已提供護盾/船體/Master Mode/QT：不再標 4.10.3 不支援，缺值只顯示 --/N/A。
   const liveMissing = snap.source === 'grpc' && snap.schemaVersion !== 'sc-5.0.0';
-  const liveNote = <span className="unsupported-badge">4.10.3 不支援</span>;
+  const liveNote = <span className="unsupported-badge">{t(lang, 'ship.unsupported4103')}</span>;
   const annunciatorLamps = ([
     ['PWR', s.annunciators.pwr], ['WPN', s.annunciators.wpn], ['THR', s.annunciators.thr],
     ['SHLD', s.annunciators.shld], ['COOL', s.annunciators.cool], ['QDRV', s.annunciators.qdrv],
@@ -455,7 +522,7 @@ export function ShipMfdView({
   if (freezeRef.current === null) freezeRef.current = new SpeedFreezeTracker();
   const speedFrozen = freezeRef.current.update(s.speedMps, Date.now());
   const inferred = inferFlightState(snap, speedFrozen);
-  const phase = resolveFlightPhase(snap, inferred, t);
+  const phase = resolveFlightPhase(snap, inferred, thr);
   const shipPanels: SpotlightPanel[] = ['flight', 'shield', 'cockpit'];
   // TASK-010N: no spotlight dimming; panels always 100% bright.
   // resolveFlightPhase/spotlightClass stay for other consumers/tests.
@@ -489,7 +556,7 @@ export function ShipMfdView({
       default: return false;
     }
   };
-  const UNSUPPORTED_TITLE = '此船不支援 / 無可用動作';
+  const UNSUPPORTED_TITLE = t(lang, 'ship.unsupportedTitle');
   const slotById = new Map(resolvedSlots.map((r) => [r.slot.id, r]));
   const [actionBusy, setActionBusy] = useState(false);
   const enableInput = (action: (typeof resolvedSlots)[number]['action']) => ({
@@ -549,7 +616,7 @@ export function ShipMfdView({
         disabled={!enabled}
         title={unsupported
           ? UNSUPPORTED_TITLE
-          : controlDisabledReason(input) || undefined}
+          : localizedDisabledReason(lang, controlDisabledReason(input)) || undefined}
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(slot.id, confirmedHoldMs)} />
     );
   };
@@ -584,23 +651,25 @@ export function ShipMfdView({
     });
   };
   const shipLabels: Record<string, string> = {
-    flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: 'Cockpit',
+    flight: t(lang, 'ship.panelFlight'),
+    shield: t(lang, 'ship.panelShield'),
+    cockpit: t(lang, 'ship.panelCockpit'),
   };
   // Unified 4x4 cockpit deck (TASK-010J2A): power 4 + core 4 + systems
   // 3 + ifcs 5, concise <=5-char English labels, original name on hover,
   // LED indicates state (no ON/OFF/DOWN/UP/READY text).
   const deckTiles = [
-    { gridId: 'power-core', slotId: 'power', label: 'PWR', original: '電力核心', isActive: powerDeckState('power'), on: false, na: false, transitioning: false },
-    { gridId: 'power-weapons', slotId: 'subWeapons', label: 'WPN', original: '武器', isActive: powerDeckState('subWeapons'), on: false, na: false, transitioning: false },
-    { gridId: 'power-thrusters', slotId: 'subEngines', label: 'THR', original: '引擎', isActive: powerDeckState('subEngines'), on: false, na: false, transitioning: false },
-    { gridId: 'power-shields', slotId: 'subShieldGenerators', label: 'SHLD', original: '護盾', isActive: powerDeckState('subShieldGenerators'), on: false, na: false, transitioning: false },
+    { gridId: 'power-core', slotId: 'power', label: 'PWR', original: t(lang, 'ship.deckPowerCore'), isActive: powerDeckState('power'), on: false, na: false, transitioning: false },
+    { gridId: 'power-weapons', slotId: 'subWeapons', label: 'WPN', original: t(lang, 'ship.deckWeapons'), isActive: powerDeckState('subWeapons'), on: false, na: false, transitioning: false },
+    { gridId: 'power-thrusters', slotId: 'subEngines', label: 'THR', original: t(lang, 'ship.deckEngines'), isActive: powerDeckState('subEngines'), on: false, na: false, transitioning: false },
+    { gridId: 'power-shields', slotId: 'subShieldGenerators', label: 'SHLD', original: t(lang, 'ship.deckShields'), isActive: powerDeckState('subShieldGenerators'), on: false, na: false, transitioning: false },
     {
-      gridId: 'gear', slotId: 'gear', label: 'GEAR', original: '起落架',
+      gridId: 'gear', slotId: 'gear', label: 'GEAR', original: t(lang, 'ship.deckGear'),
       isActive: s.gearDown, on: !gearTransitional && s.gearDown === true,
       na: false, transitioning: gearTransitional,
     },
     {
-      gridId: 'vtol', slotId: 'vtol', label: 'VTOL', original: 'VTOL',
+      gridId: 'vtol', slotId: 'vtol', label: 'VTOL', original: t(lang, 'ship.deckVtol'),
       isActive: s.vtol, on: s.vtol === true,
       na: liveMissing && s.vtol === null,
       transitioning: s.vtolState === 'deploying'
@@ -611,7 +680,7 @@ export function ShipMfdView({
       // layouts) is Operator Mode; Master Mode moved to the header.
       gridId: 'master-mode', slotId: 'operatorMode',
       label: operatorModeLabel(snap.character.operatorMode),
-      original: 'Operator Mode',
+      original: t(lang, 'ship.deckOperatorMode'),
       isActive: snap.character.operatorMode !== null
         && snap.character.operatorMode !== 'inactive' ? true : null,
       on: snap.character.operatorMode !== null
@@ -620,7 +689,7 @@ export function ShipMfdView({
       transitioning: false,
     },
     {
-      gridId: 'qt', slotId: 'qt', label: 'QT', original: '量子 QT',
+      gridId: 'qt', slotId: 'qt', label: 'QT', original: t(lang, 'ship.deckQt'),
       isActive: s.quantumReady === true || s.quantumActive === true
         || s.quantumTravel?.state === 'traveling'
         ? true : s.quantumReady,
@@ -632,22 +701,22 @@ export function ShipMfdView({
       transitioning: s.quantumTravel?.state === 'aligning'
         || s.quantumTravel?.state === 'cooldown',
     },
-    { gridId: 'sys-lights', slotId: 'lights', label: 'LGHT', original: '燈光', isActive: toggleStateForSlot('lights', snap), on: false, na: false, transitioning: false },
-    { gridId: 'sys-doors', slotId: 'doors', label: 'DOOR', original: '艙門/門鎖', isActive: toggleStateForSlot('doors', snap, slotById.get('doors')?.action?.actionName), on: false, na: false, transitioning: false },
+    { gridId: 'sys-lights', slotId: 'lights', label: 'LGHT', original: t(lang, 'ship.deckLights'), isActive: toggleStateForSlot('lights', snap), on: false, na: false, transitioning: false },
+    { gridId: 'sys-doors', slotId: 'doors', label: 'DOOR', original: t(lang, 'ship.deckDoors'), isActive: toggleStateForSlot('doors', snap, slotById.get('doors')?.action?.actionName), on: false, na: false, transitioning: false },
     {
       gridId: 'sys-transform', slotId: 'transform',
-      label: 'XFORM', original: 'Transform',
+      label: 'XFORM', original: t(lang, 'ship.deckTransform'),
       isActive: s.transformation === 'deployed' ? true
         : s.transformation === 'retracted' ? false : null,
       on: false, na: false,
       transitioning: s.transformation === 'deploying'
         || s.transformation === 'retracting',
     },
-    { gridId: 'ifcs-coupled', slotId: 'coupled', label: 'CPLD', original: 'Coupled', isActive: toggleStateForSlot('coupled', snap), on: false, na: false, transitioning: false },
-    { gridId: 'ifcs-gsafe', slotId: 'gSafe', label: 'GSAFE', original: 'G-Safe', isActive: toggleStateForSlot('gSafe', snap), on: false, na: false, transitioning: false },
-    { gridId: 'ifcs-limiter', slotId: 'speedLimiter', label: 'SPED', original: 'Speed Limiter', isActive: toggleStateForSlot('speedLimiter', snap), on: false, na: false, transitioning: false },
-    { gridId: 'ifcs-lamp', slotId: 'nightVision', label: 'LAMP', original: '夜視', isActive: toggleStateForSlot('nightVision', snap), on: false, na: false, transitioning: false },
-    { gridId: 'ifcs-atc', slotId: 'atc', label: 'ATC', original: '呼叫塔台', isActive: toggleStateForSlot('atc', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-coupled', slotId: 'coupled', label: 'CPLD', original: t(lang, 'ship.deckCoupled'), isActive: toggleStateForSlot('coupled', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-gsafe', slotId: 'gSafe', label: 'GSAFE', original: t(lang, 'ship.deckGSafe'), isActive: toggleStateForSlot('gSafe', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-limiter', slotId: 'speedLimiter', label: 'SPED', original: t(lang, 'ship.deckSpeedLimiter'), isActive: toggleStateForSlot('speedLimiter', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-lamp', slotId: 'nightVision', label: 'LAMP', original: t(lang, 'ship.deckNightVision'), isActive: toggleStateForSlot('nightVision', snap), on: false, na: false, transitioning: false },
+    { gridId: 'ifcs-atc', slotId: 'atc', label: 'ATC', original: t(lang, 'ship.deckAtc'), isActive: toggleStateForSlot('atc', snap), on: false, na: false, transitioning: false },
   ];
   const deckLabels: Record<string, string> = Object.fromEntries(
     deckTiles.map((d) => [d.gridId, d.original]),
@@ -680,7 +749,7 @@ export function ShipMfdView({
         className={`bb-btn${(tile.on || tile.isActive === true) && !tile.transitioning ? ' on' : ''}${tile.na ? ' unsupported-cell' : ''}${tile.transitioning ? ' transitioning' : ''}${unsupported ? ' btn-unsupported' : ''}`}
         disabled={!enabled}
         title={deckTitle(tile.original, unsupported
-          ? UNSUPPORTED_TITLE : controlDisabledReason(input))}
+          ? UNSUPPORTED_TITLE : localizedDisabledReason(lang, controlDisabledReason(input)))}
         onTrigger={(_name, confirmedHoldMs) => void triggerSlot(tile.slotId, confirmedHoldMs)} />
     );
   };
@@ -695,7 +764,7 @@ export function ShipMfdView({
           </div>
           <div className="flight-cell">
             <div className="label">V/S</div>
-            <b className={vs !== null && vs < t.gpwsSinkRateMps ? 'crit-glow' : undefined}>
+            <b className={vs !== null && vs < thr.gpwsSinkRateMps ? 'crit-glow' : undefined}>
               {vs === null ? '--' : `${vs > 0 ? '+' : ''}${vs.toFixed(1)} m/s`}
             </b>
           </div>
@@ -740,14 +809,14 @@ export function ShipMfdView({
         <h2><Shield size={15} /> SHIP</h2>
         <div className={`shield-hull-row${shouldShowQtPanel(s) ? ' is-qt' : ''}`}>
           <div className={`hull-vbar${liveMissing && s.hullPercent === null ? ' unsupported-cell' : ''}`}
-            aria-label={`船體 HULL ${s.hullPercent === null ? '--' : `${fmtNum(s.hullPercent)}%`}`}>
+            aria-label={t(lang, 'ship.hullAria', { value: s.hullPercent === null ? '--' : `${fmtNum(s.hullPercent)}%` })}>
             <span className="label">HULL</span>
             <div className="hull-vbar-track">
               <div className="hull-vbar-fill" style={{
                 height: s.hullPercent === null ? '0%' : `${Math.max(0, Math.min(100, s.hullPercent))}%`,
                 background: s.hullPercent === null
                   ? 'transparent'
-                  : s.hullPercent < t.hullCriticalPercent
+                  : s.hullPercent < thr.hullCriticalPercent
                     ? 'var(--crit)'
                     : s.hullPercent < 50 ? 'var(--warn)' : 'var(--cyan)',
               }}>
@@ -756,14 +825,14 @@ export function ShipMfdView({
                 )}
               </div>
             </div>
-            <b className={s.hullPercent !== null && s.hullPercent < t.hullCriticalPercent ? 'crit-glow' : undefined}>
+            <b className={s.hullPercent !== null && s.hullPercent < thr.hullCriticalPercent ? 'crit-glow' : undefined}>
               {s.hullPercent === null ? '--%' : `${fmtNum(s.hullPercent)}%`}
             </b>
           </div>
           {shouldShowQtPanel(s) ? (
             <div className="shield-qt-slot qt-slot" aria-label="Quantum travel">
               <div className="slot-head">
-                <span className="label">量子航行 QT INFO</span>
+                <span className="label">{t(lang, 'ship.qtInfo')}</span>
                 <span className="qt-state-badge">{(s.quantumTravel?.state ?? 'off').toUpperCase()}</span>
               </div>
               <div className="qt-destination"
@@ -787,14 +856,14 @@ export function ShipMfdView({
               ) : s.shields.length === 1 ? (
                 <div className="shield-bubble-dial">
                   <CircleDial label="SHLD" value={s.shields[0]} hideTip
-                    warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                    warnBelow={thr.shieldLowPercent} critBelow={thr.shieldCriticalPercent} />
                 </div>
               ) : (s.shields.length <= 2 || s.shields.length === 4) ? (
-                <ShieldArcGauge
+                <ShieldArcGauge lang={lang}
                   shields={s.shields}
                   overallPercent={s.shieldLevelPercent}
-                  warnBelow={t.shieldLowPercent}
-                  critBelow={t.shieldCriticalPercent}
+                  warnBelow={thr.shieldLowPercent}
+                  critBelow={thr.shieldCriticalPercent}
                 />
               ) : (
                 <div className="shield-grid">
@@ -803,13 +872,13 @@ export function ShipMfdView({
                     const weakest = s.shields.length > 1 && Math.min(...s.shields) < Math.max(...s.shields) && v === Math.min(...s.shields);
                     return (
                       <div className={`shield-face${weakest ? ' face-weakest' : ''}`} key={i}>
-                        <div className="face-label">{label.zh === label.en ? label.en : `${label.zh} ${label.en}`}</div>
-                        <div className={`face-val${v < t.shieldCriticalPercent ? ' crit-glow' : ''}`}
-                          style={v < t.shieldCriticalPercent ? undefined
-                            : { color: v < t.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
+                        <div className="face-label">{shieldFaceDisplayLabel(lang, label)}</div>
+                        <div className={`face-val${v < thr.shieldCriticalPercent ? ' crit-glow' : ''}`}
+                          style={v < thr.shieldCriticalPercent ? undefined
+                            : { color: v < thr.shieldLowPercent ? 'var(--warn)' : 'var(--cyan)' }}>
                           {Math.round(v)}%
                         </div>
-                        <Bar value={v} hideTip warnBelow={t.shieldLowPercent} critBelow={t.shieldCriticalPercent} />
+                        <Bar value={v} hideTip warnBelow={thr.shieldLowPercent} critBelow={thr.shieldCriticalPercent} />
                       </div>
                     );
                   })}
@@ -820,11 +889,11 @@ export function ShipMfdView({
         </div>
         <div className="fuel-dials">
           <CircleDial label="H2" value={s.h2FuelPercent}
-            warnBelow={t.fuelLowPercent} critBelow={8} />
+            warnBelow={thr.fuelLowPercent} critBelow={8} />
           <CircleDial label="QT"
             value={liveMissing && s.qtFuelPercent === null ? null : s.qtFuelPercent}
             markerPercent={qtFuelEstRef.current?.estArrivalPct ?? null}
-            warnBelow={t.qtFuelLowPercent} critBelow={8}
+            warnBelow={thr.qtFuelLowPercent} critBelow={8}
             subtext={liveMissing && s.qtFuelPercent === null ? 'N/A' : undefined} />
           <CircleDial label="BST" value={s.boostPercent} warnBelow={25} critBelow={10} />
         </div>
@@ -900,14 +969,17 @@ export function ShipMfdView({
                     className="subsystem-btn"
                     disabled={!enabled}
                     title={deckTitle(
-                      short?.original ?? sub.name, controlDisabledReason(input),
+                      slotId && SUBSYSTEM_ORIGINAL_KEYS[slotId]
+                        ? t(lang, SUBSYSTEM_ORIGINAL_KEYS[slotId])
+                        : short?.original ?? subsystemDisplayName(lang, sub.name),
+                      localizedDisabledReason(lang, controlDisabledReason(input)),
                     )}
                     onTrigger={(_name, confirmedHoldMs) => void triggerSlot(resolved.slot.id, confirmedHoldMs)} />
                 );
               }
               return (
                 <div className="value-row subsystem-row" key={sub.name}>
-                  <span>{sub.name}</span>
+                  <span>{subsystemDisplayName(lang, sub.name)}</span>
                   <b style={{ color: sub.on ? 'var(--cyan)' : 'var(--muted)' }}>{stateText}</b>
                 </div>
               );

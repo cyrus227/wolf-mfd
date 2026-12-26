@@ -11,3 +11,7 @@ export * from './types/bridge';
 export * from './types/appState';
 export * from './types/actions';
 export * from './themes';
+export {
+  DEFAULT_UI_LANGUAGE, UI_LANGUAGE_OPTIONS, normalizeUiLanguage,
+} from './i18n';
+export type { UiLanguage } from './i18n';
