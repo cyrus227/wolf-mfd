@@ -9,7 +9,7 @@ describe('模擬器 UI 位置與顯示條件', () => {
     const settings = read('src/renderer/mfd/SettingsView.tsx');
     expect(app).not.toContain('SIMULATOR_SCENARIOS');
     expect(app).not.toContain('setSimulator');
-    expect(settings).toContain('模擬器 SIMULATOR');
+    expect(settings).toContain('settings.simulator.title');
     expect(settings).toContain('SIMULATOR_SCENARIOS');
     expect(settings).toContain('setSimulator');
   });

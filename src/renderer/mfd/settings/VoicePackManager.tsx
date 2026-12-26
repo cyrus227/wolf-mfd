@@ -4,16 +4,17 @@ import {
   VoicePackImportResponse, VoicePackImportSkipped, VoicePackScanResult,
   VoicePackSkipReason, VoicePackTier, VoicePackTierSummary,
 } from '../../../shared/types';
+import { I18nKey, UiLanguage, t } from '../../../shared/i18n';
 
 // Custom Voice Pack Manager (TASK-018): coverage scan + file/ZIP import,
 // rendered as a compact sub-block inside the existing Voice panel.
 // SSR-safe: scanning only happens in useEffect when window.mfdApi exists.
 
-const SKIP_REASON_LABEL: Record<VoicePackSkipReason, string> = {
-  unrecognized_key: '未知檔名',
-  unsupported_ext: '不支援格式',
-  too_large: '超過 5 MiB',
-  invalid_name: '檔名無效',
+const SKIP_REASON_KEY: Record<VoicePackSkipReason, I18nKey> = {
+  unrecognized_key: 'settings.voicePack.skipUnrecognized',
+  unsupported_ext: 'settings.voicePack.skipUnsupportedExt',
+  too_large: 'settings.voicePack.skipTooLarge',
+  invalid_name: 'settings.voicePack.skipInvalidName',
 };
 
 function TierRow({ label, summary }: { label: string; summary: VoicePackTierSummary }) {
@@ -32,7 +33,7 @@ function TierRow({ label, summary }: { label: string; summary: VoicePackTierSumm
   );
 }
 
-export function VoicePackManager() {
+export function VoicePackManager({ lang }: { lang?: UiLanguage }) {
   const [scan, setScan] = useState<VoicePackScanResult | null>(null);
   const [busy, setBusy] = useState<'scan' | 'files' | 'zip' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -48,11 +49,11 @@ export function VoicePackManager() {
       setScan(await window.mfdApi.scanVoicePack());
       setError(null);
     } catch {
-      setError('語音包掃描失敗');
+      setError(t(lang, 'settings.voicePack.scanFailed'));
     } finally {
       setBusy(null);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => { void runScan(); }, [runScan]);
 
@@ -72,14 +73,15 @@ export function VoicePackManager() {
       if (result?.error) {
         setError(result.error);
       } else if (result) {
-        setStatus(
-          `已匯入 ${result.imported} 個、覆蓋 ${result.overwritten} 個，`
-          + `略過 ${result.skipped.length} 個`,
-        );
+        setStatus(t(lang, 'settings.voicePack.importStatus', {
+          imported: result.imported,
+          overwritten: result.overwritten,
+          skipped: result.skipped.length,
+        }));
         setSkipped(result.skipped);
       }
     } catch {
-      setError('語音包匯入失敗');
+      setError(t(lang, 'settings.voicePack.importFailed'));
     } finally {
       setBusy(null);
     }
@@ -94,26 +96,26 @@ export function VoicePackManager() {
   return (
     <div className="voice-pack">
       <div className="voice-pack-head">
-        <span className="voice-pack-title">自訂語音包 VOICE PACK</span>
+        <span className="voice-pack-title">{t(lang, 'settings.voicePack.title')}</span>
         <span className="voice-pack-actions">
           <button type="button" className="btn" disabled={busy !== null}
             onClick={() => void runScan()}>
-            <RefreshCw size={13} /> 重新掃描
+            <RefreshCw size={13} /> {t(lang, 'settings.voicePack.rescan')}
           </button>
           <button type="button" className="btn" disabled={busy !== null}
             onClick={() => void runImport('files')}>
-            <FileAudio size={13} /> {busy === 'files' ? '匯入中…' : '匯入音檔'}
+            <FileAudio size={13} /> {busy === 'files' ? t(lang, 'settings.voicePack.importing') : t(lang, 'settings.voicePack.importFiles')}
           </button>
           <button type="button" className="btn" disabled={busy !== null}
             onClick={() => void runImport('zip')}>
-            <Archive size={13} /> {busy === 'zip' ? '匯入中…' : '匯入 ZIP'}
+            <Archive size={13} /> {busy === 'zip' ? t(lang, 'settings.voicePack.importing') : t(lang, 'settings.voicePack.importZip')}
           </button>
         </span>
       </div>
-      <TierRow label={`預設語音包（${defaultPack.total}）`} summary={defaultPack} />
-      <TierRow label={`選用語音包（${optionalPack.total}）`} summary={optionalPack} />
+      <TierRow label={t(lang, 'settings.voicePack.defaultTier', { total: defaultPack.total })} summary={defaultPack} />
+      <TierRow label={t(lang, 'settings.voicePack.optionalTier', { total: optionalPack.total })} summary={optionalPack} />
       {!scan && !error && (
-        <p className="voice-pack-note">尚未掃描自訂語音資料夾。</p>
+        <p className="voice-pack-note">{t(lang, 'settings.voicePack.notScanned')}</p>
       )}
       {scan?.catalogError && (
         <p className="voice-pack-note voice-pack-warn">{scan.catalogError}</p>
@@ -125,25 +127,33 @@ export function VoicePackManager() {
           {skipped.slice(0, 8).map((item, index) => (
             <li key={`${item.name}-${index}`}>
               <span className="voice-pack-key">{item.name}</span>
-              <span>{SKIP_REASON_LABEL[item.reason]}</span>
+              <span>{t(lang, SKIP_REASON_KEY[item.reason])}</span>
             </li>
           ))}
-          {skipped.length > 8 && <li>…另有 {skipped.length - 8} 個略過</li>}
+          {skipped.length > 8 && <li>{t(lang, 'settings.voicePack.skippedMore', { count: skipped.length - 8 })}</li>}
         </ul>
       )}
       {scan && scan.unknownFiles.length > 0 && (
         <p className="voice-pack-note voice-pack-warn">
-          資料夾內有未辨識音檔（不會播放）：
-          {scan.unknownFiles.slice(0, 8).join('、')}
-          {scan.unknownFiles.length > 8
-            ? `…另有 ${scan.unknownFiles.length - 8} 個` : ''}
+          {t(lang, 'settings.voicePack.unknownFiles', {
+            files: scan.unknownFiles.slice(0, 8)
+              .join(t(lang, 'settings.voicePack.unknownSeparator')),
+            more: scan.unknownFiles.length > 8
+              ? t(lang, 'settings.voicePack.unknownMore', {
+                count: scan.unknownFiles.length - 8,
+              }) : '',
+          })}
         </p>
       )}
       <button type="button" className="btn voice-pack-missing-toggle"
         aria-expanded={missingOpen} disabled={importing}
         onClick={() => setMissingOpen((open) => !open)}>
-        缺失清單 {missingOpen ? '收起' : '展開'}
-        （預設 {defaultPack.missing.length}／選用 {optionalPack.missing.length}）
+        {t(lang, 'settings.voicePack.missingToggle', {
+          action: t(lang, missingOpen
+            ? 'settings.voicePack.collapse' : 'settings.voicePack.expand'),
+          defaultCount: defaultPack.missing.length,
+          optionalCount: optionalPack.missing.length,
+        })}
       </button>
       {missingOpen && (
         <div className="voice-pack-missing">
@@ -152,17 +162,17 @@ export function VoicePackManager() {
               aria-selected={missingTier === 'default'}
               className={`btn${missingTier === 'default' ? ' primary' : ''}`}
               onClick={() => setMissingTier('default')}>
-              預設缺失 ({defaultPack.missing.length})
+              {t(lang, 'settings.voicePack.missingDefaultTab', { count: defaultPack.missing.length })}
             </button>
             <button type="button" role="tab"
               aria-selected={missingTier === 'optional'}
               className={`btn${missingTier === 'optional' ? ' primary' : ''}`}
               onClick={() => setMissingTier('optional')}>
-              選用缺失 ({optionalPack.missing.length})
+              {t(lang, 'settings.voicePack.missingOptionalTab', { count: optionalPack.missing.length })}
             </button>
           </div>
           {missing.length === 0 ? (
-            <p className="voice-pack-note voice-pack-ok">此語音包已齊全。</p>
+            <p className="voice-pack-note voice-pack-ok">{t(lang, 'settings.voicePack.packComplete')}</p>
           ) : (
             <ul className="voice-pack-missing-list">
               {missing.map((clip) => (

@@ -88,7 +88,7 @@ describe('item 10: merged Debug + Simulator panel', () => {
       'utf8',
     );
     expect(section).toContain('children?: React.ReactNode');
-    expect(section).toContain('除錯與模擬器 DEBUG / SIMULATOR');
+    expect(section).toContain('settings.debug.title');
     expect(section).toContain('{children}');
   });
 });
