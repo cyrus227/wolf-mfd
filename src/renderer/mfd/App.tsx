@@ -8,6 +8,7 @@ import {
   normalizeMfdTheme, telemetryStandbyLabel,
 } from '../../shared/types';
 import { Simulator } from '../../shared/simulator';
+import { UiLanguage, t, uiLangFromState } from '../../shared/i18n';
 import { defaultUpdateStatus } from '../../shared/updater';
 import { voiceEngine } from '../audio/wolfVoiceEngine';
 import { ShipMfdView } from './ShipMfdView';
@@ -60,16 +61,17 @@ export function GunIcon() {
 // TASK-010H3: clickable title-bar version badge; amber + arrow when an
 // update is available / awaiting dependency confirmation. Opens the
 // updater popup (formerly a Settings panel).
-export function VersionBadge({ hasUpdate, open, onToggle }: {
+export function VersionBadge({ hasUpdate, open, onToggle, lang }: {
   hasUpdate: boolean;
   open: boolean;
   onToggle: () => void;
+  lang?: UiLanguage;
 }) {
   return (
     <button type="button"
       className={`app-version-btn${hasUpdate ? ' has-update' : ''}`}
       aria-haspopup="dialog" aria-expanded={open}
-      title={hasUpdate ? '有新版可用，點擊查看更新' : '點擊查看更新'}
+      title={hasUpdate ? t(lang, 'app.versionUpdateAvailable') : t(lang, 'app.versionCheckUpdate')}
       onClick={onToggle}>
       v{APP_VERSION}{hasUpdate ? ' ↑' : ''}
     </button>
@@ -145,6 +147,7 @@ export interface GridEditTopbarControlsProps {
   hidden: { id: string; label: string; canRestore: boolean }[];
   onRestore: (id: string) => void;
   onReset: () => void;
+  lang?: UiLanguage;
 }
 
 /**
@@ -154,21 +157,21 @@ export interface GridEditTopbarControlsProps {
  * canvas height).
  */
 export function GridEditTopbarControls({
-  hidden, onRestore, onReset,
+  hidden, onRestore, onReset, lang,
 }: GridEditTopbarControlsProps) {
   return (
     <span className="grid-edit-controls">
       {hidden.map((h) => (
         <button key={h.id} type="button" className="grid-restore-chip"
           disabled={!h.canRestore}
-          title={h.canRestore ? '還原' : '無可用空間'}
+          title={h.canRestore ? t(lang, 'app.restore') : t(lang, 'app.noSpace')}
           onClick={() => onRestore(h.id)}>
           + {h.label}
         </button>
       ))}
       <button type="button" className="btn grid-reset-btn"
-        title="重設目前方向的版面為預設" onClick={onReset}>
-        重設
+        title={t(lang, 'app.resetLayoutTitle')} onClick={onReset}>
+        {t(lang, 'app.reset')}
       </button>
     </span>
   );
@@ -209,13 +212,16 @@ export function App() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [updaterOpen]);
+  const lang = uiLangFromState(state);
   const [markFeedback, setMarkFeedback] = useState('');
   const markTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const doMarkMoment = async () => {
     const result = await window.mfdApi?.markMoment();
     setMarkFeedback(result
-      ? (result.ok ? '已標記' : result.status === 'simulator' ? 'SIM 不記錄' : '冷卻中')
-      : '已標記');
+      ? (result.ok ? t(lang, 'app.marked')
+        : result.status === 'simulator' ? t(lang, 'app.markSimNotRecorded')
+          : t(lang, 'app.markCooldown'))
+      : t(lang, 'app.marked'));
     if (markTimer.current) clearTimeout(markTimer.current);
     markTimer.current = setTimeout(() => setMarkFeedback(''), 2500);
   };
@@ -306,11 +312,15 @@ export function App() {
   const editInnerPage: LayoutPageId | null = effectiveTab === 'suit'
     ? 'suitEmotes' : effectiveTab === 'ship' ? 'shipDeck' : null;
   const editLabels: Record<string, string> = effectiveTab === 'suit'
-    ? { vitals: 'SUIT VITALS 生理', env: 'ENVIRONMENT 環境' }
+    ? { vitals: t(lang, 'suit.panelVitals'), env: t(lang, 'suit.panelEnv') }
     : effectiveTab === 'controls' ? CONTROLS_GRID_LABELS
     : effectiveTab === 'recorder' ? RECORDER_GRID_LABELS
     : effectiveTab === 'website' ? WEBSITE_GRID_LABELS
-    : { flight: 'FLIGHT 飛行', shield: 'SHIP 護盾', cockpit: 'Cockpit' };
+    : {
+      flight: t(lang, 'ship.panelFlight'),
+      shield: t(lang, 'ship.panelShield'),
+      cockpit: t(lang, 'ship.panelCockpit'),
+    };
   const editItems = resolvePageLayout(
     state.settings.layoutProfiles, orientation, editOuterPage,
   );
@@ -320,18 +330,18 @@ export function App() {
     { id: 'auto', label: 'AUTO', icon: <AutoTabIcon /> },
     { id: 'ship', label: 'SHIP MFD', icon: <Rocket size={16} /> },
     { id: 'suit', label: 'SUIT HUD', icon: <User size={16} /> },
-    { id: 'recorder', label: '飛行紀錄', icon: <History size={16} /> },
-    { id: 'controls', label: '控制', icon: <SlidersHorizontal size={16} /> },
-    { id: 'website', label: '網站', icon: <Globe size={16} /> },
-    { id: 'settings', label: '設定', icon: <SettingsIcon size={16} /> },
-  ], []);
-  const tabButton = (t: (typeof tabs)[number]) => (
-    <button key={t.id} type="button"
-      className={`tab-btn tab ${tab === t.id ? 'active' : ''}`}
-      title={t.label} aria-label={t.label}
-      data-tour={t.id === 'settings' ? 'tab-settings' : undefined}
-      onClick={() => switchTab(t.id)}>
-      {t.icon}
+    { id: 'recorder', label: t(lang, 'app.tabRecorder'), icon: <History size={16} /> },
+    { id: 'controls', label: t(lang, 'app.tabControls'), icon: <SlidersHorizontal size={16} /> },
+    { id: 'website', label: t(lang, 'app.tabWebsite'), icon: <Globe size={16} /> },
+    { id: 'settings', label: t(lang, 'app.tabSettings'), icon: <SettingsIcon size={16} /> },
+  ], [lang]);
+  const tabButton = (tabDef: (typeof tabs)[number]) => (
+    <button key={tabDef.id} type="button"
+      className={`tab-btn tab ${tab === tabDef.id ? 'active' : ''}`}
+      title={tabDef.label} aria-label={tabDef.label}
+      data-tour={tabDef.id === 'settings' ? 'tab-settings' : undefined}
+      onClick={() => switchTab(tabDef.id)}>
+      {tabDef.icon}
     </button>
   );
 
@@ -342,7 +352,8 @@ export function App() {
   const activeTheme = normalizeMfdTheme(state.settings.theme);
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
-  }, [activeTheme]);
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
+  }, [activeTheme, lang]);
   return (
     <div className={`mfd-root${fitPage ? ' fit-mode' : ''}${guideOpen ? ' onboarding-active' : ''}`}
       data-theme={activeTheme}>
@@ -352,15 +363,15 @@ export function App() {
           <img className="brand-mark" src={wolfIcon} alt="Wolf MFD" />
           <div className="brand-text">
             <h1>WOLF MFD</h1>
-            <VersionBadge hasUpdate={hasUpdate} open={updaterOpen}
+            <VersionBadge hasUpdate={hasUpdate} open={updaterOpen} lang={lang}
               onToggle={() => setUpdaterOpen((v) => !v)} />
           </div>
         </div>
         {updaterOpen && (
-          <div className="updater-popup" role="dialog" aria-label="更新 UPDATER">
+          <div className="updater-popup" role="dialog" aria-label={t(lang, 'app.updaterTitle')}>
             <div className="updater-popup-head">
-              <h2>更新 UPDATER</h2>
-              <button type="button" className="updater-popup-close" aria-label="關閉"
+              <h2>{t(lang, 'app.updaterTitle')}</h2>
+              <button type="button" className="updater-popup-close" aria-label={t(lang, 'app.close')}
                 onClick={() => setUpdaterOpen(false)}>
                 <X size={14} />
               </button>
@@ -372,16 +383,18 @@ export function App() {
         )}
         {(() => {
           const connState = snap.source === 'grpc' && snap.connected
-            ? '已連線' : snap.source === 'simulator' ? 'Simulator 模式' : '未連線';
+            ? t(lang, 'app.connected')
+            : snap.source === 'simulator' ? t(lang, 'app.simulatorMode')
+              : t(lang, 'app.offline');
           const sourceLabel = snap.source === 'grpc' ? 'gRPC'
             : snap.source === 'simulator' ? 'Simulator' : 'Offline';
           const connTitle = [
-            `狀態：${connState}`,
-            `來源：${sourceLabel}`,
+            t(lang, 'app.statusLine', { value: connState }),
+            t(lang, 'app.sourceLine', { value: sourceLabel }),
             ...(state.connection.grpcMessage
               ? [state.connection.grpcMessage] : []),
-            `速率：${snap.hz.toFixed(0)} Hz`,
-            ...(snap.gameState ? [`遊戲狀態：${snap.gameState}`] : []),
+            t(lang, 'app.rateLine', { value: snap.hz.toFixed(0) }),
+            ...(snap.gameState ? [t(lang, 'app.gameStateLine', { value: snap.gameState })] : []),
           ].join('\n');
           return snap.source === 'grpc' && snap.connected ? (
             <span className="conn-dot ok" role="img" aria-label="gRPC connected"
@@ -390,7 +403,7 @@ export function App() {
             <span className="status-chip warn conn-sim" title={connTitle}><b>SIM</b></span>
           ) : (
             <span className="status-chip warn conn-offline" title={connTitle}>
-              <span className="conn-dot warn" /> <b>未連線</b>
+              <span className="conn-dot warn" /> <b>{t(lang, 'app.offline')}</b>
             </span>
           );
         })()}
@@ -398,18 +411,19 @@ export function App() {
           const zone = snap.zoneStatus;
           const zoneCls = zone.armistice === true ? ' zone-armistice'
             : zone.monitored === true ? ' zone-monitored' : '';
-          const zoneText = zone.armistice === true ? 'Armistice Zone（停火區）'
-            : zone.monitored === true ? 'Monitored Space（監控空域）'
+          const zoneText = zone.armistice === true ? t(lang, 'app.zoneArmistice')
+            : zone.monitored === true ? t(lang, 'app.zoneMonitored')
               : zone.armistice === false || zone.monitored === false
-                ? '非停火區 / 非監控空域' : '區域狀態未知';
+                ? t(lang, 'app.zoneNeither') : t(lang, 'app.zoneUnknown');
           const info = snap.locationInfo;
           const hierarchyText = info && info.hierarchy.length
             ? info.hierarchy.join(' › ') : null;
-          const jurisdictionText = info?.jurisdiction
-            ? `管轄：${info.jurisdiction}` : '管轄：--';
+          const jurisdictionText = t(lang, 'app.jurisdictionLine', {
+            value: info?.jurisdiction ?? '--',
+          });
           const locTitle = [
-            snap.location ? `目前位置：${snap.location}` : '無位置資料',
-            ...(hierarchyText ? [`層級：${hierarchyText}`] : []),
+            snap.location ? t(lang, 'app.currentLocationLine', { value: snap.location }) : t(lang, 'app.noLocation'),
+            ...(hierarchyText ? [t(lang, 'app.hierarchyLine', { value: hierarchyText })] : []),
             jurisdictionText,
             zoneText,
           ].join('\n');
@@ -433,19 +447,20 @@ export function App() {
           const degraded = hasMetrics && isServerDegraded(d);
           const state = !hasMetrics ? 'off'
             : severe ? 'severe' : degraded ? 'warn' : 'ok';
-          const statusText = state === 'off' ? '無伺服器狀態資料'
-            : state === 'severe' ? '伺服器嚴重降級'
-              : state === 'warn' ? '伺服器降級' : '伺服器正常';
+          const statusText = state === 'off' ? t(lang, 'app.serverNoData')
+            : state === 'severe' ? t(lang, 'app.serverSevere')
+              : state === 'warn' ? t(lang, 'app.serverDegraded')
+                : t(lang, 'app.serverOk');
           const title = hasMetrics
             ? [
               statusText,
-              `Server FPS：${d.serverFps !== null ? d.serverFps.toFixed(1) : '--'}`,
-              `Packet Loss：${d.networkPacketLossPercent !== null ? `${d.networkPacketLossPercent.toFixed(1)}%` : '--'}`,
+              t(lang, 'app.serverFpsLine', { value: d.serverFps !== null ? d.serverFps.toFixed(1) : '--' }),
+              t(lang, 'app.packetLossLine', { value: d.networkPacketLossPercent !== null ? `${d.networkPacketLossPercent.toFixed(1)}%` : '--' }),
             ].join('\n')
-            : '無伺服器狀態資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
+            : t(lang, 'app.serverNoDataHint');
           return (
             <span className={`server-status-dot ${state}${degraded ? ' server-degraded-dot' : ''}`}
-              role="img" aria-label="伺服器狀態" title={title} />
+              role="img" aria-label={t(lang, 'app.serverStatus')} title={title} />
           );
         })()}
         {!(editMode && layoutEditable) && (() => {
@@ -454,15 +469,15 @@ export function App() {
           const debug = snap.debugInfo;
           const shardTitle = hasShard
             ? [
-              `區域：${shard.regionLabel ?? '--'}`,
-              ...(snap.shardName ? [`Shard：${snap.shardName}`] : []),
-              ...(snap.shardId ? [`Shard ID：${snap.shardId}`] : []),
+              t(lang, 'app.regionLine', { value: shard.regionLabel ?? '--' }),
+              ...(snap.shardName ? [t(lang, 'app.shardLine', { value: snap.shardName })] : []),
+              ...(snap.shardId ? [t(lang, 'app.shardIdLine', { value: snap.shardId })] : []),
               ...(debug ? [
-                `Server FPS：${debug.serverFps !== null ? debug.serverFps.toFixed(1) : '--'}`,
-                `封包遺失：${debug.networkPacketLossPercent !== null ? `${debug.networkPacketLossPercent.toFixed(1)}%` : '--'}`,
+                t(lang, 'app.serverFpsLine', { value: debug.serverFps !== null ? debug.serverFps.toFixed(1) : '--' }),
+                t(lang, 'app.packetLossZhLine', { value: debug.networkPacketLossPercent !== null ? `${debug.networkPacketLossPercent.toFixed(1)}%` : '--' }),
               ] : []),
             ].join('\n')
-            : '無 shard 資料：在 USER.cfg 加入 server.game.telemetry.debug.displayinfo = 1 後重啟遊戲';
+            : t(lang, 'app.noShardHint');
           return (
             <span className={`status-chip shard-chip${shard.regionLabel ? ' region-chip' : ''}`} title={shardTitle}>
               <b>{shardChipLabel(snap.shardName, snap.shardId)}</b>
@@ -471,21 +486,21 @@ export function App() {
         })()}
         <span className="topbar-focus-mute" data-tour="focus-mute">
           <button type="button" className="btn combat-focus-btn"
-            title="戰鬥專注" aria-label="戰鬥專注"
+            title={t(lang, 'app.combatFocus')} aria-label={t(lang, 'app.combatFocus')}
             aria-pressed={state.settings.combatFocus}
             style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
             onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
             <GunIcon />
           </button>
-          <button type="button" className="btn mute-btn" title="靜音 Ctrl+Shift+M"
-            aria-label="靜音"
+          <button type="button" className="btn mute-btn" title={t(lang, 'app.muteTitle')}
+            aria-label={t(lang, 'app.mute')}
             onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
             {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
         </span>
         <span className="topbar-right-cluster">
           {editMode && layoutEditable && (
-            <GridEditTopbarControls
+            <GridEditTopbarControls lang={lang}
               hidden={editItems.filter((i) => i.hidden).map((i) => ({
                 id: i.id, label: editLabels[i.id] ?? i.id,
                 canRestore: restoreGridItem(
@@ -516,27 +531,27 @@ export function App() {
             <button type="button" data-tour="edit-lock"
               className={`btn grid-lock-btn${editMode ? ' active' : ''}`}
               aria-pressed={editMode}
-              aria-label={editMode ? '鎖定版面' : '編輯版面'}
-              title={editMode ? '鎖定版面' : '編輯版面（拖曳/調整大小）'}
+              aria-label={editMode ? t(lang, 'app.lockLayout') : t(lang, 'app.editLayout')}
+              title={editMode ? t(lang, 'app.lockLayout') : t(lang, 'app.editLayoutTitle')}
               onClick={() => setEditMode((v) => !v)}>
               {editMode ? <Unlock size={14} /> : <Lock size={14} />}
             </button>
           )}
           <button type="button"
             className={`btn mark-btn${state.blackboxSummary.capturing ? ' capturing' : ''}`}
-            aria-label="標記"
+            aria-label={t(lang, 'app.mark')}
             title={markFeedback
-              ? `標記：${markFeedback}`
+              ? t(lang, 'app.markFeedbackLine', { value: markFeedback })
               : state.blackboxSummary.capturing
-                ? '標記：擷取中…'
-                : '標記此刻：擷取前後 3 分鐘黑盒子紀錄（Simulator 模式不建立紀錄）'}
+                ? t(lang, 'app.markCapturing')
+                : t(lang, 'app.markTitle')}
             onClick={() => void doMarkMoment()}>
             <Bookmark size={14} />
           </button>
           <span className="window-controls">
-            <button type="button" className="win-btn" title="最小化" onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMinimize(); }}><Minus size={14} /></button>
-            <button type="button" className="win-btn" title="最大化／還原" onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMaximizeToggle(); }}><Square size={12} /></button>
-            <button type="button" className="win-btn win-close" title="關閉（結束程式）" onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowClose(); }}><X size={14} /></button>
+            <button type="button" className="win-btn" title={t(lang, 'app.minimize')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMinimize(); }}><Minus size={14} /></button>
+            <button type="button" className="win-btn" title={t(lang, 'app.maximizeRestore')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMaximizeToggle(); }}><Square size={12} /></button>
+            <button type="button" className="win-btn win-close" title={t(lang, 'app.closeApp')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowClose(); }}><X size={14} /></button>
           </span>
         </span>
         <nav className="tabs">
@@ -544,7 +559,7 @@ export function App() {
           <span className="tabs-right">
             {snap.crimeStat !== null && snap.crimeStat > 0 && (
               <span className="status-chip crimestat-chip"
-                title={`CrimeStat ${snap.crimeStat}${snap.locationInfo?.jurisdiction ? ` · 管轄：${snap.locationInfo.jurisdiction}` : ''}`}>
+                title={`CrimeStat ${snap.crimeStat}${snap.locationInfo?.jurisdiction ? t(lang, 'app.jurisdictionSuffix', { value: snap.locationInfo.jurisdiction }) : ''}`}>
                 <b>CS {snap.crimeStat}</b>
               </span>
             )}
@@ -587,7 +602,7 @@ export function App() {
         {mfdStandby && (
           <div className="standby-banner" role="status" aria-live="polite">
             <span className="standby-title">{standbyLabel}</span>
-            <small>進入遊戲後自動恢復；設定／飛行紀錄／網站分頁仍可使用。</small>
+            <small>{t(lang, 'app.standbyHint')}</small>
           </div>
         )}
         {effectiveTab === 'ship' && (

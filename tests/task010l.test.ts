@@ -14,6 +14,7 @@ import {
 import { ShipMfdView, operatorModeLabel } from '../src/renderer/mfd/ShipMfdView';
 import { SuitHudView, formatCompactAuec } from '../src/renderer/mfd/SuitHudView';
 import { ActionButton } from '../src/renderer/mfd/ActionButton';
+import { I18N_DICT } from '../src/shared/i18n';
 import {
   AppState, TelemetrySnapshot, VOICE_CUES, defaultSettings, emptySnapshot,
 } from '../src/shared/types';
@@ -133,11 +134,22 @@ describe('item 3: icon-only topbar tabs + combat gun', () => {
   const app = read('src/renderer/mfd/App.tsx');
 
   it('all 7 tabs icon-only with title/aria-label, no visible label text', () => {
-    expect(app).toContain('title={t.label} aria-label={t.label}');
-    expect(app).not.toContain('{t.icon} {t.label}');
-    for (const label of [
-      'AUTO', 'SHIP MFD', 'SUIT HUD', '控制', '飛行紀錄', '網站', '設定',
-    ]) expect(app).toContain(`label: '${label}'`);
+    expect(app).toContain('title={tabDef.label} aria-label={tabDef.label}');
+    expect(app).not.toContain('{tabDef.icon} {tabDef.label}');
+    for (const label of ['AUTO', 'SHIP MFD', 'SUIT HUD']) {
+      expect(app).toContain(`label: '${label}'`);
+    }
+    // TASK-019A: localized tab labels resolve through i18n; the
+    // zh-TW dictionary preserves the exact legacy copy.
+    for (const key of [
+      'app.tabControls', 'app.tabRecorder', 'app.tabWebsite', 'app.tabSettings',
+    ] as const) {
+      expect(app).toContain(`label: t(lang, '${key}')`);
+    }
+    expect(I18N_DICT['zh-TW']['app.tabControls']).toBe('控制');
+    expect(I18N_DICT['zh-TW']['app.tabRecorder']).toBe('飛行紀錄');
+    expect(I18N_DICT['zh-TW']['app.tabWebsite']).toBe('網站');
+    expect(I18N_DICT['zh-TW']['app.tabSettings']).toBe('設定');
     expect(app).toContain('<AutoTabIcon />');
     expect(app).toContain('<Rocket size={16} />');
     expect(app).toContain('<User size={16} />');
@@ -151,14 +163,18 @@ describe('item 3: icon-only topbar tabs + combat gun', () => {
   // (edit controls / lock / icon-only mark) -> window controls.
   it('combat focus gun before mute, mark icon-only in right cluster', () => {
     const gun = app.indexOf('<GunIcon />');
-    const mute = app.indexOf('title="靜音');
+    const mute = app.indexOf("t(lang, 'app.muteTitle')");
     const mark = app.indexOf('mark-btn');
     expect(gun).toBeGreaterThan(-1);
     expect(gun).toBeLessThan(mute);
     expect(mark).toBeGreaterThan(mute);
-    expect(app).toContain('aria-label="標記"');
+    expect(app).toContain("aria-label={t(lang, 'app.mark')}");
+    expect(I18N_DICT['zh-TW']['app.mark']).toBe('標記');
     expect(app).not.toContain(": '標記')}");
-    expect(app).toContain('title="戰鬥專注" aria-label="戰鬥專注"');
+    expect(app).toContain(
+      "title={t(lang, 'app.combatFocus')} aria-label={t(lang, 'app.combatFocus')}",
+    );
+    expect(I18N_DICT['zh-TW']['app.combatFocus']).toBe('戰鬥專注');
     expect(app).toContain('aria-pressed={state.settings.combatFocus}');
     expect(app).toContain('viewBox="0 0 24 24"');
   });

@@ -18,6 +18,7 @@ import {
 } from '../../shared/actionsCatalog';
 import type { TriggerableActionInfo } from '../../shared/types/actions';
 import { CircleDial, EnvArcGauge, ThermometerGauge } from './components';
+import { t, uiLangFromState } from '../../shared/i18n';
 import {
   beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio, shouldRunEcgSweep,
 } from '../../shared/ecg';
@@ -325,16 +326,17 @@ export interface SuitHudViewProps {
 export function SuitHudView({
   state, editMode = false, orientation = 'portrait', onUpdateSettings,
 }: SuitHudViewProps) {
+  const lang = uiLangFromState(state);
   const snap = state.snapshot;
   const c = snap.character;
   const e = snap.environment;
   const est = snap.estimates;
-  const t = state.settings.thresholds;
-  const bodyTemp = bodyTempState(c.bodyTempC, t);
+  const thr = state.settings.thresholds;
+  const bodyTemp = bodyTempState(c.bodyTempC, thr);
   const hrCrit = c.heartRateBpm !== null && c.heartRateBpm >= 160;
-  const radCrit = e.radiation !== null && e.radiation > t.radiationHigh;
+  const radCrit = e.radiation !== null && e.radiation > thr.radiationHigh;
   const phase = resolveFlightPhase(
-    snap, inferFlightState(snap, false), t,
+    snap, inferFlightState(snap, false), thr,
   );
   const suitPanels: SpotlightPanel[] = ['vitals', 'env'];
   const spot = (panel: SpotlightPanel) => spotlightClass(
@@ -395,7 +397,7 @@ export function SuitHudView({
     });
   };
   const suitLabels: Record<string, string> = {
-    vitals: 'SUIT VITALS 生理', env: 'ENVIRONMENT 環境',
+    vitals: t(lang, 'suit.panelVitals'), env: t(lang, 'suit.panelEnv'),
   };
   const emoteLabels: Record<string, string> = Object.fromEntries(
     Array.from({ length: 12 }, (_, i) => {
@@ -403,7 +405,7 @@ export function SuitHudView({
       const action = resolveEmoteSlot(slotValue, emotes);
       const label = action
         ? formatEmoteLabel(action.actionName)
-        : slotValue ? formatEmoteLabel(slotValue) : `槽位 ${i + 1}`;
+        : slotValue ? formatEmoteLabel(slotValue) : t(lang, 'suit.slot', { n: i + 1 });
       return [`slot-${i}`, label];
     }),
   );
@@ -427,8 +429,8 @@ export function SuitHudView({
           + `${slotValue && !action ? ' emote-slot-unresolved' : ''}`
           + `${action !== null && !enabled ? ' emote-slot-disabled' : ''}`}
         aria-disabled={action !== null && !enabled}
-        title={label ?? '指定 Emote（右鍵選單）'}
-        aria-label={label ?? `空槽位 ${i + 1}`}
+        title={label ?? t(lang, 'suit.assignEmote')}
+        aria-label={label ?? t(lang, 'suit.emptySlot', { n: i + 1 })}
         onClick={() => {
           if (action) {
             setPopupSlot(null);
@@ -465,15 +467,15 @@ export function SuitHudView({
         <div className="vitals-main">
           <div className="vitals-dials">
             <CircleDial label="HP" value={c.healthPercent}
-              warnBelow={50} critBelow={t.healthLowPercent} />
+              warnBelow={50} critBelow={thr.healthLowPercent} />
             <CircleDial label="O2" value={c.oxygenPercent}
-              warnBelow={t.oxygenLowPercent} critBelow={t.oxygenCriticalPercent}
+              warnBelow={thr.oxygenLowPercent} critBelow={thr.oxygenCriticalPercent}
               subtext={estimateSub(est.oxygenMinutes)} />
             <CircleDial label="H2O" value={c.hydrationPercent}
-              warnBelow={t.hydrationLowPercent} critBelow={10}
+              warnBelow={thr.hydrationLowPercent} critBelow={10}
               subtext={estimateSub(est.hydrationMinutes)} />
             <CircleDial label="FOOD" value={c.nutritionPercent}
-              warnBelow={t.nutritionLowPercent} critBelow={10}
+              warnBelow={thr.nutritionLowPercent} critBelow={10}
               subtext={estimateSub(est.nutritionMinutes)} />
           </div>
           <ThermometerGauge label="BODY" value={c.bodyTempC} min={30} max={42}
@@ -490,7 +492,7 @@ export function SuitHudView({
               renderItem={(item) => emoteNode(Number(item.id.replace('slot-', '')))} />
             {popupSlot !== null && (
               <div className="emote-popup" role="menu"
-                aria-label={`槽位 ${popupSlot + 1} Emote 選單`}>
+                aria-label={t(lang, 'suit.emoteMenu', { n: popupSlot + 1 })}>
                 {popupEmotes.map((a) => {
                   const label = formatEmoteLabel(a.actionName);
                   const enabled = isControlButtonEnabled({
@@ -504,7 +506,7 @@ export function SuitHudView({
                   return (
                     <button key={a.actionName} type="button" role="menuitem"
                       className="emote-popup-item"
-                      title={`${label}（左鍵指定槽位，右鍵直接施放）`}
+                      title={t(lang, 'suit.emoteItemTitle', { label })}
                       onClick={() => assignEmoteSlot(popupSlot, a.actionName)}
                       onContextMenu={(e) => {
                         e.preventDefault();
@@ -523,7 +525,7 @@ export function SuitHudView({
                     className="emote-popup-item emote-popup-clear"
                     onClick={() => assignEmoteSlot(popupSlot, null)}>
                     <Trash2 size={15} aria-hidden="true" />
-                    <span>清空槽位</span>
+                    <span>{t(lang, 'suit.clearSlot')}</span>
                   </button>
                 )}
               </div>
@@ -551,7 +553,7 @@ export function SuitHudView({
               min={0} max={120} />
             <EnvArcGauge label={e.radiationLabel ? `RAD ${e.radiationLabel}` : 'RAD'}
               value={e.radiation} unit="RAD"
-              min={0} max={Math.max(1, t.radiationHigh * 2)} crit={radCrit} />
+              min={0} max={Math.max(1, thr.radiationHigh * 2)} crit={radCrit} />
           </div>
           <ThermometerGauge label="AMBIENT" value={e.ambientTempC} min={-50} max={60} />
         </div>
