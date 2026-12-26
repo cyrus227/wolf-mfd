@@ -3,6 +3,7 @@ import type {
   ActionsState, AppSettings, AppState, BlackBoxMarkResult, BlackBoxRecord,
   BlackBoxSummary, BridgeStatus, ShipDataStatus, SimulatorScenario,
   TriggerActionRequest, TriggerActionResult, UpdateStatus,
+  VoicePackImportResponse, VoicePackScanResult,
   UserCfgWriteResult, WizardReport,
 } from '../shared/types';
 import type { HeavyStateCache } from '../shared/statePayload';
@@ -30,6 +31,9 @@ export interface MfdApi {
   speakSystemTts(text: string, volume: number): Promise<boolean>;
   cancelSystemTts(): Promise<void>;
   openCustomAudioDir(): Promise<string>;
+  scanVoicePack(): Promise<VoicePackScanResult>;
+  importVoiceFiles(): Promise<VoicePackImportResponse>;
+  importVoiceZip(): Promise<VoicePackImportResponse>;
   pickFile(kind: 'proto' | 'gamelog'): Promise<string | null>;
   testOverlay(): Promise<void>;
   setOverlayEditMode(enabled: boolean): Promise<boolean>;
@@ -131,6 +135,9 @@ const api: MfdApi = {
   speakSystemTts: (text, volume) => ipcRenderer.invoke('voice:systemTts', text, volume),
   cancelSystemTts: () => ipcRenderer.invoke('voice:cancelSystemTts'),
   openCustomAudioDir: () => ipcRenderer.invoke('voice:openCustomAudioDir'),
+  scanVoicePack: () => ipcRenderer.invoke('voice:scanPack'),
+  importVoiceFiles: () => ipcRenderer.invoke('voice:importFiles'),
+  importVoiceZip: () => ipcRenderer.invoke('voice:importZip'),
   pickFile: (kind) => ipcRenderer.invoke('dialog:pickFile', kind),
   testOverlay: () => ipcRenderer.invoke('overlay:test'),
   setOverlayEditMode: (enabled) => ipcRenderer.invoke('overlay:setEditMode', enabled),

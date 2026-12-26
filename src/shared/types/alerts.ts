@@ -138,3 +138,50 @@ export interface AlertEvent {
   /** true 時語音引擎不播 chime/beep 前導音（如 qt_t_minus 5..1 倒數）。 */
   suppressChime?: boolean;
 }
+
+// ---------- Custom Voice Pack Manager (TASK-018) ----------
+
+export type VoicePackTier = 'default' | 'optional';
+
+export interface VoicePackClipEntry {
+  key: string;
+  category: string;
+  text: string;
+  tier: VoicePackTier;
+  installedExt: 'mp3' | 'wav' | 'ogg' | null;
+  sizeBytes: number | null;
+}
+
+export interface VoicePackTierSummary {
+  total: number;
+  installed: number;
+  missing: VoicePackClipEntry[];
+}
+
+export interface VoicePackScanResult {
+  defaultPack: VoicePackTierSummary;
+  optionalPack: VoicePackTierSummary;
+  unknownFiles: string[];
+  catalogError: string | null;
+}
+
+export type VoicePackSkipReason =
+  | 'unrecognized_key' | 'unsupported_ext' | 'too_large' | 'invalid_name';
+
+export interface VoicePackImportSkipped {
+  name: string;
+  reason: VoicePackSkipReason;
+}
+
+export interface VoicePackImportResult {
+  imported: number;
+  overwritten: number;
+  skipped: VoicePackImportSkipped[];
+  error: string | null;
+}
+
+export interface VoicePackImportResponse {
+  cancelled: boolean;
+  result?: VoicePackImportResult;
+  scan?: VoicePackScanResult;
+}
