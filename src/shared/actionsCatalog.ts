@@ -1,4 +1,5 @@
 import type { TriggerableActionInfo } from './types/actions';
+import { UiLanguage, t } from './i18n';
 
 // 動作目錄：危險分類 + UI slot 定義與解析（TASK-010E）。
 // 原則：runtime discovery only — slot 只能解析到 ListTriggerableActions
@@ -513,11 +514,11 @@ export function controlDisabledReason(input: {
   source: 'grpc' | 'simulator' | 'none';
   gameMenuBlocked: boolean;
   action: TriggerableActionInfo | null;
-}): string {
-  if (!input.action) return '未在 ListTriggerableActions 發現此動作';
-  if (input.actionsEnabled !== true) return '控制未啟用（設定頁已關閉）';
-  if (input.source === 'simulator') return 'Simulator 模式停用控制';
-  if (input.source !== 'grpc') return 'Telemetry 未連線';
-  if (input.gameMenuBlocked === true) return '主選單/載入中，控制停用';
+}, lang?: UiLanguage): string {
+  if (!input.action) return t(lang, 'actions.disabledNotDiscovered');
+  if (input.actionsEnabled !== true) return t(lang, 'actions.disabledControlsOff');
+  if (input.source === 'simulator') return t(lang, 'actions.disabledSimulator');
+  if (input.source !== 'grpc') return t(lang, 'actions.disabledTelemetryOffline');
+  if (input.gameMenuBlocked === true) return t(lang, 'actions.disabledMenuBlocked');
   return '';
 }

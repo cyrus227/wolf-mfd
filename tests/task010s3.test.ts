@@ -187,7 +187,7 @@ describe('TASK-010S3 runtime pause/persistence/newSession', () => {
     expect(read('src/main/ipcHandlers.ts')).toContain("'recorder:newSession'");
     expect(read('src/preload/index.ts')).toContain('recorder:newSession');
     const view = read('src/renderer/mfd/RecorderView.tsx');
-    expect(view).toContain('結束並開新場次');
+    expect(view).toContain("t(lang, 'recorder.newSession')");
     expect(view).toContain('newSession()');
     expect(view).toContain('activeDurationMs');
   });
@@ -273,8 +273,8 @@ describe('TASK-010S3 review round 1', () => {
     rec.pauseActive();
     expect(rec.current!.paused).toBe(true);
     const view = read('src/renderer/mfd/RecorderView.tsx');
-    expect(view).toContain('已暫停');
-    expect(view).toContain('本小時累計：');
+    expect(view).toContain("t(lang, 'recorder.pausedSuffix')");
+    expect(view).toContain("t(lang, 'recorder.hourlyProgress'");
     expect(view).toContain('/ 60:00');
     expect(view).toContain('(cur.activeDurationMs ?? 0) % 3_600_000');
   });

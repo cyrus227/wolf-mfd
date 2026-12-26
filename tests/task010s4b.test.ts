@@ -284,7 +284,7 @@ describe('TASK-010S4B RecorderView dark combobox', () => {
     );
     expect(view).toContain('autoComplete="off"');
     expect(view).toContain('label-combobox-toggle');
-    expect(view).toContain('aria-label="展開標籤清單"');
+    expect(view).toContain("aria-label={t(lang, 'recorder.expandLabelsAria')}");
     expect(view).toContain('aria-expanded={open}');
     expect(view).toContain('label-combobox-menu');
     expect(view).toContain('role="listbox"');

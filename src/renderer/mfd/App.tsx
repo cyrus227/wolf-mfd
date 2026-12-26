@@ -15,11 +15,15 @@ import { ShipMfdView } from './ShipMfdView';
 import { SuitHudView, formatCompactAuec } from './SuitHudView';
 import { shortenLocationName } from '../../shared/location';
 import { MfdTooltipLayer } from './MfdTooltip';
-import { RECORDER_GRID_LABELS, RecorderView } from './RecorderView';
+import {
+  RECORDER_GRID_LABELS, RecorderView, recorderGridLabels,
+} from './RecorderView';
 import { SettingsView } from './SettingsView';
 import { OnboardingGuide } from './OnboardingGuide';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
-import { WEBSITE_GRID_LABELS, WebsiteView } from './WebsiteView';
+import {
+  WEBSITE_GRID_LABELS, WebsiteView, websiteGridLabels,
+} from './WebsiteView';
 import { CONTROLS_GRID_LABELS, ControlsView } from './ControlsView';
 import {
   LayoutPageId, OrientationKey, getGridSpec, resetLayoutPages,
@@ -302,7 +306,7 @@ export function App() {
   useEffect(() => {
     if (!layoutEditable) setEditMode(false);
   }, [layoutEditable]);
-  const standbyLabel = telemetryStandbyLabel(snap);
+  const standbyLabel = telemetryStandbyLabel(snap, lang);
   const mfdStandby = resolveMfdStandby(standbyLabel, effectiveTab, editMode);
   // Topbar edit controls target the active editable page (outer + inner).
   const editOuterPage: LayoutPageId = effectiveTab === 'suit' ? 'suit'
@@ -314,8 +318,10 @@ export function App() {
   const editLabels: Record<string, string> = effectiveTab === 'suit'
     ? { vitals: t(lang, 'suit.panelVitals'), env: t(lang, 'suit.panelEnv') }
     : effectiveTab === 'controls' ? CONTROLS_GRID_LABELS
-    : effectiveTab === 'recorder' ? RECORDER_GRID_LABELS
-    : effectiveTab === 'website' ? WEBSITE_GRID_LABELS
+    : effectiveTab === 'recorder'
+      ? (lang === 'zh-TW' ? RECORDER_GRID_LABELS : recorderGridLabels(lang))
+      : effectiveTab === 'website'
+        ? (lang === 'zh-TW' ? WEBSITE_GRID_LABELS : websiteGridLabels(lang))
     : {
       flight: t(lang, 'ship.panelFlight'),
       shield: t(lang, 'ship.panelShield'),
@@ -631,7 +637,7 @@ export function App() {
         )}
       </main>
       {guideOpen && (
-        <OnboardingGuide onClose={closeGuide}
+        <OnboardingGuide lang={lang} onClose={closeGuide}
           onStepChange={(step) => {
             setTab(step.tab);
             setTourPanel(step.panel ?? null);

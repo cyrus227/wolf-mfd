@@ -1,4 +1,5 @@
 import type { Nullable } from './common';
+import { UiLanguage, t } from '../i18n';
 
 export type SimulatorScenario =
   | 'ship_cruise'
@@ -379,10 +380,13 @@ export function isTelemetryGated(
 }
 
 /** gating 時的 standby banner 文案；未 gating 回 null。 */
-export function telemetryStandbyLabel(snap: TelemetrySnapshot): string | null {
+export function telemetryStandbyLabel(
+  snap: TelemetrySnapshot, lang?: UiLanguage,
+): string | null {
   if (!isTelemetryGated(snap)) return null;
-  if (snap.gameState === 'LOADING') return '載入中 — MFD 已停用';
-  return '主選單 — MFD 已停用';
+  return snap.gameState === 'LOADING'
+    ? t(lang, 'telemetry.standbyLoading')
+    : t(lang, 'telemetry.standbyMainMenu');
 }
 
 /** NAV master mode 判定（接受 'NAV' 與官方 'NAVIGATION'，大小寫不敏感）。 */
