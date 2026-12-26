@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, Download, FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppState } from '../../../shared/types';
+import { UiLanguage, t } from '../../../shared/i18n';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
 
@@ -13,8 +14,9 @@ const fmtDebug = (v: number | null | undefined, digits = 1, unit = ''): string =
 // preserved: dependenciesChanged confirmation checkbox guards
 // updateInstall(confirmDeps).
 export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
-  onToggleAutoUpdateWhenIdle }: {
+  onToggleAutoUpdateWhenIdle, lang }: {
   updater: AppState['updater'];
+  lang?: UiLanguage;
   /** TASK-011：遊戲未執行時自動更新（預設開；舊呼叫端不傳亦可）。 */
   autoUpdateWhenIdle?: boolean;
   onToggleAutoUpdateWhenIdle?: (enabled: boolean) => void;
@@ -29,8 +31,8 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
   return (
     <div className="updater-popup-content">
         <div className="setting-row">
-          <label>版本 <HelpTip text="主 repo GitHub Releases 更新：啟動自動檢查，點更新後下載、SHA-256 校驗並重啟。原始碼版備份上一版後覆寫（保留 node_modules、設定與紀錄；相依變更需先勾選確認才執行 npm install）；Windows 安裝版經 electron-updater 自動下載新版安裝檔、安裝並重啟。" />{updater.backupVersion && (
-            <small className="mono-text">可回復 v{updater.backupVersion}</small>
+          <label>{t(lang, 'settings.updater.version')} <HelpTip lang={lang} text={t(lang, 'settings.updater.versionHelp')} />{updater.backupVersion && (
+            <small className="mono-text">{t(lang, 'settings.updater.backupAvailable', { version: updater.backupVersion })}</small>
           )}</label>
           {updater.state !== 'up-to-date' && updater.message && (
             <span className="updater-message">{updater.message}</span>
@@ -38,13 +40,13 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
         </div>
         {updater.notes && <p className="note updater-notes">{updater.notes}</p>}
         <div className="setting-row">
-          <label>遊戲未執行時自動更新 <HelpTip text="開啟時，檢查到新版且 Star Citizen 未執行時自動下載、套用並重啟（原始碼版相依有變更時只提示、不自動套用；Windows 安裝版安裝檔內含全部相依，不受此限）。遊戲執行中只提示。無法自動更新時可至 GitHub Releases 手動下載新版安裝檔。" /></label>
+          <label>{t(lang, 'settings.updater.autoUpdate')} <HelpTip lang={lang} text={t(lang, 'settings.updater.autoUpdateHelp')} /></label>
           <input type="checkbox" checked={autoUpdateWhenIdle}
             onChange={(e) => onToggleAutoUpdateWhenIdle?.(e.target.checked)} />
         </div>
         {updater.dependenciesChanged && updater.state !== 'up-to-date' && (
           <div className="setting-row">
-            <label>相依變更確認 <HelpTip text="勾選後按更新將執行 npm install（含 install scripts）；未勾選不會下載或覆寫" /></label>
+            <label>{t(lang, 'settings.updater.depsConfirm')} <HelpTip lang={lang} text={t(lang, 'settings.updater.depsHelp')} /></label>
             <input type="checkbox" checked={confirmDeps}
               onChange={(e) => setConfirmDeps(e.target.checked)} />
           </div>
@@ -52,16 +54,16 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
         <div className="action-row action-row-flush">
           <button className="btn" disabled={updateBusy}
             onClick={() => void runUpdate(() => window.mfdApi!.updateCheck())}>
-            <RefreshCw size={13} /> 檢查更新
+            <RefreshCw size={13} /> {t(lang, 'settings.updater.check')}
           </button>
           <button className="btn primary" disabled={updateBusy
             || (updater.state !== 'available' && updater.state !== 'needs-dependency-confirm')}
             onClick={() => void runUpdate(() => window.mfdApi!.updateInstall(confirmDeps))}>
-            <Download size={13} /> 更新並重啟
+            <Download size={13} /> {t(lang, 'settings.updater.updateRestart')}
           </button>
           <button className="btn" disabled={updateBusy || !updater.backupVersion}
             onClick={() => void runUpdate(() => window.mfdApi!.updateRollback())}>
-            <RotateCcw size={13} /> 回復上一版
+            <RotateCcw size={13} /> {t(lang, 'settings.updater.rollback')}
           </button>
         </div>
     </div>
@@ -71,9 +73,10 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
 // Alias matching the Locked Decisions naming.
 export const UpdaterPanelContent = UpdaterPopupContent;
 
-export function UpdaterDebugSection({ snapshot, debugPanel, children }: {
+export function UpdaterDebugSection({ snapshot, debugPanel, children, lang }: {
   snapshot: AppState['snapshot'];
   debugPanel: PanelControl;
+  lang?: UiLanguage;
   /** Simulator subsection (TASK-010J2B merged panel), rendered last. */
   children?: React.ReactNode;
 }) {
@@ -81,25 +84,25 @@ export function UpdaterDebugSection({ snapshot, debugPanel, children }: {
   const [debugMsg, setDebugMsg] = useState('');
   const exportDebug = async () => {
     const r = await window.mfdApi?.exportDebugLog();
-    setDebugMsg(r ? `已匯出：${r.file}` : '匯出失敗（非 Electron 環境）');
+    setDebugMsg(r ? t(lang, 'settings.debug.exported', { file: r.file }) : t(lang, 'recorder.exportFailed'));
   };
   return (
-      <CollapsiblePanel title="除錯與模擬器 DEBUG / SIMULATOR" {...debugPanel}>
+      <CollapsiblePanel title={t(lang, 'settings.debug.title')} {...debugPanel}>
         <div className="setting-row">
-          <label>匯出除錯資訊 <HelpTip text="匯出版本、視窗/bounds、網站載入狀態與 console、橋接與 gRPC 狀態；token 與個人路徑自動遮蔽。" /></label>
+          <label>{t(lang, 'settings.debug.exportLabel')} <HelpTip lang={lang} text={t(lang, 'settings.debug.exportHelp')} /></label>
         </div>
         <div className="action-row action-row-flush">
-          <button className="btn primary" onClick={() => void exportDebug()}>匯出除錯 log</button>
+          <button className="btn primary" onClick={() => void exportDebug()}>{t(lang, 'settings.debug.exportLog')}</button>
           <button className="btn" onClick={() => void window.mfdApi?.openExportsDir()}>
-            <FolderOpen size={13} /> 開啟資料夾
+            <FolderOpen size={13} /> {t(lang, 'settings.openFolder')}
           </button>
-          <button className="btn" onClick={() => void window.mfdApi?.copyDebugSummary().then(() => setDebugMsg('摘要已複製'))}>
-            <Copy size={13} /> 複製摘要
+          <button className="btn" onClick={() => void window.mfdApi?.copyDebugSummary().then(() => setDebugMsg(t(lang, 'settings.debug.summaryCopied')))}>
+            <Copy size={13} /> {t(lang, 'settings.debug.copySummary')}
           </button>
         </div>
         {debugMsg && <p className="note debug-msg">{debugMsg}</p>}
         <details className="debug-telemetry">
-          <summary>game.debug 即時診斷（5.0）</summary>
+          <summary>{t(lang, 'settings.debug.diagnostics')}</summary>
           <div className="debug-telemetry-grid">
             {([
               ['Client FPS', fmtDebug(debug?.fps)],

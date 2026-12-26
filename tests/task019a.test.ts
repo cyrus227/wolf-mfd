@@ -194,15 +194,27 @@ describe('TASK-019A Settings language switcher', () => {
         tourPanel: 'theme',
       }));
       expect(html.match(/class="panel"/g)).toHaveLength(7);
-      expect(html).toContain('aria-label="介面語言 / Language"');
+      expect(html).toContain(language === 'en'
+        ? 'aria-label="Language / 介面語言"'
+        : 'aria-label="介面語言 / Language"');
       expect(html).toContain('value="zh-TW"');
       expect(html).toContain('繁體中文');
       expect(html).toContain('value="en"');
       expect(html).toContain('English');
-      // Legacy zh-TW headings / placeholder / disclaimer preserved.
-      expect(html).toContain('外觀主題 THEME');
-      expect(html).toContain('搜尋設定或語音（中/英）...');
-      expect(html).toContain('關於與免責聲明');
+      if (language === 'zh-TW') {
+        // Legacy zh-TW headings / placeholder / disclaimer preserved.
+        expect(html).toContain('外觀主題 THEME');
+        expect(html).toContain('搜尋設定或語音（中/英）...');
+        expect(html).toContain('關於與免責聲明');
+      } else {
+        // TASK-019B2: Settings headings / placeholder / disclaimer in English.
+        expect(html).toContain('>THEME<');
+        expect(html).toContain('Search settings or voice...');
+        expect(html).toContain('About &amp; Disclaimer');
+        expect(html).not.toContain('外觀主題');
+        expect(html).not.toContain('搜尋設定或語音');
+        expect(html).not.toContain('關於與免責聲明');
+      }
     }
     const en = render(React.createElement(SettingsView, {
       state: makeState('en'),

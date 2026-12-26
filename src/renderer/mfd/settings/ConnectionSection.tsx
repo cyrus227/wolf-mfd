@@ -1,23 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { AppSettings, AppState, UserCfgWriteResult, WizardReport } from '../../../shared/types';
+import { UiLanguage, t } from '../../../shared/i18n';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
 
-const USER_CFG_GUIDE = `# Star Citizen 5.0 Game Telemetry 啟用方式
-# 1. 遊戲內 Options > Comms, FOIP, VR & Head Tracking > Game Telemetry：
-#    啟用 Telemetry、保持 Local Only，複製 passphrase 貼到上方欄位。
-#    警告：External 模式會把未加密的 passphrase 與 Telemetry 暴露在
-#    區域網路上，請勿啟用（保持 server.game.telemetry.external = 0）。
-# 2. USER.cfg 加入（加入後重啟遊戲）：
-server.game.telemetry.enabled = 1
-server.game.telemetry.debug.displayinfo = 1
-grpc.client.server.port = 2942
-# displayinfo 供頂欄 Region / Shard 顯示；無此 cvar 時改由 Game.log 解析。
-
-# 主螢幕疊加層需要遊戲顯示模式為 Borderless（無邊框視窗）。`;
-
-export function ConnectionSection({ settings, connection, localization, snapshot, update, actionsState, connectionPanel }: {
+export function ConnectionSection({ settings, connection, localization, snapshot, update, actionsState, connectionPanel, lang }: {
   settings: AppSettings;
+  lang?: UiLanguage;
   connection: AppState['connection'];
   localization: AppState['localization'];
   snapshot: AppState['snapshot'];
@@ -60,22 +49,22 @@ export function ConnectionSection({ settings, connection, localization, snapshot
   };
   return (
     <>
-      <CollapsiblePanel title="連線與日誌 CONNECTION" {...connectionPanel}>
-        <h2 className="panel-subhead panel-subhead-tight">Telemetry 連線精靈 <HelpTip text="逐步唯讀檢查：USER.cfg 安全設定 → 埠偵測 → passphrase → gRPC 狀態。本程式內建官方 SDK sc-5.0.0 .proto，不需指定路徑，也不讀取遊戲程序。passphrase 只保存在本機設定，不會寫入 log 或經橋接傳出。" /></h2>
+      <CollapsiblePanel title={t(lang, 'settings.connection.title')} {...connectionPanel}>
+        <h2 className="panel-subhead panel-subhead-tight">{t(lang, 'settings.connection.wizardTitle')} <HelpTip lang={lang} text={t(lang, 'settings.connection.wizardHelp')} /></h2>
         <div className="action-row action-row-compact">
           <button className="btn primary" disabled={wizardBusy} onClick={() => void runWizard()}>
-            {wizardBusy ? '檢查中…' : '執行檢查'}
+            {wizardBusy ? t(lang, 'settings.connection.checking') : t(lang, 'settings.connection.runCheck')}
           </button>
           <button className="btn" disabled={wizardBusy} onClick={() => void reconnectAndCheck()}>
-            重新連線並檢查
+            {t(lang, 'settings.connection.reconnectCheck')}
           </button>
           <button className="btn" disabled={cfgBusy || gameRunning} onClick={() => void writeDisplayInfo()}
-            title={gameRunning ? '遊戲執行中，請先關閉遊戲' : '備份 USER.cfg.bak 後加入 5.0 Telemetry 三行（enabled / displayinfo / port 2942）'}>
-            {cfgBusy ? '寫入中…' : gameRunning ? '請先關閉遊戲' : '一鍵寫入 USER.cfg（5.0 Telemetry）'}
+            title={gameRunning ? t(lang, 'settings.connection.writeCfgTitleGameRunning') : t(lang, 'settings.connection.writeCfgTitle')}>
+            {cfgBusy ? t(lang, 'settings.connection.writing') : gameRunning ? t(lang, 'settings.connection.closeGameFirst') : t(lang, 'settings.connection.writeCfg')}
           </button>
           {wizard && (
             <span className="note action-note">
-              上次檢查 {new Date(wizard.checkedAt).toLocaleTimeString()}
+              {t(lang, 'settings.connection.lastCheck', { time: new Date(wizard.checkedAt).toLocaleTimeString() })}
             </span>
           )}
         </div>
@@ -83,7 +72,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           <div className="setting-row wizard-row" key={c.id}>
             <label>
               <span className={`wizard-status ${c.status}`}>
-                {c.status === 'ok' ? '✓ 通過' : c.status === 'warn' ? '! 注意' : '✕ 未通過'}
+                {c.status === 'ok' ? t(lang, 'settings.connection.wizardPass') : c.status === 'warn' ? t(lang, 'settings.connection.wizardWarn') : t(lang, 'settings.connection.wizardFail')}
               </span>
               {c.titleZh}
               <small>{c.detail}<br />{c.hint}</small>
@@ -94,61 +83,66 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           <p className={`note cfg-result ${cfgResult.ok ? 'ok' : 'error'}`}>{cfgResult.message}</p>
         )}
         <p className="note">
-          目前 gRPC 狀態：{connection.grpcState} — {connection.grpcMessage}
+          {t(lang, 'settings.connection.grpcStatus', { state: connection.grpcState, message: connection.grpcMessage })}
         </p>
         <p className="note">
-          語言包：{localization.message}
+          {t(lang, 'settings.connection.localization', { message: localization.message })}
         </p>
         <p className="note">
-          Shard 診斷：shardName={snapshot.shardName ?? '（無）'} · shardId={snapshot.shardId ?? '（無）'}
-          {' '}· 來源={snapshot.shardSource === 'telemetry' ? 'Telemetry' : snapshot.shardSource === 'gamelog' ? 'Game.log' : '無'}
+          {t(lang, 'settings.connection.shardDiag', {
+            name: snapshot.shardName ?? t(lang, 'settings.connection.none'),
+            id: snapshot.shardId ?? t(lang, 'settings.connection.none'),
+            source: snapshot.shardSource === 'telemetry' ? 'Telemetry'
+              : snapshot.shardSource === 'gamelog' ? 'Game.log'
+              : t(lang, 'settings.connection.sourceNone'),
+          })}
         </p>
         <div className="setting-row">
-          <label>gRPC 主機 / 埠號 <HelpTip text="Telemetry gRPC 連線位址；修改後按下方「重新連線」生效" /></label>
+          <label>{t(lang, 'settings.connection.hostPort')} <HelpTip lang={lang} text={t(lang, 'settings.connection.hostPortHelp')} /></label>
           <input type="text" value={s.grpcHost} className="text-input-host mono-input"
             onChange={(e) => update({ grpcHost: e.target.value })} />
           <input type="number" value={s.grpcPort} className="num-input"
             onChange={(e) => update({ grpcPort: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
-          <label>Game Telemetry passphrase <HelpTip text="Options > Comms, FOIP, VR & Head Tracking > Game Telemetry 複製後貼上；只存本機，重新產生後須重新複製" /></label>
-          <input type="password" value={passphraseDraft} placeholder="貼上 passphrase" className="text-input-lg mono-input"
+          <label>Game Telemetry passphrase <HelpTip lang={lang} text={t(lang, 'settings.connection.passphraseHelp')} /></label>
+          <input type="password" value={passphraseDraft} placeholder={t(lang, 'settings.connection.passphrasePlaceholder')} className="text-input-lg mono-input"
             autoComplete="off" spellCheck={false}
             onChange={(e) => setPassphraseDraft(e.target.value)} />
           <button className="btn" onClick={() => update({ telemetryPassphrase: passphraseDraft.trim() })}>
-            儲存並重新連線
+            {t(lang, 'settings.connection.saveReconnect')}
           </button>
         </div>
         <div className="setting-row">
           <label>
-            啟用駕駛艙控制 TriggerGameAction（預設啟用）
-            <HelpTip text={`預設啟用；需在 SC 5.0 遊戲內開啟 Telemetry Actions。危險動作（彈射、自毀、拋貨、緊急離席、Flight Ready）需長按 2 秒確認。已發現 ${actionsState?.actions.length ?? 0} 個動作。`} />
-            <small>已發現 {actionsState?.actions.length ?? 0} 個動作</small>
+            {t(lang, 'settings.connection.actionsLabel')}
+            <HelpTip lang={lang} text={t(lang, 'settings.connection.actionsHelp', { count: actionsState?.actions.length ?? 0 })} />
+            <small>{t(lang, 'settings.connection.actionsDiscovered', { count: actionsState?.actions.length ?? 0 })}</small>
           </label>
           <input type="checkbox" checked={s.actionsEnabled === true}
-            aria-label="啟用駕駛艙控制"
+            aria-label={t(lang, 'settings.connection.actionsAria')}
             onChange={(e) => update({ actionsEnabled: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>Game.log 路徑<small>{connection.gameLogMessage}</small></label>
-          <input type="text" value={s.gameLogPath} placeholder="留空自動偵測 LIVE/PTU/EPTU" className="text-input-lg mono-input"
+          <label>{t(lang, 'settings.connection.gameLogPath')}<small>{connection.gameLogMessage}</small></label>
+          <input type="text" value={s.gameLogPath} placeholder={t(lang, 'settings.connection.gameLogPlaceholder')} className="text-input-lg mono-input"
             onChange={(e) => update({ gameLogPath: e.target.value })} />
           <button className="btn" onClick={async () => {
             const p = await window.mfdApi?.pickFile('gamelog');
             if (p) update({ gameLogPath: p });
-          }}>選擇檔案</button>
+          }}>{t(lang, 'settings.connection.pickFile')}</button>
         </div>
         <div className="setting-row">
-          <label>紀錄器自動存檔間隔（秒）</label>
+          <label>{t(lang, 'settings.connection.autosave')}</label>
           <input type="number" min={5} max={300} value={s.autoFlushSeconds} className="num-input-sm"
             onChange={(e) => update({ autoFlushSeconds: Number(e.target.value) })} />
-          <button className="btn" onClick={() => void window.mfdApi?.restartConnections()}>重新連線</button>
+          <button className="btn" onClick={() => void window.mfdApi?.restartConnections()}>{t(lang, 'settings.connection.reconnect')}</button>
         </div>
-        <h2 className="panel-subhead">USER.cfg / 啟用指南</h2>
-        <pre className="guide">{USER_CFG_GUIDE}</pre>
+        <h2 className="panel-subhead">{t(lang, 'settings.connection.guideTitle')}</h2>
+        <pre className="guide">{t(lang, 'settings.connection.guideBody')}</pre>
         <button className="btn" onClick={async () => {
-          try { await navigator.clipboard.writeText(USER_CFG_GUIDE); setCopied(true); } catch { setCopied(false); }
-        }}>{copied ? '已複製' : '複製指南文字'}</button>
+          try { await navigator.clipboard.writeText(t(lang, 'settings.connection.guideBody')); setCopied(true); } catch { setCopied(false); }
+        }}>{copied ? t(lang, 'website.copied') : t(lang, 'settings.connection.copyGuide')}</button>
       </CollapsiblePanel>
     </>
   );

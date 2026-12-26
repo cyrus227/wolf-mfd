@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { UiLanguage, t } from '../../../shared/i18n';
 
 // TASK-010H3: compact "?" help tooltip for Settings labels. Hover /
 // focus-within reveals via CSS; click toggles (touch friendly) and closes
 // on Escape or pointerdown outside. Replaces verbose inline <small> /
 // <p className="note"> clutter next to setting labels.
-export function HelpTip({ text, label }: { text: string; label?: string }) {
+export function HelpTip({ text, label, lang }: {
+  text: string; label?: string; lang?: UiLanguage;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -32,7 +35,7 @@ export function HelpTip({ text, label }: { text: string; label?: string }) {
   return (
     <span className={`help-tip${open ? ' open' : ''}`} ref={rootRef}>
       <button type="button" className="help-tip-btn"
-        aria-label={label ?? '說明'} aria-expanded={open}
+        aria-label={label ?? t(lang, 'settings.helpLabel')} aria-expanded={open}
         onClick={(e) => {
           // HelpTip sits inside <label> elements; never trigger the
           // labelled control when toggling help.

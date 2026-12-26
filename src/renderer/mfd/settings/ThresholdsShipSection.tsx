@@ -1,33 +1,35 @@
 import React, { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { AppSettings, AppState, DEFAULT_THRESHOLDS, Thresholds } from '../../../shared/types';
+import { I18nKey, UiLanguage, t } from '../../../shared/i18n';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
 
-const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; step?: number }[] = [
-  { key: 'shieldLowPercent', label: '護盾偏低門檻 %' },
-  { key: 'shieldCriticalPercent', label: '護盾危急門檻 %' },
-  { key: 'hullCriticalPercent', label: '船體危急門檻 %' },
-  { key: 'fuelLowPercent', label: 'H2 燃料不足 %' },
-  { key: 'qtFuelLowPercent', label: 'QT 燃料不足 %' },
-  { key: 'highG', label: '高 G 力門檻 G', step: 0.5 },
-  { key: 'gpwsRadarAltitudeM', label: 'GPWS 雷達高度門檻 m' },
-  { key: 'gearReminderAltitudeM', label: '起落架提醒高度 m' },
-  { key: 'gpwsSinkRateMps', label: 'GPWS 下墜率門檻 m/s（負值）' },
-  { key: 'oxygenLowPercent', label: '氧氣不足 %' },
-  { key: 'oxygenCriticalPercent', label: '氧氣危急 %' },
-  { key: 'hydrationLowPercent', label: '水分不足 %' },
-  { key: 'nutritionLowPercent', label: '食物不足 %' },
-  { key: 'radiationHigh', label: '輻射警告門檻' },
-  { key: 'bodyTempLowC', label: '失溫警告 (°C)', step: 0.1 },
-  { key: 'bodyTempCriticalLowC', label: '失溫危急 (°C)', step: 0.1 },
-  { key: 'bodyTempHighC', label: '過熱警告 (°C)', step: 0.1 },
-  { key: 'bodyTempCriticalHighC', label: '過熱危急 (°C)', step: 0.1 },
-  { key: 'healthLowPercent', label: '血量偏低 %' },
+const THRESHOLD_FIELDS: { key: keyof Thresholds; labelKey: I18nKey; step?: number }[] = [
+  { key: 'shieldLowPercent', labelKey: 'settings.thresholds.field.shieldLowPercent' },
+  { key: 'shieldCriticalPercent', labelKey: 'settings.thresholds.field.shieldCriticalPercent' },
+  { key: 'hullCriticalPercent', labelKey: 'settings.thresholds.field.hullCriticalPercent' },
+  { key: 'fuelLowPercent', labelKey: 'settings.thresholds.field.fuelLowPercent' },
+  { key: 'qtFuelLowPercent', labelKey: 'settings.thresholds.field.qtFuelLowPercent' },
+  { key: 'highG', labelKey: 'settings.thresholds.field.highG', step: 0.5 },
+  { key: 'gpwsRadarAltitudeM', labelKey: 'settings.thresholds.field.gpwsRadarAltitudeM' },
+  { key: 'gearReminderAltitudeM', labelKey: 'settings.thresholds.field.gearReminderAltitudeM' },
+  { key: 'gpwsSinkRateMps', labelKey: 'settings.thresholds.field.gpwsSinkRateMps' },
+  { key: 'oxygenLowPercent', labelKey: 'settings.thresholds.field.oxygenLowPercent' },
+  { key: 'oxygenCriticalPercent', labelKey: 'settings.thresholds.field.oxygenCriticalPercent' },
+  { key: 'hydrationLowPercent', labelKey: 'settings.thresholds.field.hydrationLowPercent' },
+  { key: 'nutritionLowPercent', labelKey: 'settings.thresholds.field.nutritionLowPercent' },
+  { key: 'radiationHigh', labelKey: 'settings.thresholds.field.radiationHigh' },
+  { key: 'bodyTempLowC', labelKey: 'settings.thresholds.field.bodyTempLowC', step: 0.1 },
+  { key: 'bodyTempCriticalLowC', labelKey: 'settings.thresholds.field.bodyTempCriticalLowC', step: 0.1 },
+  { key: 'bodyTempHighC', labelKey: 'settings.thresholds.field.bodyTempHighC', step: 0.1 },
+  { key: 'bodyTempCriticalHighC', labelKey: 'settings.thresholds.field.bodyTempCriticalHighC', step: 0.1 },
+  { key: 'healthLowPercent', labelKey: 'settings.thresholds.field.healthLowPercent' },
 ];
 
-export function ThresholdsShipSection({ settings, shipName, shipData, update, thresholdsPanel, shipDataPanel }: {
+export function ThresholdsShipSection({ settings, shipName, shipData, update, thresholdsPanel, shipDataPanel, lang }: {
   settings: AppSettings;
+  lang?: UiLanguage;
   shipName: string | null;
   shipData: AppState['shipData'];
   update: (partial: Partial<AppSettings>) => void;
@@ -47,11 +49,11 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
   };
   return (
     <>
-      <CollapsiblePanel title="警報門檻 THRESHOLDS（全域預設）" {...thresholdsPanel}>
+      <CollapsiblePanel title={t(lang, 'settings.thresholds.title')} {...thresholdsPanel}>
         <div className="cue-grid">
           {THRESHOLD_FIELDS.map((f) => (
             <div className="setting-row threshold-row" key={f.key}>
-              <label>{f.label}</label>
+              <label>{t(lang, f.labelKey)}</label>
               <input type="number" step={f.step ?? 1} value={s.thresholds[f.key]} className="num-input"
                 onChange={(e) => setThreshold(f.key, Number(e.target.value))} />
             </div>
@@ -59,13 +61,13 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
         </div>
         <button className="btn section-action"
           onClick={() => update({ thresholds: { ...DEFAULT_THRESHOLDS } })}>
-          <RotateCcw size={14} /> 還原全域預設
+          <RotateCcw size={14} /> {t(lang, 'settings.thresholds.resetGlobal')}
         </button>
 
-        <h2 className="panel-subhead">跨船型專屬門檻 PER-SHIP PROFILE</h2>
+        <h2 className="panel-subhead">{t(lang, 'settings.thresholds.perShipTitle')}</h2>
         <div className="setting-row">
-          <label>船名 <HelpTip text="無專屬設定時回退全域預設" /><small>目前偵測：{shipName ?? '--'}</small></label>
-          <input type="text" value={profileShip} placeholder="例：Cutlass Black"
+          <label>{t(lang, 'settings.thresholds.shipName')} <HelpTip lang={lang} text={t(lang, 'settings.thresholds.shipNameHelp')} /><small>{t(lang, 'settings.thresholds.detected', { name: shipName ?? '--' })}</small></label>
+          <input type="text" value={profileShip} placeholder={t(lang, 'settings.thresholds.shipNamePlaceholder')}
             onChange={(e) => setProfileShip(e.target.value)} className="text-input-md" />
         </div>
         {profileShip && (
@@ -73,7 +75,7 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
             <div className="cue-grid">
               {THRESHOLD_FIELDS.slice(0, 9).map((f) => (
                 <div className="setting-row threshold-row" key={f.key}>
-                  <label>{f.label}</label>
+                  <label>{t(lang, f.labelKey)}</label>
                   <input type="number" step={f.step ?? 1} className="num-input"
                     value={profile[f.key] ?? s.thresholds[f.key]}
                     onChange={(e) => setProfileThreshold(f.key, Number(e.target.value))} />
@@ -85,37 +87,44 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
               delete next[profileShip];
               update({ shipProfiles: next });
             }}>
-              <RotateCcw size={14} /> 清除此船專屬門檻
+              <RotateCcw size={14} /> {t(lang, 'settings.thresholds.clearProfile')}
             </button>
           </>
         )}
       </CollapsiblePanel>
 
-      <CollapsiblePanel title="艦船資料集 / 煞車模型 SHIP DATA" {...shipDataPanel}>
+      <CollapsiblePanel title={t(lang, 'settings.shipData.title')} {...shipDataPanel}>
         <div className="setting-row">
-          <label>船型手動覆寫 <HelpTip text="覆寫後煞車模型固定用所選船型" /><small>自動偵測：{shipName ?? '--'}</small></label>
+          <label>{t(lang, 'settings.shipData.override')} <HelpTip lang={lang} text={t(lang, 'settings.shipData.overrideHelp')} /><small>{t(lang, 'settings.shipData.autoDetected', { name: shipName ?? '--' })}</small></label>
           <select value={s.shipOverrideName} className="select-wide"
             onChange={(e) => update({ shipOverrideName: e.target.value })}>
-            <option value="">自動偵測</option>
+            <option value="">{t(lang, 'settings.shipData.autoDetect')}</option>
             {shipData.shipNames.map((name) => (
               <option key={name} value={name}>{name}</option>
             ))}
           </select>
         </div>
         <div className="setting-row">
-          <label>資料集狀態 <HelpTip text="煞車模型：有效減速度 = 資料集加速度 × 70% 安全係數；來源未提供垂直加速度時以 retro 保守估算並在 MFD 標示。估算非保證，貨物質量與實際操作都會影響結果。" /><small>
-            patch {shipData.patch ?? '--'} · {shipData.shipCount} 艘（{shipData.withDecelCount} 艘有減速資料）
-            · 抓取 {shipData.fetchedAt || '--'}
-            {shipData.latestPatch ? ` · SCMDB 最新 LIVE ${shipData.latestPatch}` : ''}
+          <label>{t(lang, 'settings.shipData.status')} <HelpTip lang={lang} text={t(lang, 'settings.shipData.statusHelp')} /><small>
+            {t(lang, 'settings.shipData.statusSummary', {
+              patch: shipData.patch ?? '--',
+              shipCount: shipData.shipCount,
+              withDecelCount: shipData.withDecelCount,
+              fetchedAt: shipData.fetchedAt || '--',
+              latest: shipData.latestPatch
+                ? t(lang, 'settings.shipData.latestPatch', { patch: shipData.latestPatch }) : '',
+            })}
             <br />{shipData.message}
-            <br />來源：{shipData.sources.join('；')}
+            <br />{t(lang, 'settings.shipData.sources', {
+              sources: shipData.sources.join(t(lang, 'settings.shipData.sourceSeparator')),
+            })}
           </small></label>
           <button className="btn" onClick={() => void window.mfdApi?.updateShipData()}>
-            檢查更新
+            {t(lang, 'settings.shipData.checkUpdate')}
           </button>
         </div>
         <div className="setting-row">
-          <label>資料集更新 URL <HelpTip text="遠端 JSON（同 schema）；留空只提示有新 patch、沿用內建。以 SCMDB 最新 LIVE patch 觸發，忽略 build 號" /></label>
+          <label>{t(lang, 'settings.shipData.updateUrl')} <HelpTip lang={lang} text={t(lang, 'settings.shipData.updateUrlHelp')} /></label>
           <input type="text" value={s.shipDataUpdateUrl} placeholder="https://…/shipData.json" className="text-input-lg mono-input"
             onChange={(e) => update({ shipDataUpdateUrl: e.target.value })} />
         </div>
