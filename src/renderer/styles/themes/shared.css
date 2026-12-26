@@ -17,6 +17,7 @@
   --ecg-dot: #ffffff;
   --tooltip-bg: rgba(20, 22, 27, 0.96);
   --tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --replay-inset-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
   --backdrop-bg: rgba(7, 9, 12, 0.62);
   --hatch-stripe: rgba(160, 175, 195, 0.22);
   --burn-arc: rgba(226, 230, 236, 0.24);
@@ -101,6 +102,112 @@
 .mfd-root[data-theme] .tab-btn.active:hover,
 .mfd-root[data-theme] .btn.primary:hover {
   color: var(--accent-ink);
+}
+/* TASK-021A F1: restore .btn state modifiers clobbered by the
+   .mfd-root[data-theme] .btn rule above. Each selector carries the
+   theme scope plus the modifier class (>= (0,4,0)) with a matching
+   :hover:not(:disabled) state, so semantic colors survive all themes.
+   .grid-reset-confirm keeps its later, equal-or-higher specificity
+   crit override over .grid-reset-btn / .btn.danger. */
+.mfd-root[data-theme] .btn.danger {
+  color: var(--crit);
+  border-color: color-mix(in srgb, var(--crit) 65%, transparent);
+}
+.mfd-root[data-theme] .btn.danger:hover:not(:disabled) {
+  color: var(--crit);
+  border-color: var(--crit);
+  background: var(--crit-soft);
+}
+.mfd-root[data-theme] .btn.replay-speed.selected {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .btn.replay-speed.selected:hover:not(:disabled) {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .topbar .btn.grid-lock-btn.active {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .topbar .btn.grid-lock-btn.active:hover:not(:disabled) {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .topbar .btn.grid-reset-btn {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.mfd-root[data-theme] .topbar .btn.grid-reset-btn:hover:not(:disabled) {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .topbar .btn.mark-btn.capturing {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.mfd-root[data-theme] .topbar .btn.mark-btn.capturing:hover:not(:disabled) {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.mfd-root[data-theme] .btn.onboarding-skip {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.mfd-root[data-theme] .btn.onboarding-skip:hover:not(:disabled) {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+/* TASK-021A F2: dangerous / holding / sent ActionButton states must
+   beat per-theme .control-btn / .bb-btn defaults ((0,3,0), imported
+   after this file) and their :hover:not(:disabled) rules ((0,5,0)).
+   Base selectors here are (0,5,0), hover selectors (0,7,0), with no
+   !important. .subsystem-btn shares the same ActionButton states. */
+.mfd-root[data-theme] .control-btn.action-btn.action-dangerous,
+.mfd-root[data-theme] .bb-btn.action-btn.action-dangerous,
+.mfd-root[data-theme] .subsystem-btn.action-btn.action-dangerous {
+  border-color: color-mix(in srgb, var(--crit) 55%, transparent);
+}
+.mfd-root[data-theme] .control-btn.action-btn.action-dangerous:hover:not(:disabled),
+.mfd-root[data-theme] .bb-btn.action-btn.action-dangerous:hover:not(:disabled),
+.mfd-root[data-theme] .subsystem-btn.action-btn.action-dangerous:hover:not(:disabled) {
+  border-color: var(--crit);
+  background: var(--crit-soft);
+}
+.mfd-root[data-theme] .control-btn.action-btn.action-holding,
+.mfd-root[data-theme] .bb-btn.action-btn.action-holding,
+.mfd-root[data-theme] .subsystem-btn.action-btn.action-holding {
+  border-color: var(--crit);
+  color: var(--text-primary);
+  background: var(--crit-soft);
+}
+.mfd-root[data-theme] .control-btn.action-btn.action-holding:hover:not(:disabled),
+.mfd-root[data-theme] .bb-btn.action-btn.action-holding:hover:not(:disabled),
+.mfd-root[data-theme] .subsystem-btn.action-btn.action-holding:hover:not(:disabled) {
+  border-color: var(--crit);
+  color: var(--text-primary);
+  background: var(--crit-soft);
+}
+.mfd-root[data-theme] .control-btn.action-btn.action-sent,
+.mfd-root[data-theme] .bb-btn.action-btn.action-sent,
+.mfd-root[data-theme] .subsystem-btn.action-btn.action-sent {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-recessed));
+}
+.mfd-root[data-theme] .control-btn.action-btn.action-sent:hover:not(:disabled),
+.mfd-root[data-theme] .bb-btn.action-btn.action-sent:hover:not(:disabled),
+.mfd-root[data-theme] .subsystem-btn.action-btn.action-sent:hover:not(:disabled) {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-recessed));
 }
 .mfd-root[data-theme] select,
 .mfd-root[data-theme] input[type="text"],
@@ -284,7 +391,7 @@
   overflow: hidden;
 }
 /* Below 640px: keep 2D grid on fit pages only (scroll pages stay 1-column). */
-@media (max-width: 638px) {
+@media (max-width: 639.5px) {
   .mfd-root[data-theme] .content-fit .grid-page > .grid-canvas:not(.grid-canvas-compact) {
     grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr)) !important;
     grid-template-rows: repeat(var(--grid-rows, 12), minmax(0, 1fr)) !important;
@@ -300,7 +407,7 @@
     grid-template-rows: repeat(var(--grid-rows, 6), minmax(0, 1fr)) !important;
   }
 }
-@media (max-height: 899px), (max-width: 638px) {
+@media (max-height: 899px), (max-width: 639.5px) {
   .mfd-root[data-theme] .fit-page {
     gap: clamp(5px, 0.7vh, 8px);
   }
@@ -537,7 +644,8 @@ button.controls-status-pill:focus-visible {
 }
 
 /* Topbar grid reset confirmation */
-.mfd-root[data-theme] .topbar .grid-reset-confirm {
+.mfd-root[data-theme] .topbar .grid-reset-confirm,
+.mfd-root[data-theme] .topbar .btn.grid-reset-btn.grid-reset-confirm:hover:not(:disabled) {
   color: var(--crit);
   border-color: var(--crit);
   background: color-mix(in srgb, var(--crit) 14%, transparent);

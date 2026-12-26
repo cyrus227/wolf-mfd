@@ -335,6 +335,23 @@
   text-shadow: none;
   font-weight: 800;
 }
+/* TASK-021A F3: seal the preview active tab from the outer theme.
+   The outer instrument .tab-btn.active rule is (0,4,0) (#f5f5f2 on
+   #111214); this rule ties it and wins by import order (preview.css
+   is last), re-binding the tab to the preview stage's own tokens.
+   The instrument preview keeps its signature light tab. */
+.mfd-root .theme-preview-stage .tab-btn.active,
+.mfd-root .theme-preview-stage .tab-btn.active:hover {
+  background: var(--cyan);
+  color: var(--accent-ink);
+  border-color: var(--cyan);
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .tab-btn.active,
+.mfd-root .theme-preview-stage[data-theme="instrument"] .tab-btn.active:hover {
+  background: #f5f5f2;
+  color: #111214;
+  border-color: #f5f5f2;
+}
 .theme-preview-card-head {
   display: flex;
   align-items: baseline;
