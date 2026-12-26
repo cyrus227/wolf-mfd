@@ -18,7 +18,9 @@ import {
 } from '../../shared/actionsCatalog';
 import type { TriggerableActionInfo } from '../../shared/types/actions';
 import { CircleDial, EnvArcGauge, ThermometerGauge } from './components';
-import { beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio } from '../../shared/ecg';
+import {
+  beatsPerSecond, ecgBpmColor, ecgColumnPeak, ecgValuePhysio, shouldRunEcgSweep,
+} from '../../shared/ecg';
 import {
   SpotlightPanel, inferFlightState, resolveFlightPhase, spotlightClass,
 } from '../../shared/flightInference';
@@ -67,10 +69,6 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const bpmRef = useRef(bpm);
   bpmRef.current = bpm;
-  // TASK-013: wake/pause handle for the RAF loop, set by the canvas
-  // effect below; called when bpm crosses null/0 <-> positive.
-  const syncLoopRef = useRef<(() => void) | null>(null);
-  const bpmActive = bpm !== null && bpm > 0;
   useEffect(() => {
     const wrap = wrapRef.current;
     const canvas = ref.current;
@@ -100,7 +98,7 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       lastDotVal = 0;
     };
 
-    const draw = (now: number, staticFrame = false) => {
+    const draw = (now: number) => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const w = Math.max(1, Math.round(wrap.clientWidth));
@@ -113,14 +111,11 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
         canvas.height = targetH;
       }
       if (bufW !== w) resetBuffer(w);
-      if (staticFrame) {
-        // TASK-013: one static flatline frame, then pause.
-        bufMin.fill(0);
-        bufMax.fill(0);
-        lastDotVal = 0;
-      }
 
-      const bps = staticFrame ? 0 : beatsPerSecond(bpmRef.current);
+      // TASK-016: bps === 0 (bpm null/0/out of range) still sweeps:
+      // advancing columns write flatline 0, buffer is never reset on
+      // bpm transitions, so beats and flatline blend column by column.
+      const bps = beatsPerSecond(bpmRef.current);
       const nextSweep = sweepFloat + (dt / WINDOW_SEC) * w;
       const colsCrossed = Math.min(w, Math.floor(nextSweep) - Math.floor(sweepFloat));
       const phaseSpan = bps > 0 ? (WINDOW_SEC * bps) / w : 0;
@@ -181,10 +176,10 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       for (let x = 0; x < w; x++) {
         if (Number.isNaN(bufMin[x])) continue;
         const ahead = (x - prevCol + w) % w;
-        if (!staticFrame && ahead > 0 && ahead <= gapPx) continue; // erase gap：不畫
+        if (ahead > 0 && ahead <= gapPx) continue; // erase gap：不畫
         const behind = (prevCol - x + w) % w;
         const age = Math.min(1, behind / trailLen);
-        const alpha = staticFrame ? 1 : Math.pow(1 - age, 1.8);
+        const alpha = Math.pow(1 - age, 1.8);
         if (alpha <= 0.01) continue;
         ctx.strokeStyle = color.startsWith('#') && color.length === 7 ? hexAlpha(color, alpha) : color;
         ctx.beginPath();
@@ -202,10 +197,9 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
       ctx.arc(prevCol + 0.5, dotY, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      // TASK-013: pause the loop while bpm is null/0 or the document
-      // is hidden; syncLoop (bpm change / visibilitychange) resumes.
-      if (staticFrame || document.hidden
-        || bpmRef.current === null || bpmRef.current <= 0) {
+      // TASK-016: pause only while the document is hidden (e.g.
+      // minimized to tray); a null/0 bpm keeps sweeping the flatline.
+      if (!shouldRunEcgSweep(document.hidden)) {
         running = false;
         return;
       }
@@ -213,38 +207,27 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
     };
 
     const syncLoop = () => {
-      const active = bpmRef.current !== null && bpmRef.current > 0
-        && !document.hidden;
-      if (active) {
+      if (shouldRunEcgSweep(document.hidden)) {
         if (!running) {
           running = true;
+          // Reset the clock on resume so the hidden interval does
+          // not become one large dt jump.
           last = performance.now();
           raf = requestAnimationFrame((t) => draw(t));
         }
-      } else {
-        if (running) {
-          cancelAnimationFrame(raf);
-          running = false;
-        }
-        // Paint the static flatline once (not while hidden: the
-        // canvas keeps its last frame and repaint happens on show).
-        if (!document.hidden) draw(performance.now(), true);
+      } else if (running) {
+        cancelAnimationFrame(raf);
+        running = false;
       }
     };
-    syncLoopRef.current = syncLoop;
     document.addEventListener('visibilitychange', syncLoop);
     syncLoop();
     return () => {
       document.removeEventListener('visibilitychange', syncLoop);
       cancelAnimationFrame(raf);
       running = false;
-      syncLoopRef.current = null;
     };
   }, []);
-  // TASK-013: bpm null/0 <-> positive transitions pause/resume.
-  useEffect(() => {
-    syncLoopRef.current?.();
-  }, [bpmActive]);
   return (
     <div ref={wrapRef} className="ecg-wrap" aria-hidden="true">
       <canvas ref={ref} className="heart-wave" />

@@ -311,11 +311,15 @@ describe('TASK-013 source contracts', () => {
     expect(src).toContain('}, [hasActiveRun]);');
   });
 
-  it('SuitHudView pauses EcgCanvas RAF when bpm null/0 or hidden', () => {
+  it('SuitHudView pauses EcgCanvas RAF only when document hidden', () => {
     const src = read('src/renderer/mfd/SuitHudView.tsx');
-    expect(src).toContain('bpmRef.current === null || bpmRef.current <= 0');
-    expect(src).toContain('document.hidden');
+    // TASK-016: visibility-only pause; bpm null/0 keeps sweeping the
+    // flatline instead of freezing on a static frame.
+    expect(src).toContain('shouldRunEcgSweep(document.hidden)');
     expect(src).toContain("document.addEventListener('visibilitychange'");
-    expect(src).toContain('draw(performance.now(), true)');
+    expect(src).toContain("document.removeEventListener('visibilitychange'");
+    expect(src).toContain('cancelAnimationFrame(raf)');
+    expect(src).not.toContain('bpmRef.current === null || bpmRef.current <= 0');
+    expect(src).not.toContain('staticFrame');
   });
 });

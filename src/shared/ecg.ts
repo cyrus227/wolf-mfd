@@ -20,6 +20,14 @@ export function beatsPerSecond(bpm: number | null | undefined): number {
   return bpm / 60;
 }
 
+/**
+ * ECG sweep 是否應運行：只看文件可見性，與 BPM 無關。
+ * 可見時即使 BPM 為 null/0/超出範圍也持續掃描平線；隱藏時暫停 RAF 省資源。
+ */
+export function shouldRunEcgSweep(documentHidden: boolean): boolean {
+  return !documentHidden;
+}
+
 /** BPM 顏色：<90 cyan、>=90 amber、>=160 red；null/無效 cyan。 */
 export function ecgBpmColor(bpm: number | null | undefined): string {
   if (bpm === null || bpm === undefined || !Number.isFinite(bpm) || bpm < 90) return '#38e8ff';
