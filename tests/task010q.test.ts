@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { fuzzyMatch } from '../src/shared/fuzzySearch';
 import { ControlsView } from '../src/renderer/mfd/ControlsView';
 import {
@@ -240,7 +241,7 @@ describe('TASK-010Q onboarding guide', () => {
   });
 
   it('Round 1: topbar inert mid-tour; Escape listener binds once', () => {
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     const block = css.slice(css.indexOf('TASK-010Q'));
     expect(block).toContain('.mfd-root:has(.onboarding-overlay) .topbar');
     expect(block).toContain('pointer-events: none;');
@@ -253,7 +254,7 @@ describe('TASK-010Q onboarding guide', () => {
 });
 
 describe('TASK-010Q CSS hygiene (CRLF-normalized)', () => {
-  const raw = read('src/renderer/styles/wolf.css');
+  const raw = readWolfCss();
   const css = raw.replace(/\r\n/g, '\n');
   const block = css.slice(css.indexOf('TASK-010Q'));
 

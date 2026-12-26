@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { mapGrpcMessage } from '../src/main/telemetry/grpcClient';
 import { GRID_LAYOUT_SPECS } from '../src/shared/gridLayout';
 import { simQuantumTravel } from '../src/shared/simulator';
@@ -422,9 +422,7 @@ describe('TASK-010M2A white meter tip bars (shield excluded)', () => {
 
 describe('TASK-010M2A CSS block', () => {
   it('borderless QT slot, HULL parity, led-mid, controls centering', () => {
-    const raw = readFileSync(
-      new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-    );
+    const raw = readWolfCss();
     // Windows CRLF checkout hygiene: no mixed line endings.
     expect(raw.includes('\r\n') && /(^|[^\r])\n/.test(raw)).toBe(false);
     const css = raw.replace(/\r\n/g, '\n');

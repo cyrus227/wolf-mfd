@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AppState, TriggerableActionInfo, defaultSettings, emptySnapshot,
 } from '../src/shared/types';
@@ -79,7 +80,7 @@ describe('TASK-010S1 overlay QT destination', () => {
     expect(html).not.toContain('DIST');
     expect(html).not.toContain('DEST');
     expect(html.indexOf('ETA')).toBeLessThan(html.indexOf('Port Tressler'));
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     expect(css).toContain('flex-direction: column; align-items: center');
     const dest = css.match(/\.overlay-qt-dest \{[^}]*font-size: (\d+)px/);
     const eta = css.match(/\.overlay-qt-item \{[^}]*font-size: (\d+)px/);
@@ -110,7 +111,7 @@ describe('TASK-010S1 overlay QT destination', () => {
 
 describe('TASK-010S1 topbar', () => {
   it('row 2 not indented by 126px; clearance only on row-1 cluster', () => {
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     const block = css.slice(css.indexOf('TASK-010S1'));
     expect(block).toContain('.mfd-root .topbar { padding-right: 11px; }');
     expect(block).toContain('.topbar-right-cluster { margin-right: 118px; }');
@@ -123,7 +124,7 @@ describe('TASK-010S1 topbar', () => {
   it('win-btn blurs on click; focus ring only for keyboard', () => {
     const app = read('src/renderer/mfd/App.tsx');
     expect(app.match(/e\.currentTarget\.blur\(\)/g)).toHaveLength(3);
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     expect(css).toContain('.win-btn:focus:not(:focus-visible)');
     expect(css).toContain('button:focus-visible');
   });
@@ -132,7 +133,7 @@ describe('TASK-010S1 topbar', () => {
     const html = render(React.createElement(App));
     expect(html.indexOf('server-status-dot'))
       .toBeLessThan(html.indexOf('shard-chip'));
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     const gap = css.match(/\.topbar-focus-mute \{\s*display: inline-flex; align-items: center; gap: (\d+)px;/);
     expect(Number(gap![1])).toBeLessThanOrEqual(6);
     expect(css).toContain('.topbar .server-status-dot');
@@ -217,7 +218,7 @@ describe('TASK-010S1 unsupported hatch', () => {
   });
 
   it('CSS hatch overrides generic bb-btn disabled dimming', () => {
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     const block = css.slice(css.indexOf('TASK-010S1'));
     expect(block).toContain('button.bb-btn.btn-unsupported:disabled');
     expect(block).toContain('repeating-linear-gradient(');

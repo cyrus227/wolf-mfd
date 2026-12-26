@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { AlertEngine } from '../src/main/engine/alertEngine';
 import {
   AppState, TriggerableActionInfo, defaultSettings, emptySnapshot,
@@ -385,9 +385,7 @@ describe('ConnectionSection copy + CSS layout', () => {
   });
 
   it('wolf.css portrait 50/50 + dial svg override + reduced motion', () => {
-    const css = readFileSync(
-      new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-    );
+    const css = readWolfCss();
     const m2 = css.slice(css.indexOf('TASK-010F'));
     expect(m2).toContain('@media (min-width: 640px) and (max-width: 1159px)');
     expect(m2).toContain('.grid-3.ship-fit > .cockpit-panel { grid-column: 1 / -1; }');

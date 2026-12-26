@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { AlertEngine } from '../src/main/engine/alertEngine';
 import { shortenLocationName } from '../src/shared/location';
 import {
@@ -150,7 +151,7 @@ describe('TASK-010M2B unified MFD tooltip', () => {
   });
 
   it('dark holographic tooltip styles; CSS hygiene', () => {
-    const raw = read('src/renderer/styles/wolf.css');
+    const raw = readWolfCss();
     expect(raw.includes('\r\n') && /(^|[^\r])\n/.test(raw)).toBe(false);
     const css = raw.replace(/\r\n/g, '\n');
     const block = css.slice(css.indexOf('TASK-010M2B'));

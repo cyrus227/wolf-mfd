@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { AlertEngine } from '../src/main/engine/alertEngine';
 import { parseGameLogLine } from '../src/main/telemetry/gameLogWatcher';
 import { mapGrpcMessage } from '../src/main/telemetry/grpcClient';
@@ -84,7 +85,7 @@ function makeState(
 
 describe('TASK-010N topbar tooltips, tab order, server light', () => {
   it('no-drag on chips/dots/aUEC; server dot styles; CSS hygiene', () => {
-    const raw = read('src/renderer/styles/wolf.css');
+    const raw = readWolfCss();
     expect(raw.includes('\r\n') && /(^|[^\r])\n/.test(raw)).toBe(false);
     const css = raw.replace(/\r\n/g, '\n');
     const block = css.slice(css.indexOf('TASK-010N'));

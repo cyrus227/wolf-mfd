@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AlertEngine, formatEtaDurationSpeech, formatEtaSpeech, isQtSpoolReady,
 } from '../src/main/engine/alertEngine';
@@ -414,9 +414,7 @@ describe('TASK-010H2 Ship MFD QT arcs + clean ETA', () => {
   });
 
   it('wolf.css qt-arcs bounded, reduced motion, no clip-path/external', () => {
-    const css = readFileSync(
-      new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-    );
+    const css = readWolfCss();
     const section = css.slice(css.indexOf('TASK-010H2'));
     expect(section).toContain('.qt-arcs');
     expect(section).toContain('.panel .qt-arcs-svg');

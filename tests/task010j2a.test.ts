@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   GRID_LAYOUT_SPECS, defaultGridLayout, getGridSpec, isValidGridLayout,
   resizeGridItem,
@@ -359,9 +360,7 @@ describe('item 9: suit env swap', () => {
 });
 
 describe('item 4/7: CSS hygiene', () => {
-  const css = readFileSync(
-    new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-  );
+  const css = readWolfCss();
 
   it('container queries + clamp cqw/cqh typography present', () => {
     expect(css).toContain('container-type: inline-size');

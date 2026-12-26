@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   OVERLAY_QT_DEFAULTS, OVERLAY_SUPPRESSED_ALERT_KEYS,
   clampOverlayQtSettings, computeOverlayQtScale, isOverlayAlertVisible,
@@ -333,7 +334,7 @@ describe('TASK-010S5 SettingsView QT controls', () => {
 });
 
 describe('TASK-010S5 CSS contracts', () => {
-  const css = read('src/renderer/styles/wolf.css');
+  const css = readWolfCss();
 
   it('box on ETA only; dest borderless outlined; slot fixed height', () => {
     const qt = css.match(/\.overlay-qt \{[^}]*\}/)![0];

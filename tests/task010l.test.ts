@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   GRID_LAYOUT_SPECS, defaultGridLayout, getGridSpec, isValidGridLayout,
   resizeGridItem, sanitizeGridLayout,
@@ -242,7 +243,7 @@ describe('item 5: bottom-strip LED', () => {
   });
 
   it('CSS strip geometry: 22px x 3px, column layout, ok glow', () => {
-    const css = read('src/renderer/styles/wolf.css').replace(/\r\n/g, '\n');
+    const css = readWolfCss().replace(/\r\n/g, '\n');
     const block = css.slice(css.indexOf('TASK-010L UI polish'));
     expect(block).toContain('flex-direction: column');
     expect(block).toContain('width: 22px; height: 3px; border-radius: 2px;');
@@ -325,7 +326,7 @@ describe('item 7: voice preview .mp3 coverage', () => {
 });
 
 describe('CSS hygiene (CRLF-normalized)', () => {
-  const raw = read('src/renderer/styles/wolf.css');
+  const raw = readWolfCss();
   const css = raw.replace(/\r\n/g, '\n');
 
   it('tabs nowrap preserved; final <640 block untouched; no clip-path/URLs', () => {

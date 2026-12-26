@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AlertEngine, SHIELD_FULL_PCT, SHIELD_TRANSITION_DROP_PCT,
   formatEtaSpeech, isQtSpoolReady,
@@ -346,9 +346,7 @@ describe('TASK-010G Ship MFD render', () => {
 });
 
 describe('TASK-010G wolf.css layout repair', () => {
-  const css = readFileSync(
-    new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-  );
+  const css = readWolfCss();
   const m3 = css.slice(css.indexOf('TASK-010G'));
 
   it('50/50 specificity, single-row tabs, QT container-bounded dials', () => {

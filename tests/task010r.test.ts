@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   formatQtDistance as sharedDistance, formatQtEta as sharedEta,
   shouldShowOverlay,
@@ -274,7 +275,7 @@ describe('TASK-010R oxygen default 70%', () => {
 });
 
 describe('TASK-010R CSS hygiene (CRLF-normalized)', () => {
-  const raw = read('src/renderer/styles/wolf.css');
+  const raw = readWolfCss();
   const css = raw.replace(/\r\n/g, '\n');
   const block = css.slice(css.indexOf('TASK-010R'));
 
