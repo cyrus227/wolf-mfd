@@ -475,7 +475,6 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .voice-pack-text { color: var(--text-secondary); overflow-wrap: anywhere; }
 .voice-pack-missing-toggle { margin-top: 8px; }
 .voice-pack-tabs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.voice-pack-tab-active { border-color: var(--cyan); color: var(--cyan); }
 @media (prefers-reduced-motion: reduce) {
   .voice-pack-bar-fill { transition: none; }
 }

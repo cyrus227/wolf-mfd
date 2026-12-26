@@ -150,13 +150,13 @@ export function VoicePackManager() {
           <div className="voice-pack-tabs" role="tablist">
             <button type="button" role="tab"
               aria-selected={missingTier === 'default'}
-              className={`btn${missingTier === 'default' ? ' voice-pack-tab-active' : ''}`}
+              className={`btn${missingTier === 'default' ? ' primary' : ''}`}
               onClick={() => setMissingTier('default')}>
               預設缺失 ({defaultPack.missing.length})
             </button>
             <button type="button" role="tab"
               aria-selected={missingTier === 'optional'}
-              className={`btn${missingTier === 'optional' ? ' voice-pack-tab-active' : ''}`}
+              className={`btn${missingTier === 'optional' ? ' primary' : ''}`}
               onClick={() => setMissingTier('optional')}>
               選用缺失 ({optionalPack.missing.length})
             </button>

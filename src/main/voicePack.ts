@@ -331,21 +331,20 @@ export function importCustomAudioFiles(
     const destName = `${winner.key}.${winner.ext}`;
     const destPath = path.join(customAudioDir, destName);
     try {
-      if (path.resolve(winner.sourcePath) !== path.resolve(destPath)) {
-        fs.copyFileSync(winner.sourcePath, destPath);
-      }
-      // Remove competing extensions / case variants so the new clip wins
-      // regardless of mp3 > wav > ogg priority.
+      // Read first (bounded by the 5 MiB cap), then remove every existing
+      // <key>.* variant and write the lowercase dest cleanly. Copying in
+      // place on Windows NTFS preserves an existing LOW.MP3 entry name,
+      // and a name-based cleanup would then delete the imported clip;
+      // reading first also avoids self-copy truncation when the source
+      // already lives in customAudioDir.
+      const data = fs.readFileSync(winner.sourcePath);
       for (const file of listAudioFiles(customAudioDir)) {
         const parts = splitAudioName(file.name);
-        if (parts && parts.stem === winner.key && file.name !== destName) {
-          try {
-            fs.unlinkSync(path.join(customAudioDir, file.name));
-          } catch {
-            // Best-effort cleanup; the imported file is already in place.
-          }
+        if (parts && parts.stem === winner.key) {
+          fs.unlinkSync(path.join(customAudioDir, file.name));
         }
       }
+      fs.writeFileSync(destPath, data);
     } catch {
       skipped.push({ name: winner.name, reason: 'invalid_name' });
       continue;

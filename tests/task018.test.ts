@@ -225,6 +225,31 @@ describe('importCustomAudioFiles', () => {
     expect(result.skipped).toContainEqual({ name: 'low-clip.mp3', reason: 'invalid_name' });
   });
 
+  it('overwriting uppercase LOW.MP3 keeps imported low.mp3 (NTFS case bug)', () => {
+    const target = makeTempDir();
+    const source = makeTempDir();
+    writeFileSync(path.join(target, 'LOW.MP3'), Buffer.from('old-bytes'));
+    const file = path.join(source, 'low.mp3');
+    writeFileSync(file, Buffer.from('new-bytes'));
+    const result = importCustomAudioFiles(target, [file], makeCatalogDir());
+    expect(result).toMatchObject({ imported: 0, overwritten: 1, error: null });
+    expect(readFileSync(path.join(target, 'low.mp3'), 'utf8')).toBe('new-bytes');
+    // On NTFS LOW.MP3 and low.mp3 are the same entry; only POSIX can
+    // distinguish the removed uppercase name.
+    if (process.platform !== 'win32') {
+      expect(existsSync(path.join(target, 'LOW.MP3'))).toBe(false);
+    }
+  });
+
+  it('re-importing custom-audio/LOW.MP3 directly does not self-delete', () => {
+    const target = makeTempDir();
+    const existing = path.join(target, 'LOW.MP3');
+    writeFileSync(existing, Buffer.from('same-bytes'));
+    const result = importCustomAudioFiles(target, [existing], makeCatalogDir());
+    expect(result).toMatchObject({ imported: 0, overwritten: 1, error: null });
+    expect(readFileSync(path.join(target, 'low.mp3'), 'utf8')).toBe('same-bytes');
+  });
+
   it('duplicate keys in one batch: mp3 wins, counted once', () => {
     const target = makeTempDir();
     const source = makeTempDir();
@@ -256,6 +281,17 @@ describe('validateVoiceZipBuffer', () => {
   it('rejects symlink entries', () => {
     const buf = buildZip([{ name: 'low.mp3', data: Buffer.from('/etc/passwd'), symlink: true }]);
     expect(validateVoiceZipBuffer(buf).ok).toBe(false);
+  });
+
+  it('rejects archives with more than 500 entries', () => {
+    const specs = Array.from({ length: 501 }, (_, i) => ({
+      name: `clip_${i}.mp3`, data: Buffer.alloc(1),
+    }));
+    const result = validateVoiceZipBuffer(buildZip(specs));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('500');
+    const atLimit = validateVoiceZipBuffer(buildZip(specs.slice(0, 500)));
+    expect(atLimit).toEqual({ ok: true, entryCount: 500 });
   });
 
   it('rejects oversized uncompressed total and empty buffer', () => {
