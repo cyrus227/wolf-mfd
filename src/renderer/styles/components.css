@@ -423,6 +423,62 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   .income-grid { grid-template-columns: repeat(3, 1fr); }
   .income-value { font-size: 23px; }
 }
+/* ===== TASK-018 Custom Voice Pack Manager (inside Voice panel) ===== */
+.voice-pack {
+  margin: 10px 0; padding: 10px 12px;
+  background: var(--surface-recessed); border: 1px solid var(--hairline);
+  border-radius: 2px; color: var(--text-primary);
+}
+.voice-pack-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.voice-pack-title {
+  flex: 1 1 auto; font-family: var(--font-display); font-size: 12px;
+  font-weight: 700; letter-spacing: 0.12em; color: var(--cyan);
+}
+.voice-pack-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.voice-pack-tier {
+  display: flex; align-items: center; gap: 10px; padding: 3px 0;
+  font-size: 12px; color: var(--text-secondary);
+}
+.voice-pack-tier-label { flex: 0 0 118px; }
+.voice-pack-bar {
+  flex: 1 1 auto; height: 6px; min-width: 60px; overflow: hidden;
+  background: var(--surface-recessed); border: 1px solid var(--hairline);
+  border-radius: 2px;
+}
+.voice-pack-bar-fill {
+  display: block; height: 100%; background: var(--ok);
+  transition: width 200ms ease;
+}
+.voice-pack-count {
+  flex: 0 0 auto; font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; color: var(--text-primary);
+}
+.voice-pack-note { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-dim); overflow-wrap: anywhere; }
+.voice-pack-ok { color: var(--ok); }
+.voice-pack-warn { color: var(--warn); }
+.voice-pack-error { color: var(--crit); }
+.voice-pack-skipped, .voice-pack-missing-list {
+  margin: 6px 0 0; padding: 0; list-style: none;
+  font-size: 12px; color: var(--text-secondary);
+}
+.voice-pack-skipped li, .voice-pack-missing-list li {
+  display: flex; gap: 10px; padding: 3px 0;
+  border-bottom: 1px dashed var(--hairline);
+}
+.voice-pack-key {
+  font-family: var(--font-mono); color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.voice-pack-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+.voice-pack-missing-toggle { margin-top: 8px; }
+.voice-pack-tabs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) {
+  .voice-pack-bar-fill { transition: none; }
+}
+
 @media (max-width: 639px) {
   .recorder-page, .settings-page { gap: 10px; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }

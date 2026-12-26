@@ -12,6 +12,9 @@ import { ShipDataStore } from './shipDataStore';
 import { WindowHandles } from './windows';
 import { cancelSystemTts, speakSystemTts } from './systemTts';
 import { resolveCustomAudioFile, syncCustomAudioDocs } from './customAudio';
+import {
+  importCustomAudioFiles, importCustomAudioZip, scanCustomAudioPack,
+} from './voicePack';
 import { buildWizardReport, probeTcp } from './telemetry/connectionWizard';
 import { isGameRunning, readUserCfgExternal, writeDisplayInfoToUserCfg } from './userCfg';
 import { generateBridgeToken, sanitizeWebsiteImport } from './bridge';
@@ -187,6 +190,33 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
     syncCustomAudioDocs(getCustomAudioDir());
     await shell.openPath(getCustomAudioDir());
     return getCustomAudioDir();
+  });
+
+  // Custom Voice Pack Manager (TASK-018): coverage scan + canonical-only
+  // file/ZIP import. Main validates every filename/size/ZIP entry;
+  // renderer only receives counts, skipped names and scan summaries.
+  ipcMain.handle('voice:scanPack', () => scanCustomAudioPack(getCustomAudioDir()));
+  ipcMain.handle('voice:importFiles', async () => {
+    const win = getWindows();
+    if (!win) return { cancelled: true };
+    const picked = await dialog.showOpenDialog(win.mfd, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Audio Files', extensions: ['mp3', 'wav', 'ogg'] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return { cancelled: true };
+    const result = importCustomAudioFiles(getCustomAudioDir(), picked.filePaths);
+    return { cancelled: false, result, scan: scanCustomAudioPack(getCustomAudioDir()) };
+  });
+  ipcMain.handle('voice:importZip', async () => {
+    const win = getWindows();
+    if (!win) return { cancelled: true };
+    const picked = await dialog.showOpenDialog(win.mfd, {
+      properties: ['openFile'],
+      filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return { cancelled: true };
+    const result = await importCustomAudioZip(getCustomAudioDir(), picked.filePaths[0]);
+    return { cancelled: false, result, scan: scanCustomAudioPack(getCustomAudioDir()) };
   });
 
   ipcMain.handle('dialog:pickFile', async (_e, kind: 'proto' | 'gamelog') => {

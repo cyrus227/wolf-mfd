@@ -4,6 +4,7 @@ import { AppSettings, EXPERIMENTAL_CUES, VOICE_CUES } from '../../../shared/type
 import { voiceEngine } from '../../audio/wolfVoiceEngine';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
+import { VoicePackManager } from './VoicePackManager';
 import { fuzzyMatch } from '../../../shared/fuzzySearch';
 
 export function VoiceSection({
@@ -89,6 +90,7 @@ export function VoiceSection({
             <FolderOpen size={14} /> 開啟資料夾
           </button>
         </div>
+        <VoicePackManager />
         {categories
           .filter((cat) => visibleCues.some((c) => c.categoryZh === cat))
           .map((cat) => (
