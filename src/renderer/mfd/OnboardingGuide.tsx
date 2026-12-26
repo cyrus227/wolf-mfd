@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { I18nKey, UiLanguage, t } from '../../shared/i18n';
 
 // TASK-010Q/S3: skippable 5-step first-launch guide into Settings. The card is a compact
 // dark-holo overlay; the active step's target element gets a glowing
@@ -63,9 +64,25 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   },
 ];
 
-export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
+const STEP_I18N_KEYS: Record<string, { title: I18nKey; desc: I18nKey }> = {
+  connection: {
+    title: 'onboarding.connectionTitle', desc: 'onboarding.connectionDesc',
+  },
+  voice: { title: 'onboarding.voiceTitle', desc: 'onboarding.voiceDesc' },
+  window: { title: 'onboarding.windowTitle', desc: 'onboarding.windowDesc' },
+  'focus-mute': {
+    title: 'onboarding.focusMuteTitle', desc: 'onboarding.focusMuteDesc',
+  },
+  edit: { title: 'onboarding.editTitle', desc: 'onboarding.editDesc' },
+};
+
+export function OnboardingGuide({
+  onClose, onStepChange, initialStep = 0, lang = 'zh-TW',
+}: {
   /** Called on Skip, Escape, and Done alike; caller persists onboardingDone. */
   onClose: () => void;
+  /** UI language; defaults to zh-TW legacy copy. */
+  lang?: UiLanguage;
   /** TASK-010S3: caller navigates tab/panel per step. */
   onStepChange?: (step: OnboardingStep) => void;
   initialStep?: number;
@@ -123,14 +140,14 @@ export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
     <>
       <div className="onboarding-overlay" aria-hidden="true" />
       <section className="onboarding-card" role="dialog" aria-modal="true"
-        aria-label="使用引導">
+        aria-label={t(lang, 'onboarding.ariaLabel')}>
         <div className="onboarding-head">
           <span className="onboarding-progress">
             {step + 1} / {ONBOARDING_STEPS.length}
           </span>
           <button type="button" className="btn onboarding-skip"
             onClick={onClose}>
-            略過
+            {t(lang, 'onboarding.skip')}
           </button>
         </div>
         <div className="onboarding-dots" aria-hidden="true">
@@ -139,26 +156,30 @@ export function OnboardingGuide({ onClose, onStepChange, initialStep = 0 }: {
               className={`onboarding-dot${i === step ? ' active' : ''}`} />
           ))}
         </div>
-        <h2 className="onboarding-title">{current.titleZh}</h2>
-        <p className="onboarding-desc">{current.descriptionZh}</p>
+        <h2 className="onboarding-title">
+          {t(lang, STEP_I18N_KEYS[current.id].title)}
+        </h2>
+        <p className="onboarding-desc">
+          {t(lang, STEP_I18N_KEYS[current.id].desc)}
+        </p>
         <div className="onboarding-actions">
           {step > 0 && (
             <button type="button" className="btn"
               onClick={() => setStep((v) => Math.max(0, v - 1))}>
-              上一步
+              {t(lang, 'onboarding.back')}
             </button>
           )}
           <span className="onboarding-actions-spacer" />
           {isLast ? (
             <button type="button" className="btn primary" onClick={onClose}>
-              完成
+              {t(lang, 'onboarding.done')}
             </button>
           ) : (
             <button type="button" className="btn primary"
               onClick={() => setStep(
                 (v) => Math.min(ONBOARDING_STEPS.length - 1, v + 1),
               )}>
-              下一步
+              {t(lang, 'onboarding.next')}
             </button>
           )}
         </div>

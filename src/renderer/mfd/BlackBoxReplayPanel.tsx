@@ -7,6 +7,7 @@ import {
   REPLAY_SPEEDS, buildReplaySparklinePath, eventsUpToTime,
   formatReplayOffset, sampleAtTime,
 } from '../../shared/blackboxReplay';
+import { t, uiLangFromState } from '../../shared/i18n';
 
 // 黑盒子回放與手動標記（RecorderView 內）：趨勢摘要僅在此面板與匯出檔，
 // 不上主 MFD/HUD。Game.log 摘錄已遮蔽且僅本機顯示。
@@ -16,6 +17,8 @@ const fmt = (v: Nullable<number>, unit: string, digits = 0): string => (
 );
 
 export function BlackBoxReplayPanel({ state }: { state: AppState }) {
+  const lang = uiLangFromState(state);
+  const dateLocale = lang === 'en' ? 'en-US' : 'zh-TW';
   const [summaries, setSummaries] = useState<BlackBoxSummary[]>([]);
   const [record, setRecord] = useState<BlackBoxRecord | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -34,7 +37,7 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
 
   const loadRecord = useCallback(async (id: string) => {
     const rec = await window.mfdApi?.getBlackBoxRecord(id);
-    if (!rec) { setMsg('讀取紀錄失敗'); return; }
+    if (!rec) { setMsg(t(lang, 'blackbox.loadFailed')); return; }
     setRecord(rec);
     setPlaying(false);
     setOffsetMs(Math.max(0, rec.triggeredAt - rec.startedAt));
@@ -77,23 +80,25 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
 
   const doMark = async () => {
     const result = await window.mfdApi?.markMoment();
-    setMsg(result ? result.message : '非 Electron 環境，無法標記');
+    setMsg(result ? result.message : t(lang, 'blackbox.markUnavailable'));
     void refresh();
   };
   const doFinalize = async () => {
     const rec = await window.mfdApi?.finalizeBlackBox();
     if (rec) {
-      setMsg('已寫檔');
+      setMsg(t(lang, 'blackbox.written'));
       await refresh();
       await loadRecord(rec.id);
     } else {
-      setMsg('目前無擷取中紀錄');
+      setMsg(t(lang, 'blackbox.noCapturing'));
     }
   };
   const doExport = async () => {
     if (!record) return;
     const file = await window.mfdApi?.exportBlackBox(record.id);
-    setMsg(file ? `已匯出除錯檔：${file}` : '匯出失敗');
+    setMsg(file
+      ? t(lang, 'blackbox.exportedDebug', { file })
+      : t(lang, 'blackbox.exportFailed'));
   };
 
   const trend = record?.trendSummary;
@@ -103,27 +108,29 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
 
   return (
     <section className="panel blackbox-replay-panel">
-      <h2><Bookmark size={15} /> 黑盒子回放與標記 BLACK BOX REPLAY</h2>
+      <h2><Bookmark size={15} /> {t(lang, 'blackbox.title')}</h2>
       <div className="replay-toolbar">
         <button type="button" className="btn primary" onClick={() => void doMark()}>
-          <Bookmark size={14} /> 標記此刻
+          <Bookmark size={14} /> {t(lang, 'blackbox.markNow')}
         </button>
         {capturing && (
           <>
-            <span className="status-chip warn"><b>擷取中</b></span>
+            <span className="status-chip warn">
+              <b>{t(lang, 'blackbox.capturing')}</b>
+            </span>
             <button type="button" className="btn" onClick={() => void doFinalize()}>
-              <Save size={14} /> 立即寫檔
+              <Save size={14} /> {t(lang, 'blackbox.writeNow')}
             </button>
           </>
         )}
         <button type="button" className="btn" onClick={() => void refresh()}>
-          <RefreshCw size={14} /> 重新整理
+          <RefreshCw size={14} /> {t(lang, 'blackbox.refresh')}
         </button>
         {msg && <span className="note">{msg}</span>}
       </div>
 
       {summaries.length === 0
-        ? <p className="note">尚無黑盒子紀錄。手動標記或自動觸發（死亡/載具摧毀/CRITICAL）後在此回放。</p>
+        ? <p className="note">{t(lang, 'blackbox.empty')}</p>
         : (
           <div className="replay-list">
             {summaries.map((s) => (
@@ -135,9 +142,12 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
                 <span className={`replay-badge replay-badge-${s.triggerKind.toLowerCase()}`}>
                   {s.triggerKind}
                 </span>
-                <span>{new Date(s.triggeredAt).toLocaleString('zh-TW', { hour12: false })}</span>
+                <span>{new Date(s.triggeredAt)
+                  .toLocaleString(dateLocale, { hour12: false })}</span>
                 <span className="replay-item-title">{s.title}</span>
-                <span className="note">{s.sampleCount} 樣本</span>
+                <span className="note">
+                  {t(lang, 'blackbox.samples', { count: s.sampleCount })}
+                </span>
               </button>
             ))}
           </div>
@@ -148,13 +158,14 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
           <div className="replay-controls">
             <button
               type="button" className="btn"
-              aria-label={playing ? '暫停' : '播放'}
+              aria-label={playing
+                ? t(lang, 'blackbox.pause') : t(lang, 'blackbox.play')}
               onClick={() => {
                 if (!playing && offsetMs >= durationMs) setOffsetMs(0);
                 setPlaying(!playing);
               }}>
               {playing ? <Pause size={14} /> : <Play size={14} />}
-              {playing ? ' 暫停' : ' 播放'}
+              {` ${playing ? t(lang, 'blackbox.pause') : t(lang, 'blackbox.play')}`}
             </button>
             {REPLAY_SPEEDS.map((v) => (
               <button
@@ -168,23 +179,27 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
               {formatReplayOffset(offsetMs)} / {formatReplayOffset(durationMs)}
             </span>
             <button type="button" className="btn" onClick={() => void doExport()}>
-              <Download size={14} /> 匯出除錯檔
+              <Download size={14} /> {t(lang, 'blackbox.exportDebug')}
             </button>
           </div>
           <input
-            type="range" className="replay-scrubber" aria-label="回放時間軸"
+            type="range" className="replay-scrubber"
+            aria-label={t(lang, 'blackbox.scrubberAria')}
             min={0} max={durationMs} step={250} value={Math.min(offsetMs, durationMs)}
             onChange={(e) => setOffsetMs(Number(e.target.value))} />
 
           <div className="replay-readout">
             {([
-              ['速度 SPEED', fmt(sample?.speedMps ?? null, 'm/s')],
-              ['高度 ALT', fmt(sample?.altitudeM ?? null, 'm')],
-              ['雷達高度 RADAR ALT', fmt(sample?.radarAltitudeM ?? null, 'm')],
-              ['垂直速度 V/S', fmt(sample?.verticalSpeedMps ?? null, 'm/s', 1)],
-              ['G 力 G', fmt(sample?.gForce ?? null, 'g', 2)],
-              ['血量 HEALTH', fmt(sample?.healthPercent ?? null, '%')],
-              ['模式 MODE', sample === null || sample.inShip === null
+              [t(lang, 'blackbox.speedLabel'), fmt(sample?.speedMps ?? null, 'm/s')],
+              [t(lang, 'blackbox.altLabel'), fmt(sample?.altitudeM ?? null, 'm')],
+              [t(lang, 'blackbox.radarAltLabel'),
+                fmt(sample?.radarAltitudeM ?? null, 'm')],
+              [t(lang, 'blackbox.vspeedLabel'),
+                fmt(sample?.verticalSpeedMps ?? null, 'm/s', 1)],
+              [t(lang, 'blackbox.gforceLabel'), fmt(sample?.gForce ?? null, 'g', 2)],
+              [t(lang, 'blackbox.healthLabel'),
+                fmt(sample?.healthPercent ?? null, '%')],
+              [t(lang, 'blackbox.modeLabel'), sample === null || sample.inShip === null
                 ? '--' : sample.inShip ? 'SHIP' : 'ON FOOT'],
             ] as [string, string][]).map(([label, value]) => (
               <div className="replay-tile" key={label}>
@@ -196,7 +211,7 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
 
           <svg
             className="replay-sparkline" viewBox="0 0 600 90"
-            preserveAspectRatio="none" aria-label="速度與高度趨勢">
+            preserveAspectRatio="none" aria-label={t(lang, 'blackbox.trendAria')}>
             {altPath && (
               <polyline points={altPath} fill="none" stroke="var(--warn)" strokeWidth="1.5" />
             )}
@@ -210,15 +225,23 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
               x1={playheadX} y1={0} x2={playheadX} y2={90}
               stroke="var(--cyan)" strokeWidth="1.5" />
           </svg>
-          <p className="note">青線速度 · 琥珀線高度 · 紅虛線觸發點</p>
+          <p className="note">{t(lang, 'blackbox.legend')}</p>
 
           {record.serverDegraded && (
             <div className="replay-server-degraded">
-              <span className="server-degraded-badge">伺服器降級</span>
+              <span className="server-degraded-badge">
+                {t(lang, 'blackbox.serverDegraded')}
+              </span>
               {record.serverHealthSummary && (
                 <span className="note">
-                  最低 Server FPS {fmt(record.serverHealthSummary.minServerFps, '')}
-                  {' · '}最高封包遺失 {fmt(record.serverHealthSummary.maxPacketLossPercent, '%', 1)}
+                  {t(lang, 'blackbox.minServerFps', {
+                    value: fmt(record.serverHealthSummary.minServerFps, ''),
+                  })}
+                  {' · '}{t(lang, 'blackbox.maxPacketLoss', {
+                    value: fmt(
+                      record.serverHealthSummary.maxPacketLossPercent, '%', 1,
+                    ),
+                  })}
                 </span>
               )}
             </div>
@@ -226,12 +249,26 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
 
           {trend && (
             <div className="replay-trend">
-              <span className="label">觸發前 3 分鐘趨勢（{trend.sampleCount} 樣本）</span>
-              <span>速度 {fmt(trend.speedMps.min, '')}–{fmt(trend.speedMps.max, 'm/s')}
-                （均 {fmt(trend.speedMps.avg, 'm/s')}）</span>
-              <span>高度 {fmt(trend.altitudeM.min, '')}–{fmt(trend.altitudeM.max, 'm')}</span>
-              <span>雷達高度 {fmt(trend.radarAltitudeM.min, '')}–{fmt(trend.radarAltitudeM.max, 'm')}</span>
-              <span>G 最大 {fmt(trend.gForce.max, 'g', 2)}（均 {fmt(trend.gForce.avg, 'g', 2)}）</span>
+              <span className="label">
+                {t(lang, 'blackbox.trendTitle', { count: trend.sampleCount })}
+              </span>
+              <span>{t(lang, 'blackbox.trendSpeed', {
+                min: fmt(trend.speedMps.min, ''),
+                max: fmt(trend.speedMps.max, 'm/s'),
+                avg: fmt(trend.speedMps.avg, 'm/s'),
+              })}</span>
+              <span>{t(lang, 'blackbox.trendAlt', {
+                min: fmt(trend.altitudeM.min, ''),
+                max: fmt(trend.altitudeM.max, 'm'),
+              })}</span>
+              <span>{t(lang, 'blackbox.trendRadarAlt', {
+                min: fmt(trend.radarAltitudeM.min, ''),
+                max: fmt(trend.radarAltitudeM.max, 'm'),
+              })}</span>
+              <span>{t(lang, 'blackbox.trendG', {
+                max: fmt(trend.gForce.max, 'g', 2),
+                avg: fmt(trend.gForce.avg, 'g', 2),
+              })}</span>
             </div>
           )}
 
@@ -253,7 +290,7 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
 
           {record.gameLogExcerpt && record.gameLogExcerpt.length > 0 && (
             <details className="replay-excerpt">
-              <summary>Game.log 摘錄（已遮蔽，僅本機）</summary>
+              <summary>{t(lang, 'blackbox.excerptSummary')}</summary>
               <pre>{record.gameLogExcerpt.join('\n')}</pre>
             </details>
           )}

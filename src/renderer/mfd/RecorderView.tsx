@@ -8,6 +8,9 @@ import {
 } from '../../shared/gridLayout';
 import { BlackBoxReplayPanel } from './BlackBoxReplayPanel';
 import { GridCanvas } from './GridCanvas';
+import {
+  I18nKey, UiLanguage, t, uiLangFromState,
+} from '../../shared/i18n';
 
 export const RECORDER_GRID_LABELS: Record<string, string> = {
   'run-timer': 'RUN TIMER 計時器',
@@ -18,6 +21,20 @@ export const RECORDER_GRID_LABELS: Record<string, string> = {
   history: 'HISTORY 歷史航段',
   blackbox: 'BLACKBOX 黑盒子',
 };
+
+/** Localized grid labels; zh-TW returns the legacy constant as-is. */
+export function recorderGridLabels(lang: UiLanguage): Record<string, string> {
+  if (lang === 'zh-TW') return RECORDER_GRID_LABELS;
+  return {
+    'run-timer': t(lang, 'recorder.gridRunTimer'),
+    'current-session': t(lang, 'recorder.gridCurrentSession'),
+    'hourly-earnings': t(lang, 'recorder.gridHourlyEarnings'),
+    ledger: t(lang, 'recorder.gridLedger'),
+    timeline: t(lang, 'recorder.gridTimeline'),
+    history: t(lang, 'recorder.gridHistory'),
+    blackbox: t(lang, 'recorder.gridBlackbox'),
+  };
+}
 
 
 /**
@@ -34,7 +51,20 @@ export const AUEC_LABEL_PRESETS = [
 /** Spec export name (TASK-010S4 review); same presets as above. */
 export const LEDGER_LABEL_PRESETS = AUEC_LABEL_PRESETS;
 
-function EventLabelEditor({ sessionId, event }: { sessionId: string; event: ActivityEvent }) {
+/** Rendered preset label keys; saved value stays the zh-TW preset. */
+const PRESET_LABEL_KEYS: Record<string, I18nKey> = {
+  '合約獎勵': 'recorder.presetContractReward',
+  '購物': 'recorder.presetShopping',
+  '販售': 'recorder.presetSelling',
+  '船艦維護': 'recorder.presetShipMaintenance',
+  '跑商採礦': 'recorder.presetTradingMining',
+  '罰單費用': 'recorder.presetFinesFees',
+  '其他': 'recorder.presetOther',
+};
+
+function EventLabelEditor({ sessionId, event, lang }: {
+  sessionId: string; event: ActivityEvent; lang: UiLanguage;
+}) {
   const [value, setValue] = useState(event.label ?? '未分類');
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
@@ -67,6 +97,10 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+  // Stored label data stays zh-TW; only the rendered default
+  // '未分類' placeholder localizes, so blur-save never rewrites it.
+  const displayValue = value === '未分類'
+    ? t(lang, 'recorder.uncategorized') : value;
   const selectPreset = (preset: string) => {
     setValue(preset);
     setOpen(false);
@@ -84,7 +118,8 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
           setOpen(false);
           save(value);
         }}>
-        <input ref={inputRef} type="text" value={value} aria-label="收支標籤"
+        <input ref={inputRef} type="text" value={displayValue}
+          aria-label={t(lang, 'recorder.labelAria')}
           role="combobox" aria-haspopup="listbox" aria-expanded={open}
           aria-controls={menuId} autoComplete="off"
           onChange={(e) => setValue(e.target.value)}
@@ -95,7 +130,8 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
           }}
           className="label-editor-input label-combobox" />
         <button type="button" className="label-combobox-toggle"
-          aria-label="展開標籤清單" aria-haspopup="listbox"
+          aria-label={t(lang, 'recorder.expandLabelsAria')}
+          aria-haspopup="listbox"
           aria-expanded={open} aria-controls={menuId}
           // Keep focus (and the uncommitted free text) in the input
           // so blur-save cannot race the toggle click.
@@ -106,7 +142,7 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
         </button>
         {open && (
           <span className="label-combobox-menu" id={menuId} role="listbox"
-            aria-label="標籤清單"
+            aria-label={t(lang, 'recorder.labelListAria')}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 setOpen(false);
@@ -121,13 +157,15 @@ function EventLabelEditor({ sessionId, event }: { sessionId: string; event: Acti
                 // value racing the preset commit on click.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => selectPreset(preset)}>
-                {preset}
+                {t(lang, PRESET_LABEL_KEYS[preset])}
               </button>
             ))}
           </span>
         )}
       </span>
-      {event.missionName && !event.labelEdited && <span className="note">自動關聯</span>}
+      {event.missionName && !event.labelEdited && (
+        <span className="note">{t(lang, 'recorder.autoLinked')}</span>
+      )}
     </span>
   );
 }
@@ -183,6 +221,8 @@ export function RecorderView({
   orientation?: OrientationKey;
   onUpdateSettings?: (partial: Partial<AppSettings>) => void;
 }) {
+  const lang = uiLangFromState(state);
+  const dateLocale = lang === 'en' ? 'en-US' : 'zh-TW';
   const [runName, setRunName] = useState('');
   const [exportMsg, setExportMsg] = useState('');
   // TASK-010S4 HISTORY expansion (one session + its ×N groups).
@@ -208,150 +248,187 @@ export function RecorderView({
 
   const doExport = async (format: 'json' | 'csv') => {
     const path = await window.mfdApi?.exportSessions(format);
-    setExportMsg(path ? `已匯出：${path}` : '匯出失敗（非 Electron 環境）');
+    setExportMsg(path
+      ? t(lang, 'recorder.exportedTo', { path })
+      : t(lang, 'recorder.exportFailed'));
   };
 
   const panels: Record<string, React.ReactNode> = {
     'run-timer': (
       <section className="panel">
-        <h2>單趟任務／跑商計時器 RUN TIMER</h2>
+        <h2>{t(lang, 'recorder.runTimerTitle')}</h2>
         {run ? (
           <div className="run-timer-row">
-            <div className="stat-tile stat-tile-run"><div className="label">{run.name} · 進行中</div>
+            <div className="stat-tile stat-tile-run"><div className="label">
+                {t(lang, 'recorder.runActive', { name: run.name })}
+              </div>
               <div className="big-num">{fmtDuration(now - run.startedAt)}</div></div>
-            <div className="stat-tile stat-tile-run"><div className="label">單趟淨收支</div>
+            <div className="stat-tile stat-tile-run"><div className="label">{t(lang, 'recorder.runNet')}</div>
               <div className={`big-num stat-num-md ${cls(run.netAuec)}`}>{signed(run.netAuec)} <small>aUEC</small></div></div>
-            <div className="stat-tile stat-tile-run"><div className="label">單趟時薪（結束結算）</div>
+            <div className="stat-tile stat-tile-run"><div className="label">{t(lang, 'recorder.runPerHour')}</div>
               <div className="big-num stat-num-md">-- <small>aUEC/hr</small></div></div>
             <button className="btn danger" onClick={() => void window.mfdApi?.endRun()}>
-              <Square size={14} /> 結束計時
+              <Square size={14} /> {t(lang, 'recorder.endRun')}
             </button>
           </div>
         ) : (
           <div className="action-row action-row-flush">
-            <input type="text" placeholder="名稱（例：賞金、運貨）" value={runName}
+            <input type="text" value={runName}
+              placeholder={t(lang, 'recorder.runNamePlaceholder')}
               onChange={(e) => setRunName(e.target.value)} className="text-input-md" />
             <button className="btn primary" onClick={() => void window.mfdApi?.startRun(runName)}>
-              <Play size={14} /> 開始計時
+              <Play size={14} /> {t(lang, 'recorder.startRun')}
             </button>
-            <span className="note">開始/結束時自動記錄 aUEC 餘額；淨收支即時顯示，時薪於結束時結算。</span>
+            <span className="note">{t(lang, 'recorder.runHint')}</span>
           </div>
         )}
       </section>
     ),
     'current-session': (
       <section className="panel">
-        <h2>進行中航段 CURRENT SESSION {cur?.recovered ? '（已從未正常結束紀錄恢復）' : ''}</h2>
+        <h2>{t(lang, 'recorder.currentSessionTitle')} {cur?.recovered
+          ? t(lang, 'recorder.recoveredSuffix') : ''}</h2>
         {cur ? (
           <div className="kpi-grid">
             {[
-              ['時長（遊戲中）', `${fmtDuration(cur.activeDurationMs ?? 0)}${cur.paused ? ' 已暫停' : ''}`],
-              ['飛船', cur.shipName ?? '--'],
-              ['本航段淨收支', signed(cur.netAuec)],
-              ['每小時收益（整點結算）', cur.auecPerHour === null
-                ? '--（未滿 1 小時）'
-                : `${fmtAuec(cur.auecPerHour)} aUEC/hr（第 ${cur.hourlyEarnings?.length ?? 0} 小時）`],
-              ['極速', `${cur.maxSpeedMps.toFixed(0)} m/s`],
-              ['最大 G 力', `${cur.maxG.toFixed(1)} G`],
-              ['警告次數', String(cur.alertCount)],
-              ['事件數', String(cur.events.length)],
-              ['最後位置', cur.lastLocation ?? '--'],
-              ['追蹤合約', cur.lastContractTitle ?? '--'],
-              ['最低 Server FPS', cur.minServerFps !== null && cur.minServerFps !== undefined
-                ? cur.minServerFps.toFixed(1) : '--'],
+              [t(lang, 'recorder.durationInGame'),
+                `${fmtDuration(cur.activeDurationMs ?? 0)}${cur.paused ? t(lang, 'recorder.pausedSuffix') : ''}`],
+              [t(lang, 'recorder.ship'), cur.shipName ?? '--'],
+              [t(lang, 'recorder.sessionNet'), signed(cur.netAuec)],
+              [t(lang, 'recorder.perHourSettled'), cur.auecPerHour === null
+                ? t(lang, 'recorder.perHourUnderHour')
+                : t(lang, 'recorder.perHourValue', {
+                  value: fmtAuec(cur.auecPerHour),
+                  hour: cur.hourlyEarnings?.length ?? 0,
+                })],
+              [t(lang, 'recorder.maxSpeed'), `${cur.maxSpeedMps.toFixed(0)} m/s`],
+              [t(lang, 'recorder.maxG'), `${cur.maxG.toFixed(1)} G`],
+              [t(lang, 'recorder.alertCount'), String(cur.alertCount)],
+              [t(lang, 'recorder.eventCount'), String(cur.events.length)],
+              [t(lang, 'recorder.lastLocation'), cur.lastLocation ?? '--'],
+              [t(lang, 'recorder.trackedContract'), cur.lastContractTitle ?? '--'],
+              [t(lang, 'recorder.minServerFps'),
+                cur.minServerFps !== null && cur.minServerFps !== undefined
+                  ? cur.minServerFps.toFixed(1) : '--'],
             ].map(([label, value]) => (
               <div key={label} className="stat-tile"><div className="label">{label}</div>
                 <div className="stat-value">{value}</div></div>
             ))}
           </div>
-        ) : <p className="note">尚無進行中航段。</p>}
+        ) : <p className="note">{t(lang, 'recorder.noCurrentSession')}</p>}
         <div className="action-row">
-          <button className="btn" onClick={() => void window.mfdApi?.newSession()}>結束並開新場次</button>
-          <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> 匯出 JSON</button>
-          <button className="btn" onClick={() => void doExport('csv')}><Download size={14} /> 匯出 CSV</button>
-          <span className="note">每 {state.settings.autoFlushSeconds} 秒自動存檔（atomic write），30K／當機後啟動自動恢復。</span>
+          <button className="btn" onClick={() => void window.mfdApi?.newSession()}>
+            {t(lang, 'recorder.newSession')}
+          </button>
+          <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> {t(lang, 'recorder.exportJson')}</button>
+          <button className="btn" onClick={() => void doExport('csv')}><Download size={14} /> {t(lang, 'recorder.exportCsv')}</button>
+          <span className="note">
+            {t(lang, 'recorder.autoSaveNote', {
+              seconds: state.settings.autoFlushSeconds,
+            })}
+          </span>
           {exportMsg && <span className="note">{exportMsg}</span>}
         </div>
         {state.settings.simulatorScenario !== null && (
         <div className="action-row action-row-tight">
-          <span className="label action-label">模擬事件：</span>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('mission-complete')}>模擬任務完成</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-gain')}>任務獎金 +45,000</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-spend')}>支出 −12,000</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('kill')}>模擬擊殺</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('vehicle-destroy')}>模擬軟死</button>
+          <span className="label action-label">{t(lang, 'recorder.simEvents')}</span>
+          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('mission-complete')}>{t(lang, 'recorder.simMissionComplete')}</button>
+          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-gain')}>{t(lang, 'recorder.simMissionReward')}</button>
+          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-spend')}>{t(lang, 'recorder.simSpend')}</button>
+          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('kill')}>{t(lang, 'recorder.simKill')}</button>
+          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('vehicle-destroy')}>{t(lang, 'recorder.simSoftDeath')}</button>
         </div>
         )}
       </section>
     ),
     'hourly-earnings': (
       <section className="panel">
-        <h2>每小時結算 HOURLY EARNINGS</h2>
+        <h2>{t(lang, 'recorder.hourlyTitle')}</h2>
         {cur && (
           <p className="note">
-            本小時累計：{fmtDuration((cur.activeDurationMs ?? 0) % 3_600_000)} / 60:00
-            {cur.paused ? '（已暫停）' : ''}
+            {t(lang, 'recorder.hourlyProgress', {
+              value: fmtDuration((cur.activeDurationMs ?? 0) % 3_600_000),
+            })} / 60:00
+            {cur.paused ? t(lang, 'recorder.pausedParen') : ''}
           </p>
         )}
         {cur && cur.hourlyEarnings && cur.hourlyEarnings.length > 0 ? (
           <table className="data-table">
-            <thead><tr><th>小時</th><th>時段</th><th>淨收支 aUEC/hr</th></tr></thead>
+            <thead><tr>
+                <th>{t(lang, 'recorder.hourCol')}</th>
+                <th>{t(lang, 'recorder.periodCol')}</th>
+                <th>{t(lang, 'recorder.netPerHourCol')}</th>
+              </tr></thead>
             <tbody>
               {[...cur.hourlyEarnings].reverse().map((h) => (
                 <tr key={h.index}>
-                  <td>第 {h.index} 小時</td>
-                  <td>{new Date(h.startedAt).toLocaleTimeString('zh-TW', { hour12: false })}
-                    {' – '}{new Date(h.endedAt).toLocaleTimeString('zh-TW', { hour12: false })}</td>
+                  <td>{t(lang, 'recorder.hourIndex', { index: h.index })}</td>
+                  <td>{new Date(h.startedAt).toLocaleTimeString(dateLocale, { hour12: false })}
+                    {' – '}{new Date(h.endedAt).toLocaleTimeString(dateLocale, { hour12: false })}</td>
                   <td className={cls(h.netAuec)}>{signed(h.netAuec)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : <p className="note">未滿 1 小時，尚無結算；每滿 1 小時自動結算一筆，不即時估算。</p>}
+        ) : <p className="note">{t(lang, 'recorder.hourlyEmpty')}</p>}
       </section>
     ),
     ledger: (
       <section className="panel">
-        <h2>收支明細（標籤可編輯）</h2>
+        <h2>{t(lang, 'recorder.ledgerTitle')}</h2>
         {cur && cur.events.some((e) => e.type === 'AUEC_CHANGE') ? (
           <table className="data-table ledger-table">
-            <thead><tr><th>時間</th><th>金額</th><th>標籤／任務</th></tr></thead>
+            <thead><tr>
+                <th>{t(lang, 'recorder.timeCol')}</th>
+                <th>{t(lang, 'recorder.amountCol')}</th>
+                <th>{t(lang, 'recorder.labelMissionCol')}</th>
+              </tr></thead>
             <tbody>
               {[...cur.events].reverse().filter((e) => e.type === 'AUEC_CHANGE').slice(0, 60).map((e) => (
                 <tr key={e.id}>
-                  <td className="ledger-time">{new Date(e.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</td>
+                  <td className="ledger-time">{new Date(e.timestamp).toLocaleTimeString(dateLocale, { hour12: false })}</td>
                   <td className={`ledger-amount ${cls(e.auecDelta ?? null)}`}>{signed(e.auecDelta ?? null)}</td>
-                  <td><EventLabelEditor sessionId={cur.id} event={e} /></td>
+                  <td><EventLabelEditor sessionId={cur.id} event={e} lang={lang} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : <p className="note">尚無收支。任務完成後入帳會自動標記任務名；無合約時依情境自動標籤，標籤可下拉選或直接輸入。</p>}
+        ) : <p className="note">{t(lang, 'recorder.ledgerEmpty')}</p>}
       </section>
     ),
     timeline: (
       <section className="panel">
-        <h2>事件時間軸 TIMELINE</h2>
+        <h2>{t(lang, 'recorder.timelineTitle')}</h2>
         <div className="timeline">
           {cur && cur.events.length > 0 ? [...cur.events].reverse().slice(0, 120).map((e) => (
             <div className="ev" key={e.id}>
-              <time>{new Date(e.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+              <time>{new Date(e.timestamp).toLocaleTimeString(dateLocale, { hour12: false })}</time>
               <span className="ev-type">{e.type}</span>
               <span>{e.title}
                 {e.label ? <span className="note"> · [{e.label}]</span> : null}
                 {e.detail ? <span className="note"> · {e.detail}</span> : null}</span>
             </div>
-          )) : <p className="note">{state.settings.simulatorScenario !== null ? '尚無事件。觸發上方模擬事件即可驗收。' : '尚無事件。'}</p>}
+          )) : <p className="note">{state.settings.simulatorScenario !== null
+              ? t(lang, 'recorder.timelineEmptySim')
+              : t(lang, 'recorder.timelineEmpty')}</p>}
         </div>
       </section>
     ),
     history: (
       <section className="panel">
-        <h2>歷史航段 HISTORY</h2>
-        {state.sessions.length === 0 ? <p className="note">尚無歷史航段（「結束並開新場次」封存目前航段；關閉程式只暫停、重開續計）。</p> : (
+        <h2>{t(lang, 'recorder.historyTitle')}</h2>
+        {state.sessions.length === 0
+          ? <p className="note">{t(lang, 'recorder.historyEmpty')}</p> : (
           <div className="history-scroll">
             <table className="data-table history-table">
-              <thead><tr><th>開始</th><th>飛船</th><th>淨收支</th><th>aUEC/hr</th><th>事件</th><th /></tr></thead>
+              <thead><tr>
+                  <th>{t(lang, 'recorder.startCol')}</th>
+                  <th>{t(lang, 'recorder.ship')}</th>
+                  <th>{t(lang, 'recorder.netCol')}</th>
+                  <th>aUEC/hr</th>
+                  <th>{t(lang, 'recorder.eventsCol')}</th>
+                  <th />
+                </tr></thead>
               <tbody>
                 {state.sessions.map((s) => {
                   const expanded = expandedSessionId === s.id;
@@ -360,14 +437,16 @@ export function RecorderView({
                   return (
                     <React.Fragment key={s.id}>
                       <tr>
-                        <td>{new Date(s.startedAt).toLocaleString('zh-TW', { hour12: false })}</td>
+                        <td>{new Date(s.startedAt).toLocaleString(dateLocale, { hour12: false })}</td>
                         <td>{s.shipName ?? '--'}</td>
                         <td className={cls(s.netAuec)}>{signed(s.netAuec)}</td>
                         <td>{fmtAuec(s.auecPerHour)}</td>
                         <td>
                           <button type="button" className="btn history-expand-btn"
                             aria-expanded={expanded}
-                            title={expanded ? '收起事件' : '展開事件'}
+                            title={expanded
+                              ? t(lang, 'recorder.collapseEvents')
+                              : t(lang, 'recorder.expandEvents')}
                             onClick={() => setExpandedSessionId(
                               expanded ? null : s.id,
                             )}>
@@ -375,7 +454,7 @@ export function RecorderView({
                           </button>
                         </td>
                         <td>
-                          <button className="btn" title="刪除此航段"
+                          <button className="btn" title={t(lang, 'recorder.deleteSession')}
                             onClick={() => void window.mfdApi?.deleteSession(s.id)}>
                             <Trash2 size={13} />
                           </button>
@@ -386,7 +465,9 @@ export function RecorderView({
                           <td colSpan={6}>
                             <div className="history-events">
                               {groups.length === 0
-                                ? <span className="note">此航段無事件。</span>
+                                ? <span className="note">
+                                      {t(lang, 'recorder.noEventsInSession')}
+                                    </span>
                                 : groups.map((g, gi) => {
                                   const groupKey = `${s.id}:${gi}:${g.key}`;
                                   const groupOpen = expandedGroups.includes(groupKey);
@@ -394,7 +475,7 @@ export function RecorderView({
                                   return (
                                     <div className="history-event-group" key={groupKey}>
                                       <div className="ev">
-                                        <time>{new Date(head.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+                                        <time>{new Date(head.timestamp).toLocaleTimeString(dateLocale, { hour12: false })}</time>
                                         <span className="ev-type">{head.type}</span>
                                         <span>{head.title}
                                           {head.label ? <span className="note"> · [{head.label}]</span> : null}
@@ -406,7 +487,9 @@ export function RecorderView({
                                           <button type="button"
                                             className="btn history-group-btn"
                                             aria-expanded={groupOpen}
-                                            title={groupOpen ? '收起相同事件' : '展開相同事件'}
+                                            title={groupOpen
+                                              ? t(lang, 'recorder.collapseSameEvents')
+                                              : t(lang, 'recorder.expandSameEvents')}
                                             onClick={() => toggleGroup(groupKey)}>
                                             ×{g.count} {groupOpen ? '▾' : '▸'}
                                           </button>
@@ -414,7 +497,7 @@ export function RecorderView({
                                       </div>
                                       {g.count > 1 && groupOpen && g.events.map((e) => (
                                         <div className="ev history-event-child" key={e.id}>
-                                          <time>{new Date(e.timestamp).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+                                          <time>{new Date(e.timestamp).toLocaleTimeString(dateLocale, { hour12: false })}</time>
                                           <span className="ev-type">{e.type}</span>
                                           <span>{e.title}
                                             {e.label ? <span className="note"> · [{e.label}]</span> : null}
@@ -438,13 +521,19 @@ export function RecorderView({
         )}
         {cur && cur.runs.length > 0 && (
           <>
-            <h2 className="panel-subhead">本航段 Run 紀錄</h2>
+            <h2 className="panel-subhead">{t(lang, 'recorder.runsTitle')}</h2>
             <table className="data-table">
-              <thead><tr><th>名稱</th><th>耗時</th><th>淨收支</th><th>aUEC/hr</th></tr></thead>
+              <thead><tr>
+                <th>{t(lang, 'recorder.nameCol')}</th>
+                <th>{t(lang, 'recorder.durationCol')}</th>
+                <th>{t(lang, 'recorder.netCol')}</th>
+                <th>aUEC/hr</th>
+              </tr></thead>
               <tbody>
                 {cur.runs.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.name}{r.endedAt === null ? '（進行中）' : ''}</td>
+                    <td>{r.name}{r.endedAt === null
+                      ? t(lang, 'recorder.runInProgressSuffix') : ''}</td>
                     <td>{fmtDuration((r.endedAt ?? now) - r.startedAt)}</td>
                     <td className={cls(r.netAuec)}>{signed(r.netAuec)}</td>
                     <td>{fmtAuec(r.auecPerHour)}</td>
@@ -464,7 +553,7 @@ export function RecorderView({
       <GridCanvas ariaLabel="Recorder layout"
         spec={getGridSpec(orientation, 'recorder')}
         items={resolvePageLayout(profiles, orientation, 'recorder')}
-        editMode={editMode} labels={RECORDER_GRID_LABELS}
+        editMode={editMode} labels={recorderGridLabels(lang)}
         onChange={(items) => onUpdateSettings({
           layoutProfiles: withLayoutPage(profiles, orientation, 'recorder', items),
         })}

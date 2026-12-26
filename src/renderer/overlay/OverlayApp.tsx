@@ -6,6 +6,7 @@ import {
   pointerToOverlayQtPct,
 } from '../../shared/overlayQt';
 import { shortenLocationName } from '../../shared/location';
+import { t, uiLangFromState } from '../../shared/i18n';
 
 // 主螢幕遊戲內關鍵警告疊加層：平常全透明，CRITICAL 時上方中央 Wolf MFD 橫幅 + 邊緣光暈。
 // 視窗本身 click-through / focusable false（main/windows.ts），不搶焦點、不注入遊戲。
@@ -149,6 +150,7 @@ export function OverlayApp(props: OverlayAppProps) {
     };
   }, []);
 
+  const lang = uiLangFromState(appState ?? undefined);
   const snap = appState?.snapshot;
   const qt = snap?.ship.quantumTravel;
   const traveling = qt?.state === 'traveling';
@@ -262,7 +264,7 @@ export function OverlayApp(props: OverlayAppProps) {
             <button type="button" className="overlay-qt-done"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => void window.mfdApi?.setOverlayEditMode(false)}>
-              完成
+              {t(lang, 'overlay.done')}
             </button>
           )}
         </div>

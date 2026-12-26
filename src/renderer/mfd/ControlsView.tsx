@@ -14,6 +14,7 @@ import {
 } from '../../shared/actionsCatalog';
 import { ActionButton, toggleStateForAction, toggleStateForSlot } from './ActionButton';
 import { fuzzyMatch } from '../../shared/fuzzySearch';
+import { t, uiLangFromState } from '../../shared/i18n';
 
 // 控制分頁（TASK-010F）：Weapon Settings + Flight Assist + 其他已發現動作。
 // Emotes 在 Suit HUD；Radar Ping 不設按鈕。危險動作長按 2 秒確認。
@@ -33,6 +34,7 @@ export function ControlsView({
   orientation?: OrientationKey;
   onUpdateSettings?: (partial: Partial<AppSettings>) => void;
 }) {
+  const lang = uiLangFromState(state);
   const snap = state.snapshot;
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,7 @@ export function ControlsView({
   const matchCount = weapons.length + flightAssist.length + extra.length;
   const extraByCategory = new Map<string, typeof extra>();
   for (const a of extra) {
-    const key = a.category || '未分類';
+    const key = a.category || t(lang, 'controls.uncategorized');
     extraByCategory.set(key, [...(extraByCategory.get(key) ?? []), a]);
   }
   const enableInput = (action: ResolvedControlSlot['action']) => ({
@@ -105,13 +107,13 @@ export function ControlsView({
     return (
       <ActionButton key={slot.id}
         actionName={action?.actionName ?? slot.id}
-        label={slot.labelZh}
+        label={lang === 'en' ? slot.labelEn : slot.labelZh}
         isActive={toggleStateForSlot(slot.id, snap, action?.actionName)}
         className={`control-btn${unsupported ? ' btn-unsupported' : ''}`}
         disabled={!enabled}
         title={unsupported
-          ? '此船不支援 / 無可用動作'
-          : controlDisabledReason(input) || undefined}
+          ? t(lang, 'controls.unsupportedTitle')
+          : controlDisabledReason(input, lang) || undefined}
         onTrigger={(name, confirmedHoldMs) => action
           && void trigger(name, slot.holdMs, action.holdable, confirmedHoldMs)} />
     );
@@ -120,25 +122,27 @@ export function ControlsView({
   const panels: Record<string, React.ReactNode> = {
     weapons: (
       <section className="panel controls-panel">
-        <h2><Crosshair size={15} /> WEAPON SETTINGS</h2>
+        <h2><Crosshair size={15} /> {t(lang, 'controls.panelWeapons')}</h2>
         <div className="control-grid">{weapons.map(slotButton)}</div>
       </section>
     ),
     assist: (
       <section className="panel controls-panel">
-        <h2><SlidersHorizontal size={15} /> FLIGHT ASSIST</h2>
+        <h2><SlidersHorizontal size={15} /> {t(lang, 'controls.panelAssist')}</h2>
         <div className="control-grid">{flightAssist.map(slotButton)}</div>
       </section>
     ),
     discovered: (
       <section className="panel controls-panel">
-        <h2>OTHER DISCOVERED</h2>
+        <h2>{t(lang, 'controls.panelDiscovered')}</h2>
         {extra.length === 0
           ? (hasQuery ? null : <p className="controls-empty">--</p>)
           : [...extraByCategory.entries()].map(([category, actions]) => (
             <details key={category} className="controls-category"
               open={hasQuery ? true : undefined}>
-              <summary>{category}（{actions.length}）</summary>
+              <summary>{t(lang, 'controls.categoryCount', {
+                category, count: actions.length,
+              })}</summary>
               <div className="control-grid">
                 {actions.map((a) => {
                   const input = enableInput(a);
@@ -160,7 +164,7 @@ export function ControlsView({
                       transitioning={transitioning}
                       className="control-btn"
                       disabled={!enabled}
-                      title={controlDisabledReason(input) || undefined}
+                      title={controlDisabledReason(input, lang) || undefined}
                       onTrigger={(name, confirmedHoldMs) => void trigger(
                         name, undefined, a.holdable, confirmedHoldMs,
                       )} />
@@ -192,28 +196,37 @@ export function ControlsView({
       <div className="controls-toolbar">
         <span className="search-box">
           <input type="text" className="search-input" value={query}
-            placeholder="搜尋控制項目（中/英）..."
-            aria-label="搜尋控制項目"
+            placeholder={t(lang, 'controls.searchPlaceholder')}
+            aria-label={t(lang, 'controls.searchAria')}
             onChange={(e) => setQuery(e.target.value)} />
           {query.length > 0 && (
-            <button type="button" className="search-clear" aria-label="清除搜尋"
+            <button type="button" className="search-clear"
+              aria-label={t(lang, 'controls.clearSearch')}
               onClick={() => setQuery('')}>
               ×
             </button>
           )}
         </span>
         <span className="controls-discovery">
-          已發現 {actionsState.actions.length} 個動作
-          {actionsState.error ? ` · 發現失敗：${actionsState.error}` : ''}
-          {snap.source === 'simulator' ? ' · Simulator 模式停用' : ''}
+          {t(lang, 'controls.discoveredCount', {
+            count: actionsState.actions.length,
+          })}
+          {actionsState.error
+            ? t(lang, 'controls.discoveryFailed', { error: actionsState.error })
+            : ''}
+          {snap.source === 'simulator'
+            ? t(lang, 'controls.simulatorDisabled') : ''}
         </span>
         <button type="button" className="btn" disabled={refreshing}
           onClick={() => void refresh()}>
-          <RefreshCw size={14} /> {refreshing ? '掃描中…' : '重新掃描'}
+          <RefreshCw size={14} /> {refreshing
+            ? t(lang, 'controls.scanning') : t(lang, 'controls.rescan')}
         </button>
       </div>
       {hasQuery && matchCount === 0 && (
-        <p className="search-empty" role="status">找不到符合的控制項目</p>
+        <p className="search-empty" role="status">
+          {t(lang, 'controls.noMatches')}
+        </p>
       )}
       <GridCanvas ariaLabel="Controls layout"
         spec={getGridSpec(orientation, 'controls')}
