@@ -1,0 +1,464 @@
+/* Wolf MFD Upgraded Dark Holo（design-system/MASTER.md） */
+/* Offline bundled fonts (SIL OFL 1.1) — zero external CDN. */
+@font-face { font-family: "Chakra Petch"; src: url("../assets/fonts/chakra-petch-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("../assets/fonts/chakra-petch-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("../assets/fonts/chakra-petch-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/fonts/jetbrains-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/fonts/jetbrains-mono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/fonts/jetbrains-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+:root {
+  --surface-base: #05090f;
+  --surface-panel: #0b131f;
+  --surface-recessed: #070d16;
+  --surface-elevated: #111d2e;
+  --cyan: #38e8ff;
+  --cyan-soft: rgba(56, 232, 255, 0.14);
+  --cyan-line: rgba(56, 232, 255, 0.45);
+  --hairline: rgba(148, 200, 228, 0.15);
+  --hairline-strong: rgba(148, 200, 228, 0.28);
+  --text-primary: #eef7fc;
+  --text-secondary: #98b9d0;
+  --text-dim: #5e7e96;
+  --ok: #3ddc84;
+  --warn: #ffb020;
+  --crit: #ff4242;
+  --cold: #7dd3fc;
+  --cold-crit: #4f9cff;
+  --font-display: "Chakra Petch", "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --font-ui: "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+  /* legacy aliases */
+  --bg: var(--surface-base);
+  --panel: var(--surface-panel);
+  --panel-2: var(--surface-elevated);
+  --white: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--hairline-strong);
+  --amber: var(--warn);
+  --red: var(--crit);
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+body.overlay-body { background: transparent; }
+
+.crit-glow {
+  color: var(--red);
+  text-shadow: 0 0 8px rgba(255, 66, 66, 0.85), 0 0 18px rgba(255, 66, 66, 0.45);
+}
+.crit-cold-glow {
+  color: var(--cold-crit);
+  text-shadow: 0 0 8px rgba(79, 156, 255, 0.85), 0 0 18px rgba(79, 156, 255, 0.45);
+}
+
+.mfd-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1100px 600px at 70% -10%, rgba(56, 232, 255, 0.09), transparent 60%),
+    var(--bg);
+  position: relative;
+}
+.mfd-root::after {
+  content: "";
+  position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(235, 247, 255, 0.014) 0 1px, transparent 1px 4px);
+}
+
+.topbar {
+  -webkit-app-region: drag; /* frameless：頂欄拖曳視窗 */
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(9, 15, 25, 0.92);
+  z-index: 2; flex-wrap: wrap;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-mark {
+  width: 34px; height: 34px; display: block;
+  border-radius: 50%; object-fit: contain;
+  flex-shrink: 0;
+}
+.brand h1 { font-size: 15px; margin: 0; letter-spacing: 0.14em; }
+.brand small { color: var(--muted); letter-spacing: 0.2em; font-size: 10px; }
+.status-chip {
+  padding: 4px 10px; font-size: 12px; color: var(--muted);
+  border: 1px solid var(--line); background: var(--panel);
+}
+.status-chip b { color: var(--white); }
+.status-chip.ok b { color: var(--cyan); }
+.status-chip.warn b { color: var(--amber); }
+.region-chip { border-color: var(--cyan); }
+.region-chip b { color: var(--cyan); letter-spacing: 0.06em; }
+.conn-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  flex: none; align-self: center;
+}
+.conn-dot.ok { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+.conn-dot.warn { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.conn-offline { display: inline-flex; align-items: center; gap: 5px; }
+.location-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  max-width: 180px; overflow: hidden; white-space: nowrap;
+}
+.location-chip b { overflow: hidden; text-overflow: ellipsis; }
+
+.tabs { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.tab-btn, .btn {
+  background: var(--panel); color: var(--muted);
+  border: 1px solid var(--line); 
+  padding: 7px 14px; cursor: pointer; font-size: 13px; letter-spacing: 0.06em;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.tab-btn.active, .btn.primary { color: #04121a; background: var(--cyan); font-weight: 700; }
+.btn:hover, .tab-btn:hover { color: var(--white); }
+.btn.primary:hover, .tab-btn.active:hover { color: #04121a; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.danger { border-color: rgba(255, 59, 48, 0.6); color: var(--red); }
+
+select, input[type="text"], input[type="number"] {
+  background: rgba(7, 11, 18, 0.9); color: var(--white);
+  border: 1px solid var(--line); padding: 6px 8px; font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+input[type="range"] { accent-color: var(--cyan); }
+input[type="checkbox"] { accent-color: var(--cyan); width: 16px; height: 16px; }
+
+.content { flex: 1; overflow: auto; padding: 16px 18px 24px; z-index: 1; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 1100px) {
+  .grid-3 { grid-template-columns: 1fr 1fr; }
+  .grid-3 > .panel:first-child { grid-column: 1 / -1; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .content { padding: 10px 12px 14px; }
+  .panel { padding: 10px 12px; margin-bottom: 0; }
+  .big-num { font-size: 34px; }
+  .shield-face { padding: 6px; }
+  .shield-face .face-val { font-size: 20px; }
+  .bb-btn { padding: 8px 6px; }
+  .value-row { padding: 3px 0; }
+  .bar { margin: 3px 0 7px; }
+  .topbar { padding: 7px 10px; gap: 8px; }
+  .brand small { display: none; }
+  .tab-btn, .btn { padding: 5px 9px; }
+  .panel h2 { margin-bottom: 7px; }
+  .gpws { padding: 6px; }
+  .panel svg { max-height: 92px; width: auto; }
+}
+@media (max-width: 560px) {
+  .grid-3 { grid-template-columns: 1fr; }
+  .grid-3 > .panel:first-child { grid-column: auto; }
+}
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line);
+  padding: 14px 16px; margin-bottom: 14px;
+}
+.panel h2 {
+  margin: 0 0 12px; font-size: 12px; letter-spacing: 0.24em; color: var(--cyan);
+  display: flex; align-items: center; gap: 8px; font-weight: 700;
+}
+.big-num { font-size: 44px; font-weight: 700; line-height: 1; color: var(--white); }
+.big-num small { font-size: 15px; color: var(--muted); }
+.label { color: var(--muted); font-size: 11px; letter-spacing: 0.18em; }
+.value-row { display: flex; justify-content: space-between; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--hairline); }
+.value-row:last-child { border-bottom: none; }
+
+.bar { height: 10px; background: rgba(56, 232, 255, 0.12); overflow: hidden; margin: 4px 0 10px; }
+.bar > div { height: 100%; background: var(--cyan); transition: width 0.25s linear; }
+.bar.warn > div { background: var(--amber); }
+.bar.crit > div { background: var(--red); }
+
+.heading-tape { position: relative; height: 46px; overflow: hidden; border: 1px solid var(--line); background: rgba(7, 11, 18, 0.7); }
+.heading-tape .ticks { position: absolute; left: 50%; top: 0; height: 100%; white-space: nowrap; transition: transform 0.2s linear; }
+.heading-tape .tick { display: inline-block; width: 60px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 4px; }
+.heading-tape .tick b { display: block; color: var(--white); font-size: 13px; }
+.heading-tape .caret {
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+  color: var(--amber); font-size: 14px; line-height: 1;
+}
+
+.gpws { text-align: center; padding: 10px; border: 1px solid var(--line); letter-spacing: 0.2em; font-weight: 700; }
+.gpws.ok { color: var(--cyan); }
+.gpws.caution { color: #0a0f16; background: var(--amber); }
+.gpws.critical { color: #fff; background: var(--red); animation: pulse 0.7s infinite alternate; }
+@keyframes pulse { from { filter: brightness(0.8); } to { filter: brightness(1.25); } }
+
+.shield-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.shield-face { border: 1px solid var(--line); padding: 10px; text-align: center; background: rgba(7, 11, 18, 0.55); }
+.shield-face .face-label { color: var(--muted); letter-spacing: 0.3em; font-size: 11px; }
+.shield-face .face-val { font-size: 26px; font-weight: 700; }
+
+.button-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bb-btn {
+  padding: 12px 8px; text-align: center; border: 1px solid var(--line);
+  background: rgba(7, 11, 18, 0.6); color: var(--muted); 
+  font-size: 12px; letter-spacing: 0.08em;
+}
+.bb-btn.on { color: var(--cyan); border-color: var(--cyan); }
+.bb-btn .bb-state { display: block; font-size: 15px; font-weight: 700; color: var(--white); margin-top: 3px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 8px; border-bottom: 1px solid rgba(56, 232, 255, 0.12); text-align: left; }
+th { color: var(--muted); font-size: 11px; letter-spacing: 0.14em; }
+
+.timeline { max-height: 340px; overflow: auto; font-size: 13px; }
+.timeline .ev { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px dashed rgba(56, 232, 255, 0.1); }
+.timeline .ev time { color: var(--muted); flex: 0 0 74px; }
+.ev-type { flex: 0 0 108px; color: var(--cyan); font-size: 11px; letter-spacing: 0.08em; padding-top: 2px; }
+.pos { color: var(--cyan); } .neg { color: var(--amber); }
+
+.setting-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed rgba(56, 232, 255, 0.1); flex-wrap: wrap; }
+.setting-row label { flex: 1 1 240px; }
+.setting-row small { color: var(--muted); display: block; }
+.cue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 18px; }
+.note { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.note code, code.inline { color: var(--cyan); background: rgba(56, 232, 255, 0.08); padding: 1px 5px; }
+pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); padding: 12px; overflow: auto; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+
+.heart-wave { width: 100%; height: 54px; display: block; }
+
+.sim-tag { color: #0a0f16; background: var(--amber); font-size: 10px; font-weight: 800; padding: 2px 6px; letter-spacing: 0.14em; }
+
+/* Ship MFD / Suit HUD 一屏模式（v0.1.8）：768×1336 直向副螢幕填滿高度、不捲動；
+   Recorder / Settings 維持 .content 可捲動。尺寸以 vh/clamp 隨高度縮放，矮視窗另有壓縮斷點。 */
+.content { min-height: 0; }
+.content-fit { overflow: hidden; padding: 12px; }
+.fit-page { height: 100%; min-height: 0; overflow: hidden; line-height: 1.4; }
+.fit-page .panel > * { flex-shrink: 0; }
+.fit-page .panel {
+  margin-bottom: 0; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between;
+  gap: clamp(5px, 0.8vh, 11px); padding: clamp(12px, 1.5vh, 18px) clamp(14px, 2.2vw, 22px);
+}
+.fit-page .panel h2 { margin: 0; font-size: clamp(13px, 1.35vh, 17px); }
+.fit-page .label { font-size: clamp(11px, 1.1vh, 14px); }
+.fit-page .value-row { line-height: 1.3; padding: clamp(3px, 0.45vh, 6px) 0; font-size: clamp(14px, 1.3vh, 17px); }
+.fit-page .note { font-size: clamp(12px, 1.15vh, 15px); line-height: 1.55; margin: 0; }
+.fit-page .bar { height: clamp(8px, 0.9vh, 12px); margin: clamp(3px, 0.45vh, 6px) 0 clamp(5px, 0.7vh, 9px); }
+.fit-mt, .fit-mt-lg, .fit-mb { margin: 0; }
+/* TASK-008C：compact topbar 全分頁統一（原 .fit-mode 限定，現無條件套用；
+   .btn/.tab-btn 限定 .topbar 內，不縮小 .content 按鈕） */
+.topbar { padding: 7px 11px; gap: 6px; }
+.brand small { display: none; }
+.topbar .tab-btn, .topbar .btn { padding: 5px 10px; font-size: 13px; }
+
+/* Ship：飛行全寬約 52%，下排護盾/座艙並排約 48% */
+.grid-3.ship-fit {
+  grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: clamp(8px, 1.1vh, 14px);
+}
+.ship-fit .panel { gap: clamp(4px, 0.5vh, 7px); padding-top: clamp(11px, 1.25vh, 15px); padding-bottom: clamp(11px, 1.25vh, 15px); }
+.ship-fit .value-row { font-size: clamp(14px, 1.15vh, 15.5px); padding: clamp(2px, 0.3vh, 4px) 0; }
+.ship-fit .heading-tape { height: clamp(46px, 4.5vh, 57px); }
+.ship-fit .heading-tape .tick { font-size: 13px; padding-top: 8px; }
+.ship-fit .heading-tape .tick b { font-size: 16px; }
+.ship-fit .big-num { font-size: clamp(52px, 6vh, 76px); } /* v0.1.27 移除航向後放大雷達高度 */
+.ship-fit .big-num small { font-size: clamp(15px, 2vh, 22px); }
+.ship-fit .gpws { padding: clamp(8px, 1vh, 12px); font-size: clamp(15px, 1.65vh, 21px); }
+.ship-fit .flight-panel .note { font-size: 13px; line-height: 1.35; }
+.ship-fit .shield-grid { gap: clamp(6px, 0.7vh, 10px); }
+.ship-fit .shield-face { padding: clamp(4px, 0.4vh, 6px); }
+.ship-fit .shield-face .face-label { font-size: clamp(10px, 0.95vh, 12.5px); }
+.ship-fit .shield-face .face-val { font-size: clamp(21px, 2vh, 26px); line-height: 1.15; }
+.ship-fit .button-box { gap: clamp(8px, 1vh, 14px); }
+.ship-fit .bb-btn { padding: clamp(8px, 1.05vh, 13px) 8px; line-height: 1.3; font-size: clamp(12px, 1.2vh, 15px); }
+.ship-fit .bb-btn .bb-state { font-size: clamp(16px, 1.8vh, 23px); margin-top: 4px; }
+
+.ship-fit .shield-panel { gap: clamp(3px, 0.4vh, 6px); }
+.ship-fit .shield-panel .value-row { font-size: clamp(13px, 1.02vh, 13.5px); padding: clamp(0.5px, 0.12vh, 1.5px) 0; }
+.ship-fit .shield-panel .bar { height: clamp(7px, 0.6vh, 8px); margin: 1px 0 3px; }
+.ship-fit .shield-panel > .label { font-size: 13px; letter-spacing: 0.05em; }
+.ship-fit .cockpit-panel .value-row { font-size: clamp(14px, 1.15vh, 15.5px); padding: clamp(3px, 0.4vh, 5px) 0; }
+
+/* Suit：單欄上下，生理約 60%、環境約 40% */
+.grid-2.suit-fit {
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(8px, 1.1vh, 14px);
+}
+.suit-fit .big-num { font-size: clamp(46px, 5.8vh, 74px); }
+.suit-fit .big-num small { font-size: clamp(16px, 2.1vh, 24px); }
+.suit-fit .heart-wave { height: clamp(60px, 8vh, 104px); flex: 0 1 auto; min-height: 0; }
+.suit-fit .vitals-panel > div { min-height: 0; }
+.suit-fit .env-panel .value-row b { font-size: clamp(17px, 2vh, 25px); }
+
+@media (max-width: 1100px) {
+  .grid-3.ship-fit { grid-template-columns: 1fr 1fr; }
+  .fit-page .label { letter-spacing: 0.1em; }
+}
+@media (min-width: 1101px) {
+  .grid-3.ship-fit { grid-template-rows: minmax(0, 1fr); }
+  .grid-2.suit-fit { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); }
+}
+
+/* 中等高度：收斂放大尺寸，仍填滿 */
+@media (max-height: 1150px) {
+  .content-fit { padding: 9px; }
+  .fit-page .panel { padding: 10px 13px; gap: 5px; }
+  .fit-page .value-row { padding: 3px 0; font-size: 14px; }
+  .fit-page .note { font-size: 12px; line-height: 1.45; }
+  .fit-page .bar { height: 8px; margin: 3px 0 6px; }
+  .ship-fit .heading-tape { height: 46px; }
+  .ship-fit .big-num { font-size: 38px; }
+  .ship-fit .gpws { padding: 8px; font-size: 16px; }
+  .ship-fit .shield-face { padding: 6px; }
+  .ship-fit .shield-face .face-val { font-size: 22px; }
+  .ship-fit .bb-btn { padding: 9px 6px; }
+  .ship-fit .bb-btn .bb-state { font-size: 16px; }
+  .suit-fit .big-num { font-size: 42px; }
+  .suit-fit .heart-wave { height: 56px; }
+  .suit-fit .env-panel .value-row b { font-size: 18px; }
+}
+
+/* 矮視窗（約 900px）：壓縮但不溢出、不捲動 */
+@media (max-height: 950px) {
+  .topbar { padding: 5px 8px; gap: 5px; }
+  .brand-mark { width: 26px; height: 26px; }
+  .brand h1 { font-size: 12px; }
+  .topbar .status-chip { padding: 2px 6px; font-size: 11px; }
+  .topbar select { padding: 2px 5px; font-size: 12px; }
+  .topbar .tab-btn, .topbar .btn { padding: 4px 8px; font-size: 12px; }
+  .content-fit { padding: 7px; }
+  .grid-3.ship-fit { grid-template-rows: minmax(0, 0.96fr) minmax(0, 1.04fr); gap: 7px; }
+  .grid-2.suit-fit { gap: 7px; }
+  .fit-page .panel { padding: 7px 10px; gap: 3px; }
+  .fit-page .panel h2 { font-size: 12px; }
+  .fit-page .label { font-size: 10px; }
+  .fit-page .value-row { padding: 1px 0; font-size: 12px; }
+  .fit-page .note { font-size: 11px; line-height: 1.35; }
+  .fit-page .bar { height: 6px; margin: 2px 0 4px; }
+  .ship-fit .heading-tape { height: 36px; }
+  .ship-fit .heading-tape .tick { font-size: 11px; padding-top: 2px; }
+  .ship-fit .heading-tape .tick b { font-size: 12px; }
+  .ship-fit .big-num { font-size: 27px; }
+  .ship-fit .gpws { padding: 5px; font-size: 14px; }
+  .ship-fit .shield-grid { gap: 5px; }
+  .ship-fit .shield-face { padding: 3px; }
+  .ship-fit .shield-face .face-val { font-size: 17px; }
+  .ship-fit .button-box { gap: 5px; }
+  .ship-fit .bb-btn { padding: 5px 4px; font-size: 11px; }
+  .ship-fit .bb-btn .bb-state { font-size: 14px; margin-top: 1px; }
+  .ship-fit .shield-panel .value-row { font-size: 11px; padding: 0; }
+  .ship-fit .shield-panel .bar { height: 5px; margin: 1px 0 3px; }
+  .ship-fit .shield-face .face-label { font-size: 9px; }
+  .ship-fit .shield-face .face-val { font-size: 15px; }
+  .suit-fit .big-num { font-size: 31px; }
+  .suit-fit .heart-wave { height: 34px; }
+  .suit-fit .env-panel .value-row b { font-size: 15px; }
+}
+
+/* 主螢幕疊加層 */
+.overlay-root { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; background: transparent; }
+.overlay-vignette {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; transition: opacity 0.3s;
+  box-shadow: inset 0 0 140px 40px rgba(255, 59, 48, 0.45);
+}
+.overlay-vignette.show { opacity: 1; visibility: visible; animation: vignettePulse 1s infinite alternate; }
+@keyframes vignettePulse { from { opacity: 0.55; } to { opacity: 1; } }
+.overlay-banner {
+  position: absolute; top: 6%; left: 50%; transform: translate(-50%, -16px);
+  min-width: 420px; max-width: 80vw; text-align: center;
+  background: rgba(20, 8, 10, 0.88); border: 1px solid var(--red);
+  padding: 16px 34px;
+  opacity: 0; visibility: hidden; transition: opacity 0.25s, transform 0.25s;
+}
+.overlay-banner.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.overlay-banner .banner-title { font-size: 34px; font-weight: 800; letter-spacing: 0.18em; color: #fff; }
+.overlay-banner .banner-detail { color: var(--amber); margin-top: 4px; font-size: 15px; letter-spacing: 0.08em; }
+.overlay-banner .banner-brand { color: var(--muted); font-size: 10px; letter-spacing: 0.34em; margin-bottom: 4px; }
+.overlay-touchdown {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  padding: 6px 18px; border-radius: 999px;
+  background: rgba(8, 18, 24, 0.82); border: 1px solid var(--cyan);
+  color: var(--cyan); font-size: 16px; font-weight: 700; letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* 第一期估算列（v0.1.17）：取代 SIM 姿態圖空間，四格常駐 */
+.estimate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 0.8vh, 10px); width: 100%; }
+.estimate-cell {
+  border: 1px solid var(--line); 
+  background: rgba(56, 232, 255, 0.05);
+  padding: clamp(6px, 0.8vh, 10px) clamp(8px, 1vw, 12px);
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.estimate-cell b { font-size: clamp(19px, 2.1vh, 27px); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.estimate-cell small { color: var(--muted); font-size: clamp(11px, 1.05vh, 13px); font-variant-numeric: tabular-nums; }
+.ship-fit .flight-panel .estimate-grid { flex: 0 0 auto; }
+
+/* v0.1.18：Ship MFD 移除 PILOT 面板後，座艙按鈕格填滿剩餘高度 */
+.ship-fit .cockpit-panel .button-box { flex: 1 1 auto; grid-auto-rows: 1fr; }
+.ship-fit .cockpit-panel .bb-btn { display: grid; place-content: center; }
+
+/* v0.1.20：子系統移入座艙狀態面板；護盾面板釋出空間，列高/條高放寬（字體不縮） */
+.ship-fit .cockpit-panel .subsystem-list { flex: 0 0 auto; }
+@media (min-height: 951px) {
+  .ship-fit .shield-panel .value-row { font-size: clamp(14px, 1.15vh, 15.5px); padding: clamp(2px, 0.3vh, 4px) 0; }
+  .ship-fit .shield-panel .bar { height: clamp(8px, 0.9vh, 12px); margin: clamp(3px, 0.45vh, 6px) 0 clamp(5px, 0.7vh, 9px); }
+}
+
+/* v0.1.24：子系統九列改兩欄緊湊排列，768×1336 一屏完整、aUEC 可見不捲動 */
+.ship-fit .cockpit-panel .button-box { flex: 1 1 auto; min-height: 0; }
+.ship-fit .cockpit-panel .bb-btn { min-height: 0; }
+.ship-fit .cockpit-panel .subsystem-list {
+  display: grid; grid-template-columns: 1fr 1fr;
+  column-gap: clamp(10px, 1.6vw, 18px); row-gap: 0;
+}
+.ship-fit .cockpit-panel .subsystem-list > .label,
+.ship-fit .cockpit-panel .subsystem-list > .note { grid-column: 1 / -1; }
+.ship-fit .cockpit-panel .subsystem-row {
+  font-size: clamp(12px, 1.02vh, 13.5px); padding: clamp(1px, 0.18vh, 2.5px) 0;
+  line-height: 1.25; min-width: 0;
+}
+.ship-fit .cockpit-panel .subsystem-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-na-note { color: var(--muted); font-size: 10px; letter-spacing: 0.04em; white-space: nowrap; }
+.ship-fit .bb-btn .live-na-note { display: block; margin-top: 2px; }
+
+.app-version{display:inline-block;margin-left:8px;padding:2px 8px;border:1px solid var(--cyan);color:var(--cyan);font-size:13px;font-weight:700;letter-spacing:.08em;vertical-align:middle;white-space:nowrap}
+
+/* v0.1.26：4.10.3 不支援欄位醒目標示 */
+.unsupported-badge{display:inline-block;padding:1px 7px;border:1px solid var(--amber);color:var(--amber);font-size:11px;font-weight:700;letter-spacing:.06em;white-space:nowrap;vertical-align:middle}
+.unsupported-cell{opacity:.75;filter:saturate(.35);background-image:repeating-linear-gradient(45deg,transparent 0 10px,rgba(255,159,28,.07) 10px 20px)}
+
+.ship-fit .estimate-cell b { font-size: clamp(20px, 2.4vh, 30px); }
+.ship-fit .flight-panel .value-row { font-size: clamp(16px, 1.5vh, 19px); }
+
+/* frameless 視窗控制（v0.1.29） */
+.topbar button, .topbar select, .topbar input, .topbar label { -webkit-app-region: no-drag; }
+.window-controls { display: inline-flex; gap: 4px; margin-left: auto; }
+.win-btn { background: var(--panel); color: var(--muted); border: 1px solid var(--line); width: 34px; height: 28px; display: grid; place-items: center; cursor: pointer; }
+.win-btn:hover { color: var(--white); }
+.win-close:hover { background: var(--red); color: #fff; }
+.tabs { margin-left: 0; }
+
+/* v0.1.30：視窗按鈕固定最右上角（absolute，不隨 topbar 換行）；版號徽章不被 .brand small 隱藏規則吞掉 */
+.mfd-root .topbar { position: relative; padding-right: 124px; }
+.window-controls { position: absolute; top: 6px; right: 8px; margin: 0; z-index: 10; }
+.brand h1 .app-version { display: inline-block; }
+
+/* 網站分頁（連結按鈕＋摘要小卡，不嵌入 web） */
+.website-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.website-summary { margin-bottom: 10px; }
+.website-summary-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* v0.1.48：收入卡（置於網站卡上方）+ 橋接面板摺疊標頭 */
+.income-card { margin-bottom: 10px; }
+.income-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.income-tile { border: 1px solid var(--line); background: rgba(7, 11, 18, 0.55); padding: 10px 12px; min-width: 0; }
+.income-value { font-size: 28px; font-weight: 700; line-height: 1.15; color: var(--white); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.income-value small { font-size: 12px; color: var(--muted); }
+.income-tile .note { overflow-wrap: anywhere; }
+.bridge-panel-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bridge-panel-head h2 { margin: 0; flex: 1 1 auto; }
+@media (max-width: 560px) { .income-grid { grid-template-columns: 1fr; } }
+
+

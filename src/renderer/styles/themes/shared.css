@@ -1,0 +1,229 @@
+/* =====================================================================
+   UN-SLOP MULTI-THEME DESIGN SYSTEM
+   Single registry: src/shared/themes.ts
+   Default: instrument (Braun / Leica)
+   Options: pitwall (Motorsport), tactical (Field Manual), daylight (Light)
+   Note: Overlay (.overlay-body / .overlay-qt) stays independent.
+   ===================================================================== */
+
+/* Shared theme tokens & slop removal across all 4 themes */
+:root[data-theme],
+.mfd-root[data-theme] {
+  --radius-panel: 6px;
+  --radius-ctrl: 5px;
+  --accent-ink: #ffffff;
+  --ecg-grid: rgba(255, 255, 255, 0.05);
+  --ecg-nominal: var(--ok);
+  --ecg-dot: #ffffff;
+  --tooltip-bg: rgba(20, 22, 27, 0.96);
+  --tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --backdrop-bg: rgba(7, 9, 12, 0.62);
+  --hatch-stripe: rgba(160, 175, 195, 0.22);
+  --burn-arc: rgba(226, 230, 236, 0.24);
+  --meter-tip: #ffffff;
+  --meter-tip-border: #0a0c10;
+  --qt-marker: #f5f5f2;
+  --crit-soft: rgba(229, 72, 77, 0.14);
+  --crit-glow-shadow: rgba(229, 72, 77, 0.45);
+}
+
+/* Strip CRT scanline, radial cyan wash, and L-bracket corner reticles */
+.mfd-root[data-theme] {
+  background: var(--surface-base);
+  color: var(--text-primary);
+}
+.mfd-root[data-theme]::after {
+  display: none;
+}
+.mfd-root[data-theme] .panel {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+}
+.mfd-root[data-theme] .panel::before,
+.mfd-root[data-theme] .panel::after,
+.mfd-root[data-theme] .onboarding-card::before,
+.mfd-root[data-theme] .onboarding-card::after {
+  display: none;
+}
+.mfd-root[data-theme] .panel h2 {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.mfd-root[data-theme] .big-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.mfd-root[data-theme] .label {
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+.mfd-root[data-theme] .topbar {
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.mfd-root[data-theme] .status-chip {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+  color: var(--text-secondary);
+}
+.mfd-root[data-theme] .status-chip b {
+  color: var(--text-primary);
+}
+.mfd-root[data-theme] .tab-btn,
+.mfd-root[data-theme] .btn,
+.mfd-root[data-theme] .cockpit-mode-btn {
+  background: var(--surface-recessed);
+  color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.mfd-root[data-theme] .tab-btn:hover,
+.mfd-root[data-theme] .btn:hover:not(:disabled) {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--hairline-strong);
+}
+.mfd-root[data-theme] .tab-btn.active,
+.mfd-root[data-theme] .btn.primary {
+  background: var(--cyan);
+  color: var(--accent-ink);
+  border-color: var(--cyan);
+  font-weight: 700;
+}
+.mfd-root[data-theme] .tab-btn.active:hover,
+.mfd-root[data-theme] .btn.primary:hover {
+  color: var(--accent-ink);
+}
+.mfd-root[data-theme] select,
+.mfd-root[data-theme] input[type="text"],
+.mfd-root[data-theme] input[type="number"],
+.mfd-root[data-theme] .search-input {
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .setting-row,
+.mfd-root[data-theme] .timeline .ev,
+.mfd-root[data-theme] .history-events .ev,
+.mfd-root[data-theme] th,
+.mfd-root[data-theme] td {
+  border-bottom: 1px solid var(--hairline);
+}
+.mfd-root[data-theme] .bar {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .shield-face,
+.mfd-root[data-theme] .heading-tape,
+.mfd-root[data-theme] pre.guide {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .mfd-tooltip {
+  background: var(--tooltip-bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  box-shadow: var(--tooltip-shadow);
+  color: var(--text-primary);
+}
+.mfd-root[data-theme] .onboarding-overlay {
+  background: var(--backdrop-bg);
+}
+.mfd-root[data-theme] .onboarding-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--tooltip-shadow);
+}
+.mfd-root[data-theme] .updater-popup {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  box-shadow: var(--tooltip-shadow);
+}
+.mfd-root[data-theme] .btn-unsupported:disabled,
+.mfd-root[data-theme] button.bb-btn.btn-unsupported:disabled {
+  background-color: var(--surface-recessed);
+  background-image: repeating-linear-gradient(
+    -45deg, transparent 0 5px, var(--hatch-stripe) 5px 8px
+  );
+}
+/* Phase 3: eliminate hardcoded cyan leaks & sharpen telemetry/alert scannability */
+.mfd-root[data-theme] .circle-dial-burn-arc {
+  stroke: var(--burn-arc);
+}
+.mfd-root[data-theme] .meter-tip {
+  stroke: var(--meter-tip);
+}
+.mfd-root[data-theme] .meter-tip-border,
+.mfd-root[data-theme] .circle-dial-marker-border {
+  stroke: var(--meter-tip-border);
+}
+.mfd-root[data-theme] .circle-dial-marker {
+  stroke: var(--qt-marker);
+}
+.mfd-root[data-theme] .panel-spotlight-active {
+  border-color: var(--cyan-line);
+  box-shadow: 0 0 0 1px var(--cyan-soft), 0 4px 18px var(--cyan-soft);
+}
+.mfd-root[data-theme] .panel-spotlight-dim {
+  opacity: 0.48;
+}
+.mfd-root[data-theme] .onboarding-highlight {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--cyan-soft);
+}
+.mfd-root[data-theme] .crit-glow {
+  color: var(--crit);
+  text-shadow: 0 0 10px var(--crit-glow-shadow);
+}
+.mfd-root[data-theme] .gpws {
+  border-radius: var(--radius-ctrl);
+  letter-spacing: 0.14em;
+}
+.mfd-root[data-theme] .crimestat-chip {
+  background: var(--crit-soft);
+  border-color: var(--crit);
+  border-radius: var(--radius-ctrl);
+}
+.mfd-root[data-theme] .shield-face.face-weakest {
+  border-color: var(--warn);
+}
+.mfd-root[data-theme] .note code,
+.mfd-root[data-theme] code.inline {
+  color: var(--text-primary);
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+}
+.mfd-root[data-theme] .data-table tbody tr:hover,
+.mfd-root[data-theme] .recorder-page .timeline .ev:hover {
+  background: var(--cyan-soft);
+}
+.mfd-root[data-theme] .debug-telemetry-row {
+  border-bottom-style: solid;
+}
+/* Narrow window (e.g. 480x540): keep row-1 clear of window controls,
+   while pulling row-2 right cluster (標記) and row-3 tabs flush-right. */
+@media (max-width: 560px) {
+  .mfd-root[data-theme] .topbar-right-cluster {
+    margin-right: -113px;
+  }
+  .mfd-root[data-theme] .topbar .tabs {
+    flex: 0 0 calc(100% + 113px);
+    max-width: none;
+    margin-right: -113px;
+  }
+}
+

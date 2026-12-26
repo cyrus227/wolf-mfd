@@ -21,7 +21,7 @@ Read during **design, planning, and code review** (not preloaded during routine 
 Check these cross-file invariants on every UI review (theme tokens and meter geometry live in `DESIGN.md`):
 
 - **Settings Panel Count**: `SettingsView` maintains exactly **7 collapsible `.panel` sections** (`debug`, `theme`, `voice`, `thresholds`, `shipData`, `window`, `connection`) plus `<footer className="settings-disclaimer">`. Mini MFD theme previews use `.theme-preview-card`, never `.panel`.
-- **CSS Media-Block Ordering (`src/renderer/styles/wolf.css`)**:
+- **CSS Media-Block Ordering (`src/renderer/styles/`)**: `wolf.css` is a pure `@import` manifest importing `base.css`, `components.css`, `layout.css`, and `themes/*.css` (`shared`, per-theme, `meters`, `preview`) in strict cascade order; never add inline rules to the manifest or reorder its imports.
   - Keep `.label-combobox-menu` and `.ledger-table` strictly **before** the final `@media (max-width: 639px)` block (`tests/task010s4b.test.ts`).
   - Preserve the legacy `@media (max-width: 560px)` rules tested by `tests/task010s4.test.ts`; place theme-layer narrow overrides inside `.mfd-root[data-theme]`.
 - **Nested Theme Preview Isolation**: When adding a theme or changing `.bar` / `.circle-dial` / `.bb-btn` rules, verify the `(0,3,0)` preview isolation block documented in `DESIGN.md` stays in sync so outer themes never bleed into the Settings preview.

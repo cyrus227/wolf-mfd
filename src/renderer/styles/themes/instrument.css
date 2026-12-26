@@ -1,0 +1,78 @@
+/* ---------------------------------------------------------------------
+   THEME 1 (DEFAULT): INSTRUMENT — 德系精密儀器 (Braun / Leica)
+   --------------------------------------------------------------------- */
+:root[data-theme="instrument"],
+.mfd-root[data-theme="instrument"] {
+  --surface-base: #111214;
+  --surface-panel: #181a1e;
+  --surface-recessed: #121417;
+  --surface-elevated: #22252b;
+  --cyan: #e2e6ec;
+  --cyan-soft: rgba(226, 230, 236, 0.12);
+  --cyan-line: rgba(226, 230, 236, 0.42);
+  --accent-ink: #111214;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f2;
+  --text-secondary: #92969f;
+  --text-dim: #5c6069;
+  --ok: #30a46c;
+  --warn: #f5a524;
+  --crit: #e5484d;
+  --cold: #60a5fa;
+  --cold-crit: #3b82f6;
+  --radius-panel: 6px;
+  --radius-ctrl: 5px;
+  --ecg-grid: rgba(255, 255, 255, 0.05);
+  --ecg-nominal: #30a46c;
+  --ecg-dot: #ffffff;
+}
+.mfd-root[data-theme="instrument"] .panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.mfd-root[data-theme="instrument"] .conn-dot.ok {
+  background: var(--ok);
+  box-shadow: 0 0 6px var(--ok);
+}
+.mfd-root[data-theme="instrument"] .status-chip.ok b,
+.mfd-root[data-theme="instrument"] .gpws.ok,
+.mfd-root[data-theme="instrument"] .pos {
+  color: var(--ok);
+}
+.mfd-root[data-theme="instrument"] .tab-btn.active {
+  background: #f5f5f2;
+  color: #111214;
+  border-color: #f5f5f2;
+}
+.mfd-root[data-theme="instrument"] .tab-btn.active:hover {
+  color: #111214;
+}
+.mfd-root[data-theme="instrument"] .bb-btn,
+.mfd-root[data-theme="instrument"] .control-btn {
+  background: linear-gradient(180deg, #23262c 0%, #1a1d22 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 3px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+}
+.mfd-root[data-theme="instrument"] .bb-btn:hover:not(:disabled),
+.mfd-root[data-theme="instrument"] .control-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2a2e36 0%, #20232a 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.mfd-root[data-theme="instrument"] .action-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.mfd-root[data-theme="instrument"] .bar {
+  height: 6px;
+  border-radius: 999px;
+}
+.mfd-root[data-theme="instrument"] .bar > div {
+  background: var(--cyan);
+  border-radius: 999px;
+}
+.mfd-root[data-theme="instrument"] .bar.warn > div { background: var(--warn); }
+.mfd-root[data-theme="instrument"] .bar.crit > div { background: var(--crit); }
+
