@@ -162,21 +162,21 @@
 }
 .control-btn .action-btn-main { justify-content: flex-start; }
 .control-btn .action-btn-label { font-size: 14px; font-weight: 700; white-space: normal; }
-.action-dangerous { border-color: rgba(255, 66, 66, 0.55); }
+.action-dangerous { border-color: color-mix(in srgb, var(--crit) 55%, transparent); }
 .action-hold-hint {
-  flex: none; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+  flex: none; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
   letter-spacing: 0.08em; color: var(--crit);
-  border: 1px solid rgba(255, 66, 66, 0.55); border-radius: 2px; padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--crit) 55%, transparent); border-radius: 2px; padding: 0 4px;
 }
 .action-hold-fill {
   position: absolute; inset: 0; z-index: 0;
-  background: rgba(255, 66, 66, 0.28);
+  background: color-mix(in srgb, var(--crit) 28%, transparent);
   transform-origin: left center; transform: scaleX(0);
   pointer-events: none;
 }
 .action-holding { border-color: var(--crit); color: var(--text-primary); }
 @keyframes actionFlash {
-  0% { background: rgba(56, 232, 255, 0.5); border-color: var(--cyan); color: var(--text-primary); }
+  0% { background: color-mix(in srgb, var(--cyan) 45%, transparent); border-color: var(--cyan); color: var(--text-primary); }
   100% { background: var(--surface-recessed); }
 }
 .action-flash { animation: actionFlash 1s ease-out; }
@@ -654,7 +654,7 @@ button.bb-btn:disabled { opacity: 0.72; }
   border: 1px solid var(--cyan); background: var(--cyan-soft);
 }
 .grid-preview-invalid {
-  border: 1px solid var(--crit); background: rgba(255, 66, 66, 0.14);
+  border: 1px solid var(--crit); background: color-mix(in srgb, var(--crit) 14%, transparent);
 }
 
 /* Per-item edit chrome: grip (top-left), hide (top-right), resize (SE). */
@@ -956,7 +956,7 @@ button.bb-btn:disabled { opacity: 0.72; }
 .tabs-right { margin-left: auto; }
 .topbar-auec {
   font-family: var(--font-mono); font-size: 12px; font-weight: 700;
-  letter-spacing: 0.04em; color: var(--amber, var(--cyan));
+  letter-spacing: 0.04em; color: var(--text-primary);
   white-space: nowrap; padding-left: 6px;
 }
 /* Unified MFD-themed custom hover tooltip (MfdTooltipLayer). */
@@ -1020,17 +1020,19 @@ button.bb-btn:disabled { opacity: 0.72; }
 }
 /* Controls RPC error feedback pill (latest non-OK result). */
 .controls-error-pill {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   max-width: 100%;
-  padding: 3px 9px;
+  padding: 4px 8px 4px 10px;
   border: 1px solid var(--warn);
   color: var(--warn);
-  background: rgba(255, 176, 32, 0.08);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
   font-family: var(--font-mono);
   font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
   .server-status-dot, .controls-error-pill {
@@ -1269,7 +1271,7 @@ button.bb-btn.btn-unsupported:disabled,
    renders crisp above the dimmed, non-clickable backdrop. */
 .mfd-root.onboarding-active .content { z-index: auto; }
 .mfd-root.onboarding-active .onboarding-highlight {
-  position: relative; z-index: 1001; pointer-events: none;
+  position: relative; z-index: 1001;
 }
 
 /* ===== TASK-010S4 onboarding / topbar / recorder polish ===== */

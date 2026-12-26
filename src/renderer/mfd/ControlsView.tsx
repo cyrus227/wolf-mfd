@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Crosshair, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Crosshair, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import {
   AppSettings, AppState, EMPTY_ACTIONS_STATE,
 } from '../../shared/types';
@@ -14,7 +14,27 @@ import {
 } from '../../shared/actionsCatalog';
 import { ActionButton, toggleStateForAction, toggleStateForSlot } from './ActionButton';
 import { fuzzyMatch } from '../../shared/fuzzySearch';
-import { t, uiLangFromState } from '../../shared/i18n';
+import { UiLanguage, t, uiLangFromState } from '../../shared/i18n';
+
+function friendlyControlError(
+  status: string,
+  message: string | undefined,
+  lang: UiLanguage,
+): string {
+  const code = `${status} ${message ?? ''}`.toUpperCase();
+  if (/DISABLED|NOT_ENABLED/.test(code)) return t(lang, 'controls.errDisabled');
+  if (/NOT_CONNECTED|DISCONNECTED|UNAVAILABLE.*CONN|NO_GRPC/.test(code)) {
+    return t(lang, 'controls.errNotConnected');
+  }
+  if (/MENU|LOADING|BLOCKED/.test(code)) return t(lang, 'controls.errMenuBlocked');
+  if (/HOLD|CONFIRM/.test(code)) return t(lang, 'controls.errHoldRequired');
+  if (/TIMEOUT|DEADLINE/.test(code)) return t(lang, 'controls.errTimeout');
+  if (/RATE|COOLDOWN|THROTTLE/.test(code)) return t(lang, 'controls.errRateLimited');
+  if (/NOT_FOUND|UNAVAILABLE|UNKNOWN_ACTION/.test(code)) {
+    return t(lang, 'controls.errUnavailable');
+  }
+  return message && message !== status ? `${status} · ${message}` : status;
+}
 
 // 控制分頁（TASK-010F）：Weapon Settings + Flight Assist + 其他已發現動作。
 // Emotes 在 Suit HUD；Radar Ping 不設按鈕。危險動作長按 2 秒確認。
@@ -40,6 +60,16 @@ export function ControlsView({
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
+  const lastErr = actionsState.lastResult && !actionsState.lastResult.ok
+    ? actionsState.lastResult : null;
+  const errKey = lastErr
+    ? `${lastErr.actionName}:${lastErr.status}:${lastErr.message ?? ''}` : null;
+  useEffect(() => {
+    if (!errKey || errKey === dismissedErrorKey) return undefined;
+    const timer = setTimeout(() => setDismissedErrorKey(errKey), 10_000);
+    return () => clearTimeout(timer);
+  }, [errKey, dismissedErrorKey]);
   const hasQuery = query.trim().length > 0;
   const resolved = resolveControlSlots(CONTROLS_TAB_SLOTS, actionsState.actions);
   const slotMatches = ({ slot, action }: ResolvedControlSlot) => fuzzyMatch(query, [
@@ -179,18 +209,26 @@ export function ControlsView({
   const profiles = state.settings.layoutProfiles;
   return (
     <div className="controls-page grid-page-scroll">
-      <span className={`controls-status-pill${state.settings.actionsEnabled ? ' on' : ''}`}
-        role="status">
+      <button type="button"
+        className={`controls-status-pill${state.settings.actionsEnabled ? ' on' : ''}`}
+        aria-pressed={state.settings.actionsEnabled === true}
+        title={state.settings.actionsEnabled
+          ? t(lang, 'controls.toggleTitleOn')
+          : t(lang, 'controls.toggleTitleOff')}
+        onClick={() => onUpdateSettings({ actionsEnabled: !state.settings.actionsEnabled })}>
         {state.settings.actionsEnabled ? 'CONTROL ON' : 'CONTROL OFF'}
-      </span>
-      {actionsState.lastResult && !actionsState.lastResult.ok && (
-        <span className="controls-error-pill" role="alert"
-          title={actionsState.lastResult.message}>
-          {actionsState.lastResult.actionName}
-          {' · '}{actionsState.lastResult.status}
-          {actionsState.lastResult.message
-            && actionsState.lastResult.message !== actionsState.lastResult.status
-            ? ` · ${actionsState.lastResult.message}` : ''}
+      </button>
+      {lastErr && errKey !== dismissedErrorKey && (
+        <span className="controls-error-pill" role="alert" aria-live="assertive"
+          title={lastErr.message || lastErr.status}>
+          <span className="controls-error-text">
+            <b>{lastErr.actionName}</b> · {friendlyControlError(lastErr.status, lastErr.message, lang)}
+          </span>
+          <button type="button" className="controls-error-dismiss"
+            aria-label={t(lang, 'controls.dismissError')}
+            onClick={() => setDismissedErrorKey(errKey)}>
+            <X size={12} aria-hidden="true" />
+          </button>
         </span>
       )}
       <div className="controls-toolbar">
@@ -228,7 +266,7 @@ export function ControlsView({
           {t(lang, 'controls.noMatches')}
         </p>
       )}
-      <GridCanvas ariaLabel="Controls layout"
+      <GridCanvas ariaLabel="Controls layout" lang={lang}
         spec={getGridSpec(orientation, 'controls')}
         items={resolvePageLayout(profiles, orientation, 'controls')}
         editMode={editMode} labels={CONTROLS_GRID_LABELS}

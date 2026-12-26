@@ -25,6 +25,7 @@
   --qt-marker: #f5f5f2;
   --crit-soft: rgba(229, 72, 77, 0.14);
   --crit-glow-shadow: rgba(229, 72, 77, 0.45);
+  --nominal-accent: #2dd4bf;
 }
 
 /* Strip CRT scanline, radial cyan wash, and L-bracket corner reticles */
@@ -104,6 +105,7 @@
 .mfd-root[data-theme] select,
 .mfd-root[data-theme] input[type="text"],
 .mfd-root[data-theme] input[type="number"],
+.mfd-root[data-theme] input[type="password"],
 .mfd-root[data-theme] .search-input {
   background: var(--surface-recessed);
   color: var(--text-primary);
@@ -123,7 +125,6 @@
   border-radius: var(--radius-ctrl);
 }
 .mfd-root[data-theme] .shield-face,
-.mfd-root[data-theme] .heading-tape,
 .mfd-root[data-theme] pre.guide {
   background: var(--surface-recessed);
   border: 1px solid var(--hairline);
@@ -192,6 +193,21 @@
   border-radius: var(--radius-ctrl);
   letter-spacing: 0.14em;
 }
+.mfd-root[data-theme] .gpws.critical {
+  color: #ffffff;
+  background: #b91c1c;
+}
+.mfd-root[data-theme] .ecg-bpm-nominal {
+  color: var(--ecg-nominal);
+}
+.mfd-root[data-theme] .ecg-bpm-warn {
+  color: var(--warn);
+}
+.mfd-root[data-theme] .combat-focus-btn.active,
+.mfd-root[data-theme] .mute-btn.is-muted {
+  color: var(--warn);
+  border-color: var(--warn);
+}
 .mfd-root[data-theme] .crimestat-chip {
   background: var(--crit-soft);
   border-color: var(--crit);
@@ -214,16 +230,416 @@
 .mfd-root[data-theme] .debug-telemetry-row {
   border-bottom-style: solid;
 }
+/* Topbar tab labels: icon-only 32x32 on narrow (<640px),
+   concise text labels beside icons on >=640px. */
+.mfd-root[data-theme] .topbar .tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mfd-root[data-theme] .topbar .tab-label {
+  display: none;
+}
+@media (min-width: 640px) {
+  .mfd-root[data-theme] .topbar .tab-btn {
+    width: auto;
+    min-width: 32px;
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .mfd-root[data-theme] .topbar .tab-label {
+    display: inline;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1;
+  }
+}
+
+/* All-size zero-scroll fit-mode for Ship MFD and Suit HUD:
+   keep 2D grid + size containment + fluid scaling even at 679x684 and 480x540. */
+.mfd-root[data-theme] .content-fit {
+  overflow: hidden;
+  padding: clamp(4px, 0.8vh, 10px);
+}
+.mfd-root[data-theme] .content-fit .grid-page,
+.mfd-root[data-theme] .fit-page {
+  height: 100% !important;
+  min-height: 0;
+  overflow: hidden;
+}
+.mfd-root[data-theme] .content-fit .grid-page > .grid-canvas {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.mfd-root[data-theme] .content-fit .grid-page > .grid-canvas > .grid-item,
+.mfd-root[data-theme] .content-fit .grid-page .grid-item > .panel,
+.mfd-root[data-theme] .content-fit .power-core-deck .grid-item {
+  container-type: size;
+}
+.mfd-root[data-theme] .fit-page .panel {
+  min-height: 0;
+  overflow: hidden;
+}
+/* Below 640px: keep 2D grid on fit pages only (scroll pages stay 1-column). */
+@media (max-width: 638px) {
+  .mfd-root[data-theme] .content-fit .grid-page > .grid-canvas:not(.grid-canvas-compact) {
+    grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(var(--grid-rows, 12), minmax(0, 1fr)) !important;
+  }
+  .mfd-root[data-theme] .content-fit .grid-page > .grid-canvas:not(.grid-canvas-compact) > .grid-item {
+    grid-column: var(--gi-col) !important;
+    grid-row: var(--gi-row) !important;
+  }
+  .mfd-root[data-theme] .content-fit .grid-canvas-compact.power-core-deck {
+    grid-template-rows: repeat(var(--grid-rows, 8), minmax(0, 1fr)) !important;
+  }
+  .mfd-root[data-theme] .content-fit .grid-canvas-compact.emote-grid {
+    grid-template-rows: repeat(var(--grid-rows, 6), minmax(0, 1fr)) !important;
+  }
+}
+@media (max-height: 899px), (max-width: 638px) {
+  .mfd-root[data-theme] .fit-page {
+    gap: clamp(5px, 0.7vh, 8px);
+  }
+  .mfd-root[data-theme] .fit-page .panel {
+    padding: clamp(5px, 0.85vh, 10px) clamp(7px, 1.1vw, 12px);
+    gap: clamp(3px, 0.5vh, 6px);
+  }
+  .mfd-root[data-theme] .fit-page .panel h2 {
+    font-size: clamp(10px, 1.4vh, 13px);
+  }
+  .mfd-root[data-theme] .fit-page .big-num {
+    font-size: clamp(18px, min(11cqw, 15cqh), 38px);
+  }
+  .mfd-root[data-theme] .fit-page .flight-grid {
+    gap: clamp(4px, 0.55vh, 7px);
+  }
+  .mfd-root[data-theme] .fit-page .flight-cell,
+  .mfd-root[data-theme] .fit-page .estimate-cell {
+    padding: clamp(3px, 0.5vh, 7px) clamp(6px, 0.9vw, 9px);
+  }
+  .mfd-root[data-theme] .fit-page .flight-cell b {
+    font-size: clamp(13px, min(7cqw, 8.5cqh), 21px);
+  }
+  .mfd-root[data-theme] .fit-page .gpws {
+    padding: clamp(3px, 0.5vh, 6px) 8px;
+    font-size: clamp(10px, 1.4vh, 13px);
+  }
+  .mfd-root[data-theme] .fit-page .annunciator-strip {
+    gap: clamp(3px, 0.45vw, 5px);
+  }
+  .mfd-root[data-theme] .fit-page .ann-lamp {
+    padding: clamp(2px, 0.35vh, 4px) 2px;
+    font-size: clamp(9px, 1.2vh, 11px);
+    letter-spacing: 0.04em;
+  }
+  .mfd-root[data-theme] .fit-page .value-row {
+    font-size: clamp(11px, 1.45vh, 13px);
+    padding: 1px 0;
+  }
+  .mfd-root[data-theme] .fit-page .fuel-dials .circle-dial,
+  .mfd-root[data-theme] .fit-page .qt-dials .circle-dial {
+    max-width: clamp(58px, 11vh, 100px);
+  }
+  .mfd-root[data-theme] .ship-fit .cockpit-panel .bb-btn {
+    padding: clamp(3px, 0.55vh, 7px) 4px;
+    min-height: 0;
+  }
+  .mfd-root[data-theme] .suit-fit .ecg-wrap {
+    height: clamp(36px, 6.2vh, 62px);
+  }
+  .mfd-root[data-theme] .suit-fit .ecg-bpm {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: clamp(96px, 18vw, 155px);
+  }
+  .mfd-root[data-theme] .suit-fit .ecg-bpm .big-num {
+    font-size: clamp(22px, 3.6vh, 40px);
+  }
+  .mfd-root[data-theme] .suit-fit .vitals-dials .circle-dial {
+    max-width: clamp(64px, 12vh, 120px);
+  }
+  .mfd-root[data-theme] .suit-fit .thermo-svg {
+    width: clamp(30px, 4.5vh, 48px);
+  }
+  .mfd-root[data-theme] .suit-fit .emote-slot-card {
+    min-height: 0;
+    padding: clamp(3px, 0.5vh, 6px) 5px;
+  }
+}
+
 /* Narrow window (e.g. 480x540): keep row-1 clear of window controls,
    while pulling row-2 right cluster (標記) and row-3 tabs flush-right. */
 @media (max-width: 560px) {
+  .mfd-root[data-theme] .topbar {
+    padding-left: 10px;
+    padding-right: 120px;
+  }
   .mfd-root[data-theme] .topbar-right-cluster {
-    margin-right: -113px;
+    margin-right: -110px;
   }
   .mfd-root[data-theme] .topbar .tabs {
-    flex: 0 0 calc(100% + 113px);
+    flex: 0 0 calc(100% + 110px);
     max-width: none;
-    margin-right: -113px;
+    margin-right: -110px;
   }
 }
+
+/* Visually hidden live region */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Dangerous ActionButton sent feedback */
+.action-btn.action-sent {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-recessed));
+}
+.action-btn.action-sent .action-hold-hint {
+  color: var(--ok);
+}
+
+/* Interactive CONTROL ON/OFF toggle pill */
+button.controls-status-pill {
+  cursor: pointer;
+  font-family: var(--font-display);
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+button.controls-status-pill:hover {
+  border-color: var(--cyan-line);
+  background: var(--cyan-soft);
+}
+button.controls-status-pill:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* Recorder collapsible panels (TIMELINE / HISTORY / BLACKBOX) */
+.mfd-root[data-theme] .recorder-page .grid-canvas-scroll:not(.grid-editing) {
+  grid-template-rows: repeat(var(--grid-rows, 19), minmax(0, auto)) !important;
+  grid-auto-rows: minmax(0, auto) !important;
+}
+.mfd-root[data-theme] .recorder-collapsible:not(.is-open) {
+  height: auto;
+  align-self: start;
+}
+.mfd-root[data-theme] .recorder-collapsible .panel-collapsible-body {
+  margin-top: 10px;
+}
+
+/* Inline session delete confirmation & readable history table */
+.history-table {
+  min-width: 500px;
+}
+.history-table th,
+.history-table td {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.history-table .history-events-row td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.history-table .history-ship-cell {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-table .history-num-cell {
+  text-align: right;
+}
+.history-delete-btn {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mfd-root[data-theme] .history-delete-btn.is-confirming {
+  color: var(--crit);
+  border-color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 16%, var(--surface-recessed));
+}
+.mfd-root[data-theme] .history-delete-btn.is-confirming:hover {
+  color: var(--crit);
+  border-color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 26%, var(--surface-recessed));
+}
+.trash-confirm-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.trash-confirm-cross {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+/* Discoverable emote slot edit trigger */
+.emote-slot-cell {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.emote-slot-cell > .emote-slot-card {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+}
+.emote-slot-edit-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 2px;
+  background: var(--surface-panel);
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 140ms ease, color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.emote-slot-cell:hover .emote-slot-edit-btn,
+.emote-slot-cell:focus-within .emote-slot-edit-btn,
+.emote-slot-edit-btn:hover,
+.emote-slot-edit-btn:focus-visible {
+  opacity: 1;
+  color: var(--cyan);
+  border-color: var(--cyan-line);
+  background: var(--surface-elevated);
+}
+.emote-slot-edit-btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+
+/* Topbar grid reset confirmation */
+.mfd-root[data-theme] .topbar .grid-reset-confirm {
+  color: var(--crit);
+  border-color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 14%, transparent);
+}
+
+/* Passphrase show/hide input group */
+.passphrase-input-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+  max-width: 100%;
+}
+.passphrase-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+}
+
+/* 0.8s confirm-guard arming cooldown (prevents accidental double-click) */
+@keyframes confirmArmFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.btn.is-arming {
+  position: relative;
+  overflow: hidden;
+  opacity: 0.72;
+  cursor: wait;
+}
+.btn.is-arming::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--crit);
+  transform-origin: left center;
+  animation: confirmArmFill 800ms linear forwards;
+  pointer-events: none;
+}
+
+/* Settings toolbar quick language selector (F13) */
+.settings-toolbar-lang {
+  margin-left: auto;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-family: var(--font-ui);
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 2px;
+}
+
+/* Controls error pill dismiss button (F19) */
+.controls-error-text { flex: 1 1 auto; min-width: 0; }
+.controls-error-dismiss {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.controls-error-dismiss:hover {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+}
+
+/* F30: >= 24x24px interactive hit areas & >= 10px readable text floor */
+.help-tip-btn { position: relative; }
+.help-tip-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.grid-grip, .grid-hide, .grid-resize {
+  width: 24px;
+  height: 24px;
+}
+.grid-canvas-compact .grid-grip,
+.grid-canvas-compact .grid-hide,
+.grid-canvas-compact .grid-resize {
+  width: 18px;
+  height: 18px;
+}
+.grid-canvas-compact .grid-grip::after,
+.grid-canvas-compact .grid-hide::after,
+.grid-canvas-compact .grid-resize::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+.circle-dial-sub { font-size: 10px; }
+.action-hold-hint { font-size: 10px; }
+
+
 

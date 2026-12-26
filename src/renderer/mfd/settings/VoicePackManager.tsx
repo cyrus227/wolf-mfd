@@ -120,8 +120,8 @@ export function VoicePackManager({ lang }: { lang?: UiLanguage }) {
       {scan?.catalogError && (
         <p className="voice-pack-note voice-pack-warn">{scan.catalogError}</p>
       )}
-      {status && <p className="voice-pack-note voice-pack-ok">{status}</p>}
-      {error && <p className="voice-pack-note voice-pack-error">{error}</p>}
+      {status && <p className="voice-pack-note voice-pack-ok" role="status" aria-live="polite">{status}</p>}
+      {error && <p className="voice-pack-note voice-pack-error" role="alert" aria-live="assertive">{error}</p>}
       {skipped.length > 0 && (
         <ul className="voice-pack-skipped">
           {skipped.slice(0, 8).map((item, index) => (

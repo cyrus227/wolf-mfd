@@ -20,6 +20,7 @@ import {
 } from './RecorderView';
 import { SettingsView } from './SettingsView';
 import { OnboardingGuide } from './OnboardingGuide';
+import { useConfirmGuard } from './useConfirmGuard';
 import { UpdaterPopupContent } from './settings/UpdaterDebugSection';
 import {
   WEBSITE_GRID_LABELS, WebsiteView, websiteGridLabels,
@@ -163,6 +164,9 @@ export interface GridEditTopbarControlsProps {
 export function GridEditTopbarControls({
   hidden, onRestore, onReset, lang,
 }: GridEditTopbarControlsProps) {
+  const guard = useConfirmGuard<'reset'>({ timeoutMs: 4000, attrName: 'data-reset-confirm' });
+  const confirming = guard.isPending('reset');
+  const arming = guard.isArming('reset');
   return (
     <span className="grid-edit-controls">
       {hidden.map((h) => (
@@ -173,9 +177,17 @@ export function GridEditTopbarControls({
           + {h.label}
         </button>
       ))}
-      <button type="button" className="btn grid-reset-btn"
-        title={t(lang, 'app.resetLayoutTitle')} onClick={onReset}>
-        {t(lang, 'app.reset')}
+      <button type="button"
+        data-reset-confirm={confirming ? 'reset' : undefined}
+        aria-disabled={arming || undefined}
+        className={`btn grid-reset-btn${confirming ? ' danger grid-reset-confirm' : ''}${arming ? ' is-arming' : ''}`}
+        title={arming
+          ? t(lang, 'app.confirmArmingTitle')
+          : confirming
+            ? t(lang, 'app.resetConfirmTitle')
+            : t(lang, 'app.resetLayoutTitle')}
+        onClick={() => guard.handleClick('reset', onReset)}>
+        {confirming ? t(lang, 'app.resetConfirm') : t(lang, 'app.reset')}
       </button>
     </span>
   );
@@ -192,6 +204,7 @@ export function App() {
   // manual reopen from Settings is never auto-closed by the effect.
   const [guideOpen, setGuideOpen] = useState(false);
   const [tourPanel, setTourPanel] = useState<'connection' | 'voice' | 'window' | null>(null);
+  const [focusPanel, setFocusPanel] = useState<'connection' | 'debug' | 'voice' | 'window' | null>(null);
   // Returning users must not see a guide flash from fallback settings
   // before the first IPC state hydrates; browser preview is hydrated.
   const [settingsHydrated, setSettingsHydrated] = useState(
@@ -199,21 +212,47 @@ export function App() {
   );
   const guideAutoShownRef = useRef(false);
   const guideManualRef = useRef(false);
+  const updaterPopupRef = useRef<HTMLDivElement | null>(null);
   const orientation = useOrientationProfile();
   useEffect(() => {
     if (!updaterOpen) return;
+    const prevFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    const focusables = () => Array.from(
+      updaterPopupRef.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
+    );
+    (updaterPopupRef.current?.querySelector<HTMLElement>('.updater-popup-close')
+      ?? focusables()[0])?.focus();
     const onPointerDown = (e: PointerEvent) => {
       const el = e.target as Element | null;
       if (!el?.closest?.('.updater-popup, .app-version-btn')) setUpdaterOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setUpdaterOpen(false);
+      if (e.key === 'Escape') {
+        setUpdaterOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      prevFocused?.focus();
     };
   }, [updaterOpen]);
   const lang = uiLangFromState(state);
@@ -288,8 +327,17 @@ export function App() {
     guideManualRef.current = false;
     guideAutoShownRef.current = true;
     setGuideOpen(false);
-    setTourPanel(null);
-    setTab('auto');
+    const stayInSettings = tab === 'settings'
+      && !state.snapshot.connected
+      && state.snapshot.source !== 'simulator';
+    if (stayInSettings) {
+      setFocusPanel(tourPanel ?? 'connection');
+      setTourPanel(null);
+    } else {
+      setFocusPanel(null);
+      setTourPanel(null);
+      setTab('auto');
+    }
     update({ onboardingDone: true });
   };
   const startGuide = () => {
@@ -332,26 +380,34 @@ export function App() {
   );
   // Tab row (TASK-010M2B): left auto/ship/suit/recorder, right
   // controls/website/settings + compact aUEC on the far right.
-  const tabs = useMemo<{ id: Tab; label: string; icon: React.ReactNode }[]>(() => [
-    { id: 'auto', label: 'AUTO', icon: <AutoTabIcon /> },
-    { id: 'ship', label: 'SHIP MFD', icon: <Rocket size={16} /> },
-    { id: 'suit', label: 'SUIT HUD', icon: <User size={16} /> },
-    { id: 'recorder', label: t(lang, 'app.tabRecorder'), icon: <History size={16} /> },
-    { id: 'controls', label: t(lang, 'app.tabControls'), icon: <SlidersHorizontal size={16} /> },
-    { id: 'website', label: t(lang, 'app.tabWebsite'), icon: <Globe size={16} /> },
-    { id: 'settings', label: t(lang, 'app.tabSettings'), icon: <SettingsIcon size={16} /> },
+  const tabs = useMemo<{ id: Tab; label: string; shortLabel: string; icon: React.ReactNode }[]>(() => [
+    { id: 'auto', label: 'AUTO', shortLabel: 'AUTO', icon: <AutoTabIcon /> },
+    { id: 'ship', label: 'SHIP MFD', shortLabel: 'SHIP', icon: <Rocket size={16} /> },
+    { id: 'suit', label: 'SUIT HUD', shortLabel: 'SUIT', icon: <User size={16} /> },
+    { id: 'recorder', label: t(lang, 'app.tabRecorder'), shortLabel: 'REC', icon: <History size={16} /> },
+    { id: 'controls', label: t(lang, 'app.tabControls'), shortLabel: 'CTRL', icon: <SlidersHorizontal size={16} /> },
+    { id: 'website', label: t(lang, 'app.tabWebsite'), shortLabel: 'WEB', icon: <Globe size={16} /> },
+    { id: 'settings', label: t(lang, 'app.tabSettings'), shortLabel: 'SET', icon: <SettingsIcon size={16} /> },
   ], [lang]);
   const tabButton = (tabDef: (typeof tabs)[number]) => (
     <button key={tabDef.id} type="button"
       className={`tab-btn tab ${tab === tabDef.id ? 'active' : ''}`}
       title={tabDef.label} aria-label={tabDef.label}
+      aria-current={tab === tabDef.id ? 'page' : undefined}
       data-tour={tabDef.id === 'settings' ? 'tab-settings' : undefined}
       onClick={() => switchTab(tabDef.id)}>
-      {tabDef.icon}
+      <span className="tab-icon" aria-hidden="true">{tabDef.icon}</span>
+      <span className="tab-label">{tabDef.shortLabel}</span>
     </button>
   );
 
-  const switchTab = (id: Tab) => setTab(id);
+  const switchTab = (id: Tab) => {
+    if (id !== 'settings') {
+      setTourPanel(null);
+      setFocusPanel(null);
+    }
+    setTab(id);
+  };
   const hasUpdate = state.updater.state === 'available'
     || state.updater.state === 'needs-dependency-confirm';
   const fitPage = effectiveTab === 'ship' || effectiveTab === 'suit';
@@ -374,7 +430,7 @@ export function App() {
           </div>
         </div>
         {updaterOpen && (
-          <div className="updater-popup" role="dialog" aria-label={t(lang, 'app.updaterTitle')}>
+          <div ref={updaterPopupRef} className="updater-popup" role="dialog" aria-modal="true" aria-label={t(lang, 'app.updaterTitle')}>
             <div className="updater-popup-head">
               <h2>{t(lang, 'app.updaterTitle')}</h2>
               <button type="button" className="updater-popup-close" aria-label={t(lang, 'app.close')}
@@ -491,15 +547,16 @@ export function App() {
           );
         })()}
         <span className="topbar-focus-mute" data-tour="focus-mute">
-          <button type="button" className="btn combat-focus-btn"
+          <button type="button" className={`btn combat-focus-btn${state.settings.combatFocus ? ' active' : ''}`}
             title={t(lang, 'app.combatFocus')} aria-label={t(lang, 'app.combatFocus')}
             aria-pressed={state.settings.combatFocus}
-            style={state.settings.combatFocus ? { color: 'var(--amber)', borderColor: 'var(--amber)' } : undefined}
             onClick={() => update({ combatFocus: !state.settings.combatFocus })}>
             <GunIcon />
           </button>
-          <button type="button" className="btn mute-btn" title={t(lang, 'app.muteTitle')}
+          <button type="button" className={`btn mute-btn${!state.settings.voiceEnabled ? ' is-muted' : ''}`}
+            title={t(lang, 'app.muteTitle')}
             aria-label={t(lang, 'app.mute')}
+            aria-pressed={!state.settings.voiceEnabled}
             onClick={() => update({ voiceEnabled: !state.settings.voiceEnabled })}>
             {state.settings.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
@@ -555,12 +612,12 @@ export function App() {
             <Bookmark size={14} />
           </button>
           <span className="window-controls">
-            <button type="button" className="win-btn" title={t(lang, 'app.minimize')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMinimize(); }}><Minus size={14} /></button>
-            <button type="button" className="win-btn" title={t(lang, 'app.maximizeRestore')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMaximizeToggle(); }}><Square size={12} /></button>
-            <button type="button" className="win-btn win-close" title={t(lang, 'app.closeApp')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowClose(); }}><X size={14} /></button>
+            <button type="button" className="win-btn" title={t(lang, 'app.minimize')} aria-label={t(lang, 'app.minimize')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMinimize(); }}><Minus size={14} aria-hidden="true" /></button>
+            <button type="button" className="win-btn" title={t(lang, 'app.maximizeRestore')} aria-label={t(lang, 'app.maximizeRestore')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMaximizeToggle(); }}><Square size={12} aria-hidden="true" /></button>
+            <button type="button" className="win-btn win-close" title={t(lang, 'app.closeApp')} aria-label={t(lang, 'app.closeApp')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowClose(); }}><X size={14} aria-hidden="true" /></button>
           </span>
         </span>
-        <nav className="tabs">
+        <nav className="tabs" aria-label={lang === 'en' ? 'Primary navigation' : '主導覽列'}>
           <span className="tabs-left">{tabs.slice(0, 4).map(tabButton)}</span>
           <span className="tabs-right">
             {snap.crimeStat !== null && snap.crimeStat > 0 && (
@@ -609,6 +666,18 @@ export function App() {
           <div className="standby-banner" role="status" aria-live="polite">
             <span className="standby-title">{standbyLabel}</span>
             <small>{t(lang, 'app.standbyHint')}</small>
+            {!snap.connected && snap.source !== 'simulator' && (
+              <div className="standby-actions">
+                <button type="button" className="btn primary"
+                  onClick={() => { setFocusPanel('connection'); setTab('settings'); }}>
+                  {t(lang, 'settings.connection.wizardTitle')}
+                </button>
+                <button type="button" className="btn"
+                  onClick={() => { setFocusPanel('debug'); setTab('settings'); }}>
+                  {t(lang, 'settings.simulator.title')}
+                </button>
+              </div>
+            )}
           </div>
         )}
         {effectiveTab === 'ship' && (
@@ -633,7 +702,7 @@ export function App() {
         )}
         {effectiveTab === 'settings' && (
           <SettingsView state={state} update={update} onStartGuide={startGuide}
-            tourPanel={guideOpen ? tourPanel : null} />
+            tourPanel={guideOpen ? tourPanel : null} focusPanel={focusPanel} />
         )}
       </main>
       {guideOpen && (

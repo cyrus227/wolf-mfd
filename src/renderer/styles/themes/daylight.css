@@ -15,12 +15,13 @@
   --hairline-strong: rgba(15, 23, 42, 0.22);
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-dim: #64748b;
-  --ok: #15803d;
-  --warn: #b45309;
-  --crit: #dc2626;
-  --cold: #0284c7;
+  --text-dim: #526071;
+  --ok: #166534;
+  --warn: #9a3412;
+  --crit: #b91c1c;
+  --cold: #0369a1;
   --cold-crit: #1d4ed8;
+  --nominal-accent: #0f766e;
   --radius-panel: 4px;
   --radius-ctrl: 4px;
   --ecg-grid: rgba(15, 23, 42, 0.08);
@@ -71,7 +72,8 @@
   background: #0f172a;
   box-shadow: 0 0 0 1px #ffffff;
 }
-.mfd-root[data-theme="daylight"] .gpws.caution {
+.mfd-root[data-theme="daylight"] .gpws.caution,
+.mfd-root[data-theme="daylight"] .sim-tag {
   color: #ffffff;
   background: var(--warn);
 }

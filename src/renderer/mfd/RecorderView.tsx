@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Download, Play, Square, Trash2 } from 'lucide-react';
+import { ChevronDown, Download, Play, Square, Trash2, X } from 'lucide-react';
 import {
   ActivityEvent, AppSettings, AppState, fmtAuec, fmtDuration,
 } from '../../shared/types';
@@ -7,6 +7,7 @@ import {
   OrientationKey, getGridSpec, resolvePageLayout, withLayoutPage,
 } from '../../shared/gridLayout';
 import { BlackBoxReplayPanel } from './BlackBoxReplayPanel';
+import { useConfirmGuard } from './useConfirmGuard';
 import { GridCanvas } from './GridCanvas';
 import {
   I18nKey, UiLanguage, t, uiLangFromState,
@@ -67,9 +68,12 @@ function EventLabelEditor({ sessionId, event, lang }: {
 }) {
   const [value, setValue] = useState(event.label ?? '未分類');
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number; width: number } | null>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setValue(event.label ?? '未分類'); }, [event.label]);
+  useEffect(() => { if (!open) setActiveIndex(-1); }, [open]);
   const save = (next: string) => {
     void window.mfdApi?.updateEventLabel(sessionId, event.id, next);
   };
@@ -81,6 +85,27 @@ function EventLabelEditor({ sessionId, event, lang }: {
   // key handlers would never see Escape.
   useEffect(() => {
     if (!open) return undefined;
+    const positionMenu = () => {
+      const wrap = wrapRef.current;
+      if (!wrap || typeof window === 'undefined') return;
+      const rect = wrap.getBoundingClientRect();
+      const menuW = Math.max(rect.width, 148);
+      const estH = AUEC_LABEL_PRESETS.length * 30 + 12;
+      const margin = 8;
+      let left = rect.left;
+      if (left + menuW > window.innerWidth - margin) {
+        left = window.innerWidth - menuW - margin;
+      }
+      if (left < margin) left = margin;
+      let top = rect.bottom + 3;
+      if (top + estH > window.innerHeight - margin && rect.top - estH - 3 >= margin) {
+        top = rect.top - estH - 3;
+      } else if (top + estH > window.innerHeight - margin) {
+        top = Math.max(margin, window.innerHeight - estH - margin);
+      }
+      setMenuPos({ left: Math.round(left), top: Math.round(top), width: Math.round(menuW) });
+    };
+    positionMenu();
     const onPointerDown = (e: MouseEvent) => {
       if (wrapRef.current
         && !wrapRef.current.contains(e.target as Node)) {
@@ -92,9 +117,13 @@ function EventLabelEditor({ sessionId, event, lang }: {
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', positionMenu);
+    window.addEventListener('scroll', positionMenu, true);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', positionMenu);
+      window.removeEventListener('scroll', positionMenu, true);
     };
   }, [open]);
   // Stored label data stays zh-TW; only the rendered default
@@ -104,6 +133,7 @@ function EventLabelEditor({ sessionId, event, lang }: {
   const selectPreset = (preset: string) => {
     setValue(preset);
     setOpen(false);
+    setActiveIndex(-1);
     save(preset);
     inputRef.current?.focus();
   };
@@ -121,12 +151,48 @@ function EventLabelEditor({ sessionId, event, lang }: {
         <input ref={inputRef} type="text" value={displayValue}
           aria-label={t(lang, 'recorder.labelAria')}
           role="combobox" aria-haspopup="listbox" aria-expanded={open}
-          aria-controls={menuId} autoComplete="off"
+          aria-controls={menuId}
+          aria-activedescendant={open && activeIndex >= 0
+            ? `${menuId}-opt-${activeIndex}` : undefined}
+          autoComplete="off"
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            if (e.key === 'Escape') setOpen(false);
-            if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); }
+            if (e.key === 'Enter') {
+              if (open && activeIndex >= 0
+                && activeIndex < AUEC_LABEL_PRESETS.length) {
+                e.preventDefault();
+                selectPreset(AUEC_LABEL_PRESETS[activeIndex]);
+              } else {
+                (e.target as HTMLInputElement).blur();
+              }
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setOpen(false);
+            } else if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (!open) {
+                setOpen(true);
+                setActiveIndex(0);
+              } else {
+                setActiveIndex((idx) => (idx + 1) % AUEC_LABEL_PRESETS.length);
+              }
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (!open) {
+                setOpen(true);
+                setActiveIndex(AUEC_LABEL_PRESETS.length - 1);
+              } else {
+                setActiveIndex((idx) => (
+                  idx <= 0 ? AUEC_LABEL_PRESETS.length - 1 : idx - 1
+                ));
+              }
+            } else if (open && e.key === 'Home') {
+              e.preventDefault();
+              setActiveIndex(0);
+            } else if (open && e.key === 'End') {
+              e.preventDefault();
+              setActiveIndex(AUEC_LABEL_PRESETS.length - 1);
+            }
           }}
           className="label-editor-input label-combobox" />
         <button type="button" className="label-combobox-toggle"
@@ -143,19 +209,22 @@ function EventLabelEditor({ sessionId, event, lang }: {
         {open && (
           <span className="label-combobox-menu" id={menuId} role="listbox"
             aria-label={t(lang, 'recorder.labelListAria')}
+            style={menuPos ? { position: 'fixed', left: menuPos.left, top: menuPos.top, minWidth: menuPos.width, right: 'auto' } : undefined}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 setOpen(false);
                 inputRef.current?.focus();
               }
             }}>
-            {AUEC_LABEL_PRESETS.map((preset) => (
-              <button key={preset} type="button" role="option"
+            {AUEC_LABEL_PRESETS.map((preset, idx) => (
+              <button key={preset} id={`${menuId}-opt-${idx}`}
+                type="button" role="option"
                 aria-selected={preset === value}
-                className="label-combobox-option"
+                className={`label-combobox-option${idx === activeIndex ? ' is-active' : ''}`}
                 // preventDefault stops input blur-save of the old
                 // value racing the preset commit on click.
                 onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActiveIndex(idx)}
                 onClick={() => selectPreset(preset)}>
                 {t(lang, PRESET_LABEL_KEYS[preset])}
               </button>
@@ -228,6 +297,9 @@ export function RecorderView({
   // TASK-010S4 HISTORY expansion (one session + its ×N groups).
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const deleteGuard = useConfirmGuard<string>({ timeoutMs: 6000, attrName: 'data-delete-confirm' });
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const toggleGroup = (key: string) => setExpandedGroups((prev) => (
     prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
   ));
@@ -266,8 +338,20 @@ export function RecorderView({
             <div className="stat-tile stat-tile-run"><div className="label">{t(lang, 'recorder.runNet')}</div>
               <div className={`big-num stat-num-md ${cls(run.netAuec)}`}>{signed(run.netAuec)} <small>aUEC</small></div></div>
             <div className="stat-tile stat-tile-run"><div className="label">{t(lang, 'recorder.runPerHour')}</div>
-              <div className="big-num stat-num-md">-- <small>aUEC/hr</small></div></div>
-            <button className="btn danger" onClick={() => void window.mfdApi?.endRun()}>
+              <div className="big-num stat-num-md">
+                {(() => {
+                  const elapsedMs = Math.max(0, now - run.startedAt);
+                  if (elapsedMs < 60_000) {
+                    return <small>{t(lang, 'recorder.runPerHourUnderMin')}</small>;
+                  }
+                  if (run.netAuec === null) {
+                    return <>-- <small>aUEC/hr</small></>;
+                  }
+                  const estRate = Math.round(run.netAuec / (elapsedMs / 3_600_000));
+                  return <>{fmtAuec(estRate)} <small>{t(lang, 'recorder.runPerHourEstSuffix')}</small></>;
+                })()}
+              </div></div>
+            <button type="button" className="btn danger" onClick={() => void window.mfdApi?.endRun()}>
               <Square size={14} /> {t(lang, 'recorder.endRun')}
             </button>
           </div>
@@ -276,7 +360,7 @@ export function RecorderView({
             <input type="text" value={runName}
               placeholder={t(lang, 'recorder.runNamePlaceholder')}
               onChange={(e) => setRunName(e.target.value)} className="text-input-md" />
-            <button className="btn primary" onClick={() => void window.mfdApi?.startRun(runName)}>
+            <button type="button" className="btn primary" onClick={() => void window.mfdApi?.startRun(runName)}>
               <Play size={14} /> {t(lang, 'recorder.startRun')}
             </button>
             <span className="note">{t(lang, 'recorder.runHint')}</span>
@@ -317,26 +401,26 @@ export function RecorderView({
           </div>
         ) : <p className="note">{t(lang, 'recorder.noCurrentSession')}</p>}
         <div className="action-row">
-          <button className="btn" onClick={() => void window.mfdApi?.newSession()}>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.newSession()}>
             {t(lang, 'recorder.newSession')}
           </button>
-          <button className="btn" onClick={() => void doExport('json')}><Download size={14} /> {t(lang, 'recorder.exportJson')}</button>
-          <button className="btn" onClick={() => void doExport('csv')}><Download size={14} /> {t(lang, 'recorder.exportCsv')}</button>
+          <button type="button" className="btn" onClick={() => void doExport('json')}><Download size={14} /> {t(lang, 'recorder.exportJson')}</button>
+          <button type="button" className="btn" onClick={() => void doExport('csv')}><Download size={14} /> {t(lang, 'recorder.exportCsv')}</button>
           <span className="note">
             {t(lang, 'recorder.autoSaveNote', {
               seconds: state.settings.autoFlushSeconds,
             })}
           </span>
-          {exportMsg && <span className="note">{exportMsg}</span>}
+          {exportMsg && <span className="note" role="status" aria-live="polite">{exportMsg}</span>}
         </div>
         {state.settings.simulatorScenario !== null && (
         <div className="action-row action-row-tight">
           <span className="label action-label">{t(lang, 'recorder.simEvents')}</span>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('mission-complete')}>{t(lang, 'recorder.simMissionComplete')}</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-gain')}>{t(lang, 'recorder.simMissionReward')}</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-spend')}>{t(lang, 'recorder.simSpend')}</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('kill')}>{t(lang, 'recorder.simKill')}</button>
-          <button className="btn" onClick={() => void window.mfdApi?.simulatorEvent('vehicle-destroy')}>{t(lang, 'recorder.simSoftDeath')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.simulatorEvent('mission-complete')}>{t(lang, 'recorder.simMissionComplete')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-gain')}>{t(lang, 'recorder.simMissionReward')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.simulatorEvent('auec-spend')}>{t(lang, 'recorder.simSpend')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.simulatorEvent('kill')}>{t(lang, 'recorder.simKill')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.simulatorEvent('vehicle-destroy')}>{t(lang, 'recorder.simSoftDeath')}</button>
         </div>
         )}
       </section>
@@ -397,28 +481,43 @@ export function RecorderView({
       </section>
     ),
     timeline: (
-      <section className="panel">
-        <h2>{t(lang, 'recorder.timelineTitle')}</h2>
-        <div className="timeline">
-          {cur && cur.events.length > 0 ? [...cur.events].reverse().slice(0, 120).map((e) => (
-            <div className="ev" key={e.id}>
-              <time>{new Date(e.timestamp).toLocaleTimeString(dateLocale, { hour12: false })}</time>
-              <span className="ev-type">{e.type}</span>
-              <span>{e.title}
-                {e.label ? <span className="note"> · [{e.label}]</span> : null}
-                {e.detail ? <span className="note"> · {e.detail}</span> : null}</span>
-            </div>
-          )) : <p className="note">{state.settings.simulatorScenario !== null
-              ? t(lang, 'recorder.timelineEmptySim')
-              : t(lang, 'recorder.timelineEmpty')}</p>}
+      <section className={`panel recorder-collapsible${timelineOpen ? ' is-open' : ''}`}>
+        <button type="button" className="panel-toggle"
+          aria-expanded={timelineOpen}
+          onClick={() => setTimelineOpen((v) => !v)}>
+          <h2>{t(lang, 'recorder.timelineTitle')}</h2>
+          <ChevronDown size={16} aria-hidden="true"
+            className={`panel-chevron${timelineOpen ? ' open' : ''}`} />
+        </button>
+        <div className="panel-collapsible-body" hidden={!timelineOpen}>
+          <div className="timeline">
+            {cur && cur.events.length > 0 ? [...cur.events].reverse().slice(0, 120).map((e) => (
+              <div className="ev" key={e.id}>
+                <time>{new Date(e.timestamp).toLocaleTimeString(dateLocale, { hour12: false })}</time>
+                <span className="ev-type">{e.type}</span>
+                <span>{e.title}
+                  {e.label ? <span className="note"> · [{e.label}]</span> : null}
+                  {e.detail ? <span className="note"> · {e.detail}</span> : null}</span>
+              </div>
+            )) : <p className="note">{state.settings.simulatorScenario !== null
+                ? t(lang, 'recorder.timelineEmptySim')
+                : t(lang, 'recorder.timelineEmpty')}</p>}
+          </div>
         </div>
       </section>
     ),
     history: (
-      <section className="panel">
-        <h2>{t(lang, 'recorder.historyTitle')}</h2>
-        {state.sessions.length === 0
-          ? <p className="note">{t(lang, 'recorder.historyEmpty')}</p> : (
+      <section className={`panel recorder-collapsible${historyOpen ? ' is-open' : ''}`}>
+        <button type="button" className="panel-toggle"
+          aria-expanded={historyOpen}
+          onClick={() => setHistoryOpen((v) => !v)}>
+          <h2>{t(lang, 'recorder.historyTitle')}</h2>
+          <ChevronDown size={16} aria-hidden="true"
+            className={`panel-chevron${historyOpen ? ' open' : ''}`} />
+        </button>
+        <div className="panel-collapsible-body" hidden={!historyOpen}>
+          {state.sessions.length === 0
+            ? <p className="note">{t(lang, 'recorder.historyEmpty')}</p> : (
           <div className="history-scroll">
             <table className="data-table history-table">
               <thead><tr>
@@ -437,11 +536,11 @@ export function RecorderView({
                   return (
                     <React.Fragment key={s.id}>
                       <tr>
-                        <td>{new Date(s.startedAt).toLocaleString(dateLocale, { hour12: false })}</td>
-                        <td>{s.shipName ?? '--'}</td>
-                        <td className={cls(s.netAuec)}>{signed(s.netAuec)}</td>
-                        <td>{fmtAuec(s.auecPerHour)}</td>
-                        <td>
+                        <td className="history-time-cell">{new Date(s.startedAt).toLocaleString(dateLocale, { hour12: false })}</td>
+                        <td className="history-ship-cell" title={s.shipName ?? undefined}>{s.shipName ?? '--'}</td>
+                        <td className={`history-num-cell ${cls(s.netAuec)}`}>{signed(s.netAuec)}</td>
+                        <td className="history-num-cell">{fmtAuec(s.auecPerHour)}</td>
+                        <td className="history-events-cell">
                           <button type="button" className="btn history-expand-btn"
                             aria-expanded={expanded}
                             title={expanded
@@ -454,10 +553,33 @@ export function RecorderView({
                           </button>
                         </td>
                         <td>
-                          <button className="btn" title={t(lang, 'recorder.deleteSession')}
-                            onClick={() => void window.mfdApi?.deleteSession(s.id)}>
-                            <Trash2 size={13} />
-                          </button>
+                          {deleteGuard.isPending(s.id) ? (
+                            <button type="button"
+                              data-delete-confirm={s.id}
+                              aria-disabled={deleteGuard.isArming(s.id) || undefined}
+                              className={`btn danger history-delete-btn is-confirming${deleteGuard.isArming(s.id) ? ' is-arming' : ''}`}
+                              title={deleteGuard.isArming(s.id)
+                                ? t(lang, 'app.confirmArmingTitle')
+                                : t(lang, 'recorder.confirmDelete')}
+                              aria-label={t(lang, 'recorder.confirmDelete')}
+                              onClick={() => deleteGuard.handleClick(s.id, () => {
+                                void window.mfdApi?.deleteSession(s.id);
+                              })}>
+                              <span className="trash-confirm-icon" aria-hidden="true">
+                                <Trash2 size={13} />
+                                <X size={15} className="trash-confirm-cross" strokeWidth={2.4} />
+                              </span>
+                            </button>
+                          ) : (
+                            <button type="button" className="btn history-delete-btn"
+                              title={t(lang, 'recorder.deleteSession')}
+                              aria-label={t(lang, 'recorder.deleteSession')}
+                              onClick={() => deleteGuard.handleClick(s.id, () => {
+                                void window.mfdApi?.deleteSession(s.id);
+                              })}>
+                              <Trash2 size={13} aria-hidden="true" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                       {expanded && (
@@ -543,6 +665,7 @@ export function RecorderView({
             </table>
           </>
         )}
+        </div>
       </section>
     ),
     blackbox: <BlackBoxReplayPanel state={state} />,
@@ -550,7 +673,7 @@ export function RecorderView({
   const profiles = state.settings.layoutProfiles;
   return (
     <div className="recorder-page grid-page-scroll">
-      <GridCanvas ariaLabel="Recorder layout"
+      <GridCanvas ariaLabel="Recorder layout" lang={lang}
         spec={getGridSpec(orientation, 'recorder')}
         items={resolvePageLayout(profiles, orientation, 'recorder')}
         editMode={editMode} labels={recorderGridLabels(lang)}

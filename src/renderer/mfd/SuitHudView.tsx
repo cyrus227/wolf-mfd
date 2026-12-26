@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity, Angry, Armchair, Beer, Crosshair, Dumbbell, Flag, Frown, Hand,
   HandHeart, Heart, Laugh, Meh, MessageCircle, MoonStar, Music, PartyPopper,
-  PersonStanding, Plus, Smile, Sparkles, Thermometer, ThumbsDown, ThumbsUp,
-  Trash2, Utensils,
+  Pencil, PersonStanding, Plus, Smile, Sparkles, Thermometer, ThumbsDown,
+  ThumbsUp, Trash2, Utensils,
 } from 'lucide-react';
 import {
   AppSettings, AppState, EMPTY_ACTIONS_STATE, fmtNum, Thresholds,
@@ -81,7 +81,17 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
     let running = false;
     let phase = 0;
     let last = performance.now();
+    let lastReducedDraw = -Infinity;
     const WINDOW_SEC = 4;
+    const motionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    let reducedMotion = motionQuery?.matches ?? false;
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotion = e.matches;
+      lastReducedDraw = -Infinity;
+    };
+    motionQuery?.addEventListener?.('change', onMotionChange);
 
     let bufW = 0;
     let bufMin = new Float32Array(0);
@@ -100,6 +110,15 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
     };
 
     const draw = (now: number) => {
+      if (reducedMotion && now - lastReducedDraw < 1000) {
+        if (!shouldRunEcgSweep(document.hidden)) {
+          running = false;
+          return;
+        }
+        raf = requestAnimationFrame((t) => draw(t));
+        return;
+      }
+      if (reducedMotion) lastReducedDraw = now;
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const w = Math.max(1, Math.round(wrap.clientWidth));
@@ -225,6 +244,7 @@ function EcgCanvas({ bpm }: { bpm: number | null }) {
     syncLoop();
     return () => {
       document.removeEventListener('visibilitychange', syncLoop);
+      motionQuery?.removeEventListener?.('change', onMotionChange);
       cancelAnimationFrame(raf);
       running = false;
     };
@@ -339,8 +359,9 @@ export function SuitHudView({
     snap, inferFlightState(snap, false), thr,
   );
   const suitPanels: SpotlightPanel[] = ['vitals', 'env'];
-  const spot = (panel: SpotlightPanel) => spotlightClass(
-    state.settings.flightSpotlight, phase, panel, suitPanels,
+  const spot = (panel: SpotlightPanel) => (
+    spotlightClass(state.settings.flightSpotlight, phase, panel, suitPanels) === ' panel-spotlight-active'
+      ? ' panel-spotlight-active' : ''
   );
   const actionsState = state.actionsState ?? EMPTY_ACTIONS_STATE;
   const emotes = actionsState.actions.filter((a) => isEmoteAction(a));
@@ -360,20 +381,39 @@ export function SuitHudView({
   const emoteSlots: (string | null)[] = Array.isArray(state.settings.emoteSlots)
     ? state.settings.emoteSlots : [];
   const [popupSlot, setPopupSlot] = useState<number | null>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (popupSlot === null) return;
+    const prevFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    popupRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPopupSlot(null);
+      if (e.key === 'Escape') {
+        setPopupSlot(null);
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = Array.from(
+        popupRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      );
+      if (items.length === 0) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement as HTMLElement);
+      const next = e.key === 'ArrowDown'
+        ? (idx + 1) % items.length
+        : (idx <= 0 ? items.length - 1 : idx - 1);
+      items[next]?.focus();
     };
     const onPointer = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target?.closest('.emote-popup, .emote-slot-card')) setPopupSlot(null);
+      if (!target?.closest('.emote-popup, .emote-slot-cell')) setPopupSlot(null);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
+      prevFocused?.focus();
     };
   }, [popupSlot]);
   const popupEmotes = availablePopupEmotes(emotes, emoteSlots);
@@ -424,28 +464,45 @@ export function SuitHudView({
       action,
     }) && !emoteBusy;
     return (
-      <button type="button"
-        className={`emote-slot-card${label ? '' : ' emote-slot-empty'}`
-          + `${slotValue && !action ? ' emote-slot-unresolved' : ''}`
-          + `${action !== null && !enabled ? ' emote-slot-disabled' : ''}`}
-        aria-disabled={action !== null && !enabled}
-        title={label ?? t(lang, 'suit.assignEmote')}
-        aria-label={label ?? t(lang, 'suit.emptySlot', { n: i + 1 })}
-        onClick={() => {
-          if (action) {
-            setPopupSlot(null);
-            if (enabled) void triggerEmote(action.actionName);
-          } else {
-            setPopupSlot(popupSlot === i ? null : i);
-          }
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setPopupSlot(i);
-        }}>
-        {label ? <EmoteIcon label={label} /> : <Plus size={18} aria-hidden="true" />}
-        <span className="emote-slot-label">{label ?? '--'}</span>
-      </button>
+      <div className="emote-slot-cell">
+        <button type="button"
+          className={`emote-slot-card${label ? '' : ' emote-slot-empty'}`
+            + `${slotValue && !action ? ' emote-slot-unresolved' : ''}`
+            + `${action !== null && !enabled ? ' emote-slot-disabled' : ''}`}
+          aria-disabled={action !== null && !enabled}
+          title={label ?? t(lang, 'suit.assignEmote')}
+          aria-label={label ?? t(lang, 'suit.emptySlot', { n: i + 1 })}
+          onClick={() => {
+            if (action) {
+              setPopupSlot(null);
+              if (enabled) void triggerEmote(action.actionName);
+            } else {
+              setPopupSlot(popupSlot === i ? null : i);
+            }
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setPopupSlot(i);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+              e.preventDefault();
+              setPopupSlot(i);
+            }
+          }}>
+          {label ? <EmoteIcon label={label} /> : <Plus size={18} aria-hidden="true" />}
+          <span className="emote-slot-label">{label ?? '--'}</span>
+        </button>
+        {label && !editMode && (
+          <button type="button" className="emote-slot-edit-btn"
+            aria-label={t(lang, 'suit.editEmoteSlot', { n: i + 1 })}
+            title={t(lang, 'suit.editEmoteSlot', { n: i + 1 })}
+            aria-haspopup="menu" aria-expanded={popupSlot === i}
+            onClick={() => setPopupSlot(popupSlot === i ? null : i)}>
+            <Pencil size={11} aria-hidden="true" />
+          </button>
+        )}
+      </div>
     );
   };
   const panels: Record<string, React.ReactNode> = {
@@ -458,8 +515,7 @@ export function SuitHudView({
           <EcgCanvas bpm={c.heartRateBpm} />
           <div className="ecg-bpm">
             <span className="label">HEART RATE</span>
-            <span className={`big-num${hrCrit ? ' crit-glow' : ''}`}
-              style={hrCrit ? undefined : { color: ecgBpmColor(c.heartRateBpm) }}>
+            <span className={`big-num${hrCrit ? ' crit-glow' : c.heartRateBpm !== null && c.heartRateBpm >= 90 ? ' ecg-bpm-warn' : ' ecg-bpm-nominal'}`}>
               {fmtNum(c.heartRateBpm)} <small>bpm</small>
             </span>
           </div>
@@ -485,13 +541,13 @@ export function SuitHudView({
           || (snap.source === 'grpc' && actionsState.available)) && (
           <div className="emote-section">
             <div className="label">EMOTES</div>
-            <GridCanvas compact className="emote-grid" ariaLabel="Emote slots"
+            <GridCanvas compact className="emote-grid" ariaLabel="Emote slots" lang={lang}
               spec={getGridSpec(orientation, 'suitEmotes')} items={emoteItems}
               editMode={editMode} labels={emoteLabels}
               onChange={(items) => commitLayout('suitEmotes', items)}
               renderItem={(item) => emoteNode(Number(item.id.replace('slot-', '')))} />
             {popupSlot !== null && (
-              <div className="emote-popup" role="menu"
+              <div ref={popupRef} className="emote-popup" role="menu"
                 aria-label={t(lang, 'suit.emoteMenu', { n: popupSlot + 1 })}>
                 {popupEmotes.map((a) => {
                   const label = formatEmoteLabel(a.actionName);
@@ -575,7 +631,7 @@ export function SuitHudView({
   };
   return (
     <div className="grid-page">
-      <GridCanvas className="grid-2 fit-page suit-fit"
+      <GridCanvas className="grid-2 fit-page suit-fit" lang={lang}
         spec={getGridSpec(orientation, 'suit')} items={suitItems}
         editMode={editMode} labels={suitLabels}
         onChange={(items) => commitLayout('suit', items)}

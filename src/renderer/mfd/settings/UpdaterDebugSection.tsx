@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Copy, Download, FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppState } from '../../../shared/types';
 import { UiLanguage, t } from '../../../shared/i18n';
@@ -21,6 +21,7 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
   autoUpdateWhenIdle?: boolean;
   onToggleAutoUpdateWhenIdle?: (enabled: boolean) => void;
 }) {
+  const idPrefix = useId();
   const [updateBusy, setUpdateBusy] = useState(false);
   const [confirmDeps, setConfirmDeps] = useState(false);
   const runUpdate = async (fn: (() => Promise<unknown>) | undefined) => {
@@ -35,33 +36,33 @@ export function UpdaterPopupContent({ updater, autoUpdateWhenIdle = true,
             <small className="mono-text">{t(lang, 'settings.updater.backupAvailable', { version: updater.backupVersion })}</small>
           )}</label>
           {updater.state !== 'up-to-date' && updater.message && (
-            <span className="updater-message">{updater.message}</span>
+            <span className="updater-message" role="status" aria-live="polite">{updater.message}</span>
           )}
         </div>
         {updater.notes && <p className="note updater-notes">{updater.notes}</p>}
         <div className="setting-row">
-          <label>{t(lang, 'settings.updater.autoUpdate')} <HelpTip lang={lang} text={t(lang, 'settings.updater.autoUpdateHelp')} /></label>
-          <input type="checkbox" checked={autoUpdateWhenIdle}
+          <label htmlFor={`${idPrefix}-auto-update`}>{t(lang, 'settings.updater.autoUpdate')} <HelpTip lang={lang} text={t(lang, 'settings.updater.autoUpdateHelp')} /></label>
+          <input id={`${idPrefix}-auto-update`} type="checkbox" checked={autoUpdateWhenIdle}
             onChange={(e) => onToggleAutoUpdateWhenIdle?.(e.target.checked)} />
         </div>
         {updater.dependenciesChanged && updater.state !== 'up-to-date' && (
           <div className="setting-row">
-            <label>{t(lang, 'settings.updater.depsConfirm')} <HelpTip lang={lang} text={t(lang, 'settings.updater.depsHelp')} /></label>
-            <input type="checkbox" checked={confirmDeps}
+            <label htmlFor={`${idPrefix}-deps-confirm`}>{t(lang, 'settings.updater.depsConfirm')} <HelpTip lang={lang} text={t(lang, 'settings.updater.depsHelp')} /></label>
+            <input id={`${idPrefix}-deps-confirm`} type="checkbox" checked={confirmDeps}
               onChange={(e) => setConfirmDeps(e.target.checked)} />
           </div>
         )}
         <div className="action-row action-row-flush">
-          <button className="btn" disabled={updateBusy}
+          <button type="button" className="btn" disabled={updateBusy}
             onClick={() => void runUpdate(() => window.mfdApi!.updateCheck())}>
             <RefreshCw size={13} /> {t(lang, 'settings.updater.check')}
           </button>
-          <button className="btn primary" disabled={updateBusy
+          <button type="button" className="btn primary" disabled={updateBusy
             || (updater.state !== 'available' && updater.state !== 'needs-dependency-confirm')}
             onClick={() => void runUpdate(() => window.mfdApi!.updateInstall(confirmDeps))}>
             <Download size={13} /> {t(lang, 'settings.updater.updateRestart')}
           </button>
-          <button className="btn" disabled={updateBusy || !updater.backupVersion}
+          <button type="button" className="btn" disabled={updateBusy || !updater.backupVersion}
             onClick={() => void runUpdate(() => window.mfdApi!.updateRollback())}>
             <RotateCcw size={13} /> {t(lang, 'settings.updater.rollback')}
           </button>
@@ -92,15 +93,15 @@ export function UpdaterDebugSection({ snapshot, debugPanel, children, lang }: {
           <label>{t(lang, 'settings.debug.exportLabel')} <HelpTip lang={lang} text={t(lang, 'settings.debug.exportHelp')} /></label>
         </div>
         <div className="action-row action-row-flush">
-          <button className="btn primary" onClick={() => void exportDebug()}>{t(lang, 'settings.debug.exportLog')}</button>
-          <button className="btn" onClick={() => void window.mfdApi?.openExportsDir()}>
+          <button type="button" className="btn primary" onClick={() => void exportDebug()}>{t(lang, 'settings.debug.exportLog')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.openExportsDir()}>
             <FolderOpen size={13} /> {t(lang, 'settings.openFolder')}
           </button>
-          <button className="btn" onClick={() => void window.mfdApi?.copyDebugSummary().then(() => setDebugMsg(t(lang, 'settings.debug.summaryCopied')))}>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.copyDebugSummary().then(() => setDebugMsg(t(lang, 'settings.debug.summaryCopied')))}>
             <Copy size={13} /> {t(lang, 'settings.debug.copySummary')}
           </button>
         </div>
-        {debugMsg && <p className="note debug-msg">{debugMsg}</p>}
+        {debugMsg && <p className="note debug-msg" role="status" aria-live="polite">{debugMsg}</p>}
         <details className="debug-telemetry">
           <summary>{t(lang, 'settings.debug.diagnostics')}</summary>
           <div className="debug-telemetry-grid">

@@ -524,10 +524,11 @@ export function ShipMfdView({
   const inferred = inferFlightState(snap, speedFrozen);
   const phase = resolveFlightPhase(snap, inferred, thr);
   const shipPanels: SpotlightPanel[] = ['flight', 'shield', 'cockpit'];
-  // TASK-010N: no spotlight dimming; panels always 100% bright.
-  // resolveFlightPhase/spotlightClass stay for other consumers/tests.
-  void phase; void shipPanels; void spotlightClass;
-  const spot = (_panel: SpotlightPanel) => '';
+  // TASK-010N: highlight-only spotlight (no panel-spotlight-dim); panels stay 100% bright.
+  const spot = (panel: SpotlightPanel) => (
+    spotlightClass(state.settings.flightSpotlight, phase, panel, shipPanels) === ' panel-spotlight-active'
+      ? ' panel-spotlight-active' : ''
+  );
   const gearTransitional = s.gearState === 'deploying' || s.gearState === 'retracting';
   // 控制（TASK-010E）：預設開；僅已發現動作、live gRPC、非主選單/載入中
   // 時啟用（遊戲內暫停選單不阻擋）。1 press = 1 action，ActionGate 把關。
@@ -777,7 +778,11 @@ export function ShipMfdView({
             <b>{fmtNum(s.altitudeM)} m</b>
           </div>
         </div>
-        <div className={`${gpws.cls} fit-mt`}>{gpws.text}</div>
+        <div className={`${gpws.cls} fit-mt`}
+          role={gpws.cls.includes('critical') ? 'alert' : 'status'}
+          aria-live={gpws.cls.includes('critical') ? 'assertive' : 'polite'}>
+          {gpws.text}
+        </div>
         <div className="estimate-grid fit-mt">
           <div className={`estimate-cell${liveMissing && est.shieldRegenEtaSec === null ? ' unsupported-cell' : ''}`}>
             <div className="label">SHIELD ETA {liveMissing && est.shieldRegenEtaSec === null && liveNote}</div>
@@ -912,7 +917,7 @@ export function ShipMfdView({
             s.masterModeSpooled === false,
           )}
         </div>
-        <GridCanvas compact className="power-core-deck power-4-row" ariaLabel="Ship power and core deck"
+        <GridCanvas compact className="power-core-deck power-4-row" ariaLabel="Ship power and core deck" lang={lang}
           spec={getGridSpec(orientation, 'shipDeck')} items={deckItems}
           editMode={editMode} labels={deckLabels}
           onChange={(items) => commitLayout('shipDeck', items)}
@@ -990,7 +995,7 @@ export function ShipMfdView({
   };
   return (
     <div className="grid-page">
-      <GridCanvas className="grid-3 fit-page ship-fit"
+      <GridCanvas className="grid-3 fit-page ship-fit" lang={lang}
         spec={getGridSpec(orientation, 'ship')} items={shipItems}
         editMode={editMode} labels={shipLabels}
         onChange={(items) => commitLayout('ship', items)}

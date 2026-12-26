@@ -25,7 +25,7 @@
   border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan);
 }
 .status-chip, .tab-btn, .btn, .win-btn, .bb-btn, .shield-face, .estimate-cell,
-.income-tile, .gpws, .heading-tape, select, input[type="text"], input[type="number"] {
+.income-tile, .gpws, select, input[type="text"], input[type="number"] {
   border-radius: 2px;
   border-color: var(--hairline-strong);
 }
@@ -59,9 +59,9 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   letter-spacing: 0.08em; border: 1px solid var(--hairline);
   background: var(--surface-recessed); color: var(--text-dim); border-radius: 2px;
 }
-.ann-nominal { color: #2dd4bf; border-color: rgba(45, 212, 191, 0.4); }
-.ann-minor { color: var(--warn); border-color: rgba(255, 176, 32, 0.55); }
-.ann-major { color: var(--crit); border-color: rgba(255, 66, 66, 0.65); }
+.ann-nominal { color: var(--nominal-accent, #2dd4bf); border-color: color-mix(in srgb, var(--nominal-accent, #2dd4bf) 45%, transparent); }
+.ann-minor { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.ann-major { color: var(--crit); border-color: color-mix(in srgb, var(--crit) 65%, transparent); }
 .ann-flash { animation: annFlash 0.9s steps(2, start) infinite; }
 @keyframes annFlash { 50% { opacity: 0.35; } }
 
@@ -83,8 +83,8 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   color: var(--text-dim); border-radius: 2px;
 }
 .flag-on { color: var(--cyan); border-color: var(--cyan-line); }
-.flag-ok { color: var(--ok); border-color: rgba(61, 220, 132, 0.45); }
-.flag-warn { color: var(--warn); border-color: rgba(255, 176, 32, 0.55); }
+.flag-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.flag-warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 .flag-null { opacity: 0.55; border-style: dashed; }
 
 /* hospital ECG row */
@@ -171,7 +171,8 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 /* form controls (secondary views only) */
 .recorder-page select, .website-page select, .settings-page select,
 .recorder-page input[type="text"], .website-page input[type="text"], .settings-page input[type="text"],
-.recorder-page input[type="number"], .website-page input[type="number"], .settings-page input[type="number"] {
+.recorder-page input[type="number"], .website-page input[type="number"], .settings-page input[type="number"],
+.settings-page input[type="password"] {
   background: var(--surface-recessed); color: var(--text-primary);
   border: 1px solid var(--hairline-strong); border-radius: 2px;
   padding: 7px 9px; font-size: 13px; max-width: 100%;
@@ -259,7 +260,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 }
 .data-table td { border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
 .data-table tbody tr { transition: background 140ms ease; }
-.data-table tbody tr:hover { background: rgba(56, 232, 255, 0.05); }
+.data-table tbody tr:hover { background: color-mix(in srgb, var(--cyan) 6%, transparent); }
 .label-editor {
   display: flex; width: 100%; max-width: 100%; min-width: 0;
   flex-wrap: wrap; align-items: center; gap: 4px;
@@ -292,8 +293,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   position: absolute; top: 1px; right: 1px; bottom: 1px; width: 26px;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--surface-panel); color: var(--text-secondary);
-  border: none; border-left: 1px solid var(--hairline);
-  border-radius: 0 2px 2px 0; cursor: pointer; padding: 0;
+  border: none; border-radius: 0; cursor: pointer; padding: 0;
   transition: color 140ms ease, background 140ms ease;
 }
 .label-combobox-toggle:hover { color: var(--cyan); background: var(--cyan-soft); }
@@ -318,7 +318,8 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
     border-color 140ms ease;
 }
 .label-combobox-option:hover,
-.label-combobox-option:focus-visible {
+.label-combobox-option:focus-visible,
+.label-combobox-option.is-active {
   color: var(--cyan); background: var(--cyan-soft);
   border-color: var(--cyan-line);
 }
@@ -555,8 +556,8 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .bb-btn.transitioning .bb-state { color: var(--warn); }
 .location-chip.zone-armistice { border-color: var(--ok); color: var(--ok); }
 .location-chip.zone-armistice b { color: var(--ok); }
-.location-chip.zone-monitored { border-color: #2dd4bf; color: #2dd4bf; }
-.location-chip.zone-monitored b { color: #2dd4bf; }
+.location-chip.zone-monitored { border-color: var(--nominal-accent, #2dd4bf); color: var(--nominal-accent, #2dd4bf); }
+.location-chip.zone-monitored b { color: var(--nominal-accent, #2dd4bf); }
 
 /* ===== TASK-009B: 黑盒子回放與手動標記 ===== */
 .blackbox-replay-panel { margin-top: 12px; }
@@ -636,7 +637,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   gap: 10px;
   text-align: center;
   padding: 24px;
-  background: rgba(5, 9, 15, 0.55);
+  background: var(--backdrop-bg, rgba(5, 9, 15, 0.55));
 }
 .standby-title {
   font-family: var(--font-display);
@@ -649,7 +650,21 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   background: var(--surface-panel);
   padding: 14px 28px;
 }
-.standby-banner small { color: var(--text-secondary); font-size: 13px; }
+.standby-banner small {
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl, 4px);
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.standby-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 4px;
+}
 @media (prefers-reduced-motion: reduce) {
   .content.mfd-standby > *:not(.standby-banner) { transition: none; }
 }

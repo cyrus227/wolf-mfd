@@ -9,10 +9,10 @@ const portrait = { x: 1920, y: 0, width: 768, height: 1336 };
 
 describe('windowBounds (TASK-008A)', () => {
   it('parses valid saved bounds and clamps min size', () => {
-    expect(parseSavedWindowBounds({ x: 10, y: 20, width: 800, height: 600, maximized: true }))
-      .toEqual({ x: 10, y: 20, width: 800, height: 600, maximized: true });
+    expect(parseSavedWindowBounds({ x: 10, y: 20, width: 800, height: 800, maximized: true }))
+      .toEqual({ x: 10, y: 20, width: 800, height: 800, maximized: true });
     expect(parseSavedWindowBounds({ x: 0, y: 0, width: 100, height: 100 }))
-      .toMatchObject({ width: 480, height: 540, maximized: false });
+      .toMatchObject({ width: 640, height: 760, maximized: false });
     expect(parseSavedWindowBounds(null)).toBeNull();
     expect(parseSavedWindowBounds({ x: 'a' })).toBeNull();
     expect(parseSavedWindowBounds({ x: 0, y: 0, width: -5, height: 600 })).toBeNull();
@@ -46,10 +46,10 @@ describe('windowBounds (TASK-008A)', () => {
   });
 
   it('small workArea never exceeds display', () => {
-    const b = smartFirstLaunchBounds({ x: 0, y: 0, width: 500, height: 600 });
-    expect(b.width).toBeLessThanOrEqual(500);
-    expect(b.height).toBeLessThanOrEqual(600);
-    expect(b.width).toBeGreaterThanOrEqual(480);
-    expect(b.height).toBeGreaterThanOrEqual(540);
+    const b = smartFirstLaunchBounds({ x: 0, y: 0, width: 700, height: 800 });
+    expect(b.width).toBeLessThanOrEqual(700);
+    expect(b.height).toBeLessThanOrEqual(800);
+    expect(b.width).toBeGreaterThanOrEqual(640);
+    expect(b.height).toBeGreaterThanOrEqual(760);
   });
 });

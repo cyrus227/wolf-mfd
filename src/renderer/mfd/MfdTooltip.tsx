@@ -16,21 +16,31 @@ interface TooltipState {
 
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 6;
+const TOOLTIP_ID = 'mfd-active-tooltip';
 
 export function MfdTooltipLayer() {
   const [tip, setTip] = useState<TooltipState | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const tipRef = useRef<HTMLDivElement | null>(null);
-  const currentRef = useRef<{ el: Element; title: string | null } | null>(null);
+  const currentRef = useRef<{
+    el: Element; title: string | null; prevDescribedBy: string | null;
+  } | null>(null);
   const observerRef = useRef<MutationObserver | null>(null);
 
   useEffect(() => {
     const restore = () => {
       const current = currentRef.current;
-      if (current && current.title !== null
-        && current.el.getAttribute('data-mfd-title') === current.title) {
-        current.el.setAttribute('title', current.title);
-        current.el.removeAttribute('data-mfd-title');
+      if (current) {
+        if (current.title !== null
+          && current.el.getAttribute('data-mfd-title') === current.title) {
+          current.el.setAttribute('title', current.title);
+          current.el.removeAttribute('data-mfd-title');
+        }
+        if (current.prevDescribedBy === null) {
+          current.el.removeAttribute('aria-describedby');
+        } else {
+          current.el.setAttribute('aria-describedby', current.prevDescribedBy);
+        }
       }
       currentRef.current = null;
       observerRef.current?.disconnect();
@@ -59,7 +69,11 @@ export function MfdTooltipLayer() {
         el.setAttribute('data-mfd-title', title);
         el.removeAttribute('title');
       }
-      currentRef.current = { el, title: movedTitle };
+      const prevDescribedBy = el.getAttribute('aria-describedby');
+      const nextDescribedBy = prevDescribedBy
+        ? `${prevDescribedBy} ${TOOLTIP_ID}` : TOOLTIP_ID;
+      el.setAttribute('aria-describedby', nextDescribedBy);
+      currentRef.current = { el, title: movedTitle, prevDescribedBy };
       // Telemetry re-renders can write a fresh title back onto the
       // hovered element; move it again so the native tooltip stays
       // suppressed and the custom text stays current.
@@ -177,7 +191,7 @@ export function MfdTooltipLayer() {
 
   if (!tip) return null;
   return (
-    <div ref={tipRef} className="mfd-tooltip" role="tooltip"
+    <div ref={tipRef} id={TOOLTIP_ID} className="mfd-tooltip" role="tooltip"
       style={pos
         ? { left: pos.left, top: pos.top, visibility: 'visible' }
         : { left: 0, top: 0, visibility: 'hidden' }}>

@@ -119,15 +119,45 @@ export function OnboardingGuide({
   }, [current]);
 
   // Latest onClose via ref: the keydown listener registers once and
-  // never re-binds on telemetry-tick re-renders.
+  // never re-binds on telemetry-tick re-renders. Also trap Tab focus
+  // inside the modal card and restore focus on close.
+  const cardRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
+    const prevFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    const focusables = () => Array.from(
+      cardRef.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
+    );
+    const initial = cardRef.current?.querySelector<HTMLElement>('.btn.primary')
+      ?? focusables()[0];
+    initial?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      prevFocused?.focus();
+    };
   }, []);
 
   // TASK-010S4: the card is a sibling of the backdrop, not a child.
@@ -139,7 +169,7 @@ export function OnboardingGuide({
   return (
     <>
       <div className="onboarding-overlay" aria-hidden="true" />
-      <section className="onboarding-card" role="dialog" aria-modal="true"
+      <section ref={cardRef} className="onboarding-card" role="dialog" aria-modal="true"
         aria-label={t(lang, 'onboarding.ariaLabel')}>
         <div className="onboarding-head">
           <span className="onboarding-progress">

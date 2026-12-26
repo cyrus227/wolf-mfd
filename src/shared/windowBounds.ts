@@ -16,8 +16,8 @@ export interface WorkArea {
   height: number;
 }
 
-export const MIN_WINDOW_WIDTH = 480;
-export const MIN_WINDOW_HEIGHT = 540;
+export const MIN_WINDOW_WIDTH = 640;
+export const MIN_WINDOW_HEIGHT = 760;
 
 const isFiniteNumber = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v);

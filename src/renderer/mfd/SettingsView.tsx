@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   AppSettings, AppState, MARK_MOMENT_HOTKEY_PRESETS, MFD_THEMES, MfdThemeId,
   SIMULATOR_SCENARIOS, SimulatorScenario, VOICE_CUES, normalizeMfdTheme,
@@ -83,7 +83,7 @@ export const SETTINGS_PANEL_KEYWORDS: Record<SettingsPanelId, string[]> = {
 };
 
 export function SettingsView({
-  state, update, onStartGuide = () => undefined, tourPanel = null,
+  state, update, onStartGuide = () => undefined, tourPanel = null, focusPanel = null,
 }: {
   state: AppState;
   update: (partial: Partial<AppSettings>) => void;
@@ -91,8 +91,11 @@ export function SettingsView({
   onStartGuide?: () => void;
   /** TASK-010S3: onboarding expands this panel; null = user state. */
   tourPanel?: SettingsPanelId | null;
+  /** Optional one-shot panel to expand when arriving from standby/onboarding. */
+  focusPanel?: SettingsPanelId | null;
 }) {
   const s = state.settings;
+  const idPrefix = useId();
   const lang = uiLangFromState(state);
   const qt = clampOverlayQtSettings(s);
   const overlayEditMode = state.overlayEditMode === true;
@@ -117,6 +120,11 @@ export function SettingsView({
       setOpenPanels((prev) => (prev.debug ? prev : { ...prev, debug: true }));
     }
   }, [simulatorActive]);
+  useEffect(() => {
+    if (focusPanel) {
+      setOpenPanels((prev) => (prev[focusPanel] ? prev : { ...prev, [focusPanel]: true }));
+    }
+  }, [focusPanel]);
   const [query, setQuery] = useState('');
   const hasQuery = query.trim().length > 0;
   const panelMatches = (id: SettingsPanelId) => !hasQuery
@@ -153,6 +161,17 @@ export function SettingsView({
         <button type="button" className="btn" onClick={() => setAllPanels(true)}>{t(lang, 'settings.expandAll')}</button>
         <button type="button" className="btn" onClick={() => setAllPanels(false)}>{t(lang, 'settings.collapseAll')}</button>
         <button type="button" className="btn" onClick={onStartGuide}>{t(lang, 'onboarding.ariaLabel')}</button>
+        <select className="settings-toolbar-lang"
+          aria-label={t(lang, 'settings.languageLabel')}
+          title={t(lang, 'settings.languageLabel')}
+          value={normalizeUiLanguage(s.language)}
+          onChange={(e) => update({
+            language: normalizeUiLanguage(e.target.value),
+          })}>
+          {UI_LANGUAGE_OPTIONS.map((option) => (
+            <option key={option.id} value={option.id}>{option.label}</option>
+          ))}
+        </select>
       </div>
       {hasQuery && !anyPanelMatches && (
         <p className="search-empty" role="status">{t(lang, 'settings.noMatches')}</p>
@@ -162,8 +181,9 @@ export function SettingsView({
       <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug')} lang={lang}>
         <h3 className="settings-subheading">{t(lang, 'settings.simulator.title')}</h3>
         <div className="setting-row">
-          <label>{t(lang, 'settings.simulator.scenario')} <HelpTip lang={lang} text={t(lang, 'settings.simulator.scenarioHelp')} /></label>
+          <label htmlFor={`${idPrefix}-simulator`}>{t(lang, 'settings.simulator.scenario')} <HelpTip lang={lang} text={t(lang, 'settings.simulator.scenarioHelp')} /></label>
           <select
+            id={`${idPrefix}-simulator`}
             value={s.simulatorScenario ?? ''}
             onChange={(e) => {
               const v = e.target.value as SimulatorScenario | '';
@@ -186,8 +206,8 @@ export function SettingsView({
       {panelMatches('theme') && (
       <CollapsiblePanel title={t(lang, 'settings.theme.title')} {...panel('theme')}>
         <div className="setting-row">
-          <label>{t(lang, 'settings.languageLabel')}</label>
-          <select aria-label={t(lang, 'settings.languageLabel')}
+          <label htmlFor={`${idPrefix}-language`}>{t(lang, 'settings.languageLabel')}</label>
+          <select id={`${idPrefix}-language`} aria-label={t(lang, 'settings.languageLabel')}
             value={normalizeUiLanguage(s.language)}
             onChange={(e) => update({
               language: normalizeUiLanguage(e.target.value),
@@ -308,18 +328,18 @@ export function SettingsView({
       {panelMatches('window') && (
       <CollapsiblePanel title={t(lang, 'settings.window.title')} dataTour="panel-window" {...panel('window')}>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.overlayLabel')} <HelpTip lang={lang} text={t(lang, 'settings.window.overlayHelp')} /></label>
-          <input type="checkbox" checked={s.overlayEnabled} onChange={(e) => update({ overlayEnabled: e.target.checked })} />
-          <button className="btn" onClick={() => void window.mfdApi?.testOverlay()}>{t(lang, 'settings.window.testAlert')}</button>
+          <label htmlFor={`${idPrefix}-overlay-en`}>{t(lang, 'settings.window.overlayLabel')} <HelpTip lang={lang} text={t(lang, 'settings.window.overlayHelp')} /></label>
+          <input id={`${idPrefix}-overlay-en`} type="checkbox" checked={s.overlayEnabled} onChange={(e) => update({ overlayEnabled: e.target.checked })} />
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.testOverlay()}>{t(lang, 'settings.window.testAlert')}</button>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.overlaySeconds')}</label>
-          <input type="number" min={2} max={30} value={s.overlaySeconds} className="num-input-sm"
+          <label htmlFor={`${idPrefix}-overlay-sec`}>{t(lang, 'settings.window.overlaySeconds')}</label>
+          <input id={`${idPrefix}-overlay-sec`} type="number" min={2} max={30} value={s.overlaySeconds} className="num-input-sm"
             onChange={(e) => update({ overlaySeconds: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.vignette')}</label>
-          <input type="checkbox" checked={s.overlayVignette} onChange={(e) => update({ overlayVignette: e.target.checked })} />
+          <label htmlFor={`${idPrefix}-overlay-vig`}>{t(lang, 'settings.window.vignette')}</label>
+          <input id={`${idPrefix}-overlay-vig`} type="checkbox" checked={s.overlayVignette} onChange={(e) => update({ overlayVignette: e.target.checked })} />
         </div>
         <h3 className="settings-subheading">{t(lang, 'settings.window.qtCustom')}</h3>
         <div className="setting-row">
@@ -340,8 +360,8 @@ export function SettingsView({
           </button>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.etaOpacity')}</label>
-          <input type="range" className="range-input overlay-qt-slider"
+          <label htmlFor={`${idPrefix}-qt-opacity`}>{t(lang, 'settings.window.etaOpacity')}</label>
+          <input id={`${idPrefix}-qt-opacity`} type="range" className="range-input overlay-qt-slider"
             min={0} max={100} step={1}
             value={Math.round(qt.overlayQtEtaOpacity * 100)}
             aria-label={t(lang, 'settings.window.etaOpacity')}
@@ -353,8 +373,8 @@ export function SettingsView({
           </span>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.qtScale')}</label>
-          <input type="range" className="range-input overlay-qt-slider"
+          <label htmlFor={`${idPrefix}-qt-scale`}>{t(lang, 'settings.window.qtScale')}</label>
+          <input id={`${idPrefix}-qt-scale`} type="range" className="range-input overlay-qt-slider"
             min={50} max={200} step={5}
             value={Math.round(qt.overlayQtScale * 100)}
             aria-label={t(lang, 'settings.window.qtScale')}
@@ -366,38 +386,38 @@ export function SettingsView({
           </span>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.posX')}</label>
-          <input type="range" className="range-input overlay-qt-slider"
+          <label htmlFor={`${idPrefix}-qt-x`}>{t(lang, 'settings.window.posX')}</label>
+          <input id={`${idPrefix}-qt-x`} type="range" className="range-input overlay-qt-slider"
             min={5} max={95} step={0.5} value={qt.overlayQtX}
             aria-label={t(lang, 'settings.window.posX')}
             onChange={(e) => update({ overlayQtX: Number(e.target.value) })} />
           <span className="overlay-qt-value">{qt.overlayQtX}%</span>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.posY')}</label>
-          <input type="range" className="range-input overlay-qt-slider"
+          <label htmlFor={`${idPrefix}-qt-y`}>{t(lang, 'settings.window.posY')}</label>
+          <input id={`${idPrefix}-qt-y`} type="range" className="range-input overlay-qt-slider"
             min={0} max={90} step={0.5} value={qt.overlayQtY}
             aria-label={t(lang, 'settings.window.posY')}
             onChange={(e) => update({ overlayQtY: Number(e.target.value) })} />
           <span className="overlay-qt-value">{qt.overlayQtY}%</span>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.tray')}</label>
-          <input type="checkbox" checked={s.minimizeToTray} onChange={(e) => update({ minimizeToTray: e.target.checked })} />
+          <label htmlFor={`${idPrefix}-tray`}>{t(lang, 'settings.window.tray')}</label>
+          <input id={`${idPrefix}-tray`} type="checkbox" checked={s.minimizeToTray} onChange={(e) => update({ minimizeToTray: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.autoWake')}</label>
-          <input type="checkbox" checked={s.autoWakeOnTelemetry}
+          <label htmlFor={`${idPrefix}-autowake`}>{t(lang, 'settings.window.autoWake')}</label>
+          <input id={`${idPrefix}-autowake`} type="checkbox" checked={s.autoWakeOnTelemetry}
             onChange={(e) => update({ autoWakeOnTelemetry: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.spotlight')}<HelpTip lang={lang} text={t(lang, 'settings.window.spotlightHelp')} /></label>
-          <input type="checkbox" checked={s.flightSpotlight}
+          <label htmlFor={`${idPrefix}-spotlight`}>{t(lang, 'settings.window.spotlight')}<HelpTip lang={lang} text={t(lang, 'settings.window.spotlightHelp')} /></label>
+          <input id={`${idPrefix}-spotlight`} type="checkbox" checked={s.flightSpotlight}
             onChange={(e) => update({ flightSpotlight: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.window.hotkeyLabel')} <HelpTip lang={lang} text={t(lang, 'settings.window.hotkeyHelp')} /></label>
-          <select value={s.markMomentHotkey}
+          <label htmlFor={`${idPrefix}-hotkey`}>{t(lang, 'settings.window.hotkeyLabel')} <HelpTip lang={lang} text={t(lang, 'settings.window.hotkeyHelp')} /></label>
+          <select id={`${idPrefix}-hotkey`} value={s.markMomentHotkey}
             onChange={(e) => update({
               markMomentHotkey: e.target.value as AppSettings['markMomentHotkey'],
             })}>

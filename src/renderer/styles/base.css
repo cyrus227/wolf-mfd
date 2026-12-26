@@ -124,7 +124,7 @@ body.overlay-body { background: transparent; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.danger { border-color: rgba(255, 59, 48, 0.6); color: var(--red); }
 
-select, input[type="text"], input[type="number"] {
+select, input[type="text"], input[type="number"], input[type="password"] {
   background: rgba(7, 11, 18, 0.9); color: var(--white);
   border: 1px solid var(--line); padding: 6px 8px; font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -177,15 +177,6 @@ input[type="checkbox"] { accent-color: var(--cyan); width: 16px; height: 16px; }
 .bar > div { height: 100%; background: var(--cyan); transition: width 0.25s linear; }
 .bar.warn > div { background: var(--amber); }
 .bar.crit > div { background: var(--red); }
-
-.heading-tape { position: relative; height: 46px; overflow: hidden; border: 1px solid var(--line); background: rgba(7, 11, 18, 0.7); }
-.heading-tape .ticks { position: absolute; left: 50%; top: 0; height: 100%; white-space: nowrap; transition: transform 0.2s linear; }
-.heading-tape .tick { display: inline-block; width: 60px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 4px; }
-.heading-tape .tick b { display: block; color: var(--white); font-size: 13px; }
-.heading-tape .caret {
-  position: absolute; left: 50%; top: 0; transform: translateX(-50%);
-  color: var(--amber); font-size: 14px; line-height: 1;
-}
 
 .gpws { text-align: center; padding: 10px; border: 1px solid var(--line); letter-spacing: 0.2em; font-weight: 700; }
 .gpws.ok { color: var(--cyan); }
@@ -259,9 +250,6 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
 }
 .ship-fit .panel { gap: clamp(4px, 0.5vh, 7px); padding-top: clamp(11px, 1.25vh, 15px); padding-bottom: clamp(11px, 1.25vh, 15px); }
 .ship-fit .value-row { font-size: clamp(14px, 1.15vh, 15.5px); padding: clamp(2px, 0.3vh, 4px) 0; }
-.ship-fit .heading-tape { height: clamp(46px, 4.5vh, 57px); }
-.ship-fit .heading-tape .tick { font-size: 13px; padding-top: 8px; }
-.ship-fit .heading-tape .tick b { font-size: 16px; }
 .ship-fit .big-num { font-size: clamp(52px, 6vh, 76px); } /* v0.1.27 移除航向後放大雷達高度 */
 .ship-fit .big-num small { font-size: clamp(15px, 2vh, 22px); }
 .ship-fit .gpws { padding: clamp(8px, 1vh, 12px); font-size: clamp(15px, 1.65vh, 21px); }
@@ -308,7 +296,6 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
   .fit-page .value-row { padding: 3px 0; font-size: 14px; }
   .fit-page .note { font-size: 12px; line-height: 1.45; }
   .fit-page .bar { height: 8px; margin: 3px 0 6px; }
-  .ship-fit .heading-tape { height: 46px; }
   .ship-fit .big-num { font-size: 38px; }
   .ship-fit .gpws { padding: 8px; font-size: 16px; }
   .ship-fit .shield-face { padding: 6px; }
@@ -337,9 +324,6 @@ pre.guide { background: rgba(7, 11, 18, 0.85); border: 1px solid var(--line); pa
   .fit-page .value-row { padding: 1px 0; font-size: 12px; }
   .fit-page .note { font-size: 11px; line-height: 1.35; }
   .fit-page .bar { height: 6px; margin: 2px 0 4px; }
-  .ship-fit .heading-tape { height: 36px; }
-  .ship-fit .heading-tape .tick { font-size: 11px; padding-top: 2px; }
-  .ship-fit .heading-tape .tick b { font-size: 12px; }
   .ship-fit .big-num { font-size: 27px; }
   .ship-fit .gpws { padding: 5px; font-size: 14px; }
   .ship-fit .shield-grid { gap: 5px; }

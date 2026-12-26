@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, Download, Pause, Play, RefreshCw, Save } from 'lucide-react';
+import { Bookmark, ChevronDown, Download, Pause, Play, RefreshCw, Save } from 'lucide-react';
 import {
   AppState, BlackBoxRecord, BlackBoxSummary, Nullable,
 } from '../../shared/types';
@@ -25,6 +25,7 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
   const [speed, setSpeed] = useState<number>(1);
   const [offsetMs, setOffsetMs] = useState(0);
   const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState(false);
   const capturing = state.blackboxSummary.capturing === true;
   const count = state.blackboxSummary.count;
 
@@ -107,8 +108,15 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
     ? ((record.triggeredAt - record.startedAt) / durationMs) * 600 : 0;
 
   return (
-    <section className="panel blackbox-replay-panel">
-      <h2><Bookmark size={15} /> {t(lang, 'blackbox.title')}</h2>
+    <section className={`panel blackbox-replay-panel recorder-collapsible${open ? ' is-open' : ''}`}>
+      <button type="button" className="panel-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}>
+        <h2><Bookmark size={15} /> {t(lang, 'blackbox.title')}</h2>
+        <ChevronDown size={16} aria-hidden="true"
+          className={`panel-chevron${open ? ' open' : ''}`} />
+      </button>
+      <div className="panel-collapsible-body" hidden={!open}>
       <div className="replay-toolbar">
         <button type="button" className="btn primary" onClick={() => void doMark()}>
           <Bookmark size={14} /> {t(lang, 'blackbox.markNow')}
@@ -296,6 +304,7 @@ export function BlackBoxReplayPanel({ state }: { state: AppState }) {
           )}
         </div>
       )}
+      </div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronUp, Coins, Copy, ExternalLink, Globe, RotateCcw } from 'lucide-react';
 import { AppSettings, AppState, WOLFSC_SITE_URL, fmtAuec } from '../../shared/types';
 import {
@@ -42,6 +42,7 @@ export function WebsiteView({
   const lang = uiLangFromState(state);
   const dateLocale = lang === 'en' ? 'en-US' : 'zh-TW';
   const s = state.settings;
+  const idPrefix = useId();
   const bridge = state.bridge;
   const [bridgeCopied, setBridgeCopied] = useState('');
   const copyText = async (label: string, text: string) => {
@@ -128,7 +129,7 @@ export function WebsiteView({
       <section className="panel website-summary">
         <h2><Globe size={14} /> {t(lang, 'website.summaryTitle')}</h2>
         <div className="website-summary-row">
-          <button className="btn" onClick={() => void window.mfdApi?.websiteOpenExternal()}>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.websiteOpenExternal()}>
             <ExternalLink size={13} /> {t(lang, 'website.openWebsite')}
           </button>
           <span className="status-chip">
@@ -204,7 +205,7 @@ export function WebsiteView({
                   : t(lang, 'website.notRunning'))
                 : t(lang, 'website.off')}</b>}
           </span>
-          <button className="btn" aria-expanded={bridgePanel.expanded}
+          <button type="button" className="btn" aria-expanded={bridgePanel.expanded}
             onClick={() => setBridgePanel((prev) => toggleBridgePanel(prev))}>
             {bridgePanel.expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             {bridgePanel.expanded
@@ -219,21 +220,21 @@ export function WebsiteView({
           {t(lang, 'website.bridgeDescAfter')}
         </p>
         <div className="setting-row bridge-row">
-          <label>{t(lang, 'website.enableBridge')}<small>{state.bridge.message}</small></label>
-          <input type="checkbox" checked={s.bridgeEnabled}
+          <label htmlFor={`${idPrefix}-bridge-enable`}>{t(lang, 'website.enableBridge')}<small>{state.bridge.message}</small></label>
+          <input id={`${idPrefix}-bridge-enable`} type="checkbox" checked={s.bridgeEnabled}
             onChange={(e) => update({ bridgeEnabled: e.target.checked })} />
         </div>
         <div className="setting-row bridge-row">
           <label>{t(lang, 'website.apiAddress')}<small>{t(lang, 'website.apiEndpoints')}</small></label>
           <code className="mono-text bridge-api-base">{state.bridge.apiBase}</code>
-          <button className="btn" onClick={() => void copyText('api', state.bridge.apiBase)}>
-            <Copy size={13} /> {bridgeCopied === 'api'
+          <button type="button" className="btn" onClick={() => void copyText('api', state.bridge.apiBase)}>
+            <Copy size={13} aria-hidden="true" /> {bridgeCopied === 'api'
               ? t(lang, 'website.copied') : t(lang, 'website.copyAddress')}
           </button>
         </div>
         <div className="setting-row bridge-row">
-          <label>{t(lang, 'website.bridgePort')}<small>{t(lang, 'website.bridgePortHint')}</small></label>
-          <input type="number" min={1024} max={65535} value={s.bridgePort} className="num-input"
+          <label htmlFor={`${idPrefix}-bridge-port`}>{t(lang, 'website.bridgePort')}<small>{t(lang, 'website.bridgePortHint')}</small></label>
+          <input id={`${idPrefix}-bridge-port`} type="number" min={1024} max={65535} value={s.bridgePort} className="num-input"
             onChange={(e) => update({ bridgePort: Number(e.target.value) })} />
         </div>
         <div className="setting-row bridge-row">
@@ -242,12 +243,12 @@ export function WebsiteView({
                 prefix: s.bridgeToken.slice(0, 4),
               })
               : t(lang, 'website.tokenNotGenerated')}</small></label>
-          <button className="btn" disabled={!s.bridgeToken}
+          <button type="button" className="btn" disabled={!s.bridgeToken}
             onClick={() => void copyText('token', s.bridgeToken)}>
             <Copy size={13} /> {bridgeCopied === 'token'
               ? t(lang, 'website.copied') : t(lang, 'website.copyToken')}
           </button>
-          <button className="btn" onClick={() => void window.mfdApi?.bridgeRegenToken()}>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.bridgeRegenToken()}>
             <RotateCcw size={13} /> {t(lang, 'website.regenToken')}
           </button>
         </div>
@@ -284,7 +285,7 @@ export function WebsiteView({
   const profiles = state.settings.layoutProfiles;
   return (
     <div className="website-page grid-page-scroll">
-      <GridCanvas ariaLabel="Website layout"
+      <GridCanvas ariaLabel="Website layout" lang={lang}
         spec={getGridSpec(orientation, 'website')}
         items={resolvePageLayout(profiles, orientation, 'website')}
         editMode={editMode} labels={websiteGridLabels(lang)}

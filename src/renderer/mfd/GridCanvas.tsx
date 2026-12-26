@@ -4,6 +4,7 @@ import {
   GridItemLayout, GridSpec,
   hideGridItem, moveGridItem, resizeGridItem, restoreGridItem,
 } from '../../shared/gridLayout';
+import { UiLanguage, t } from '../../shared/i18n';
 
 // Grid-snapping canvas (TASK-010J). Locked: zero handlers, zero edit
 // chrome, children keep their native clicks / right-clicks / press-hold.
@@ -36,6 +37,7 @@ export interface GridCanvasProps {
   className?: string;
   ariaLabel?: string;
   labels: Record<string, string>;
+  lang?: UiLanguage;
   /** Inner decks: suppress child triggers and show restore chips inline. */
   compact?: boolean;
   onChange: (items: GridItemLayout[]) => void;
@@ -43,7 +45,7 @@ export interface GridCanvasProps {
 }
 
 export function GridCanvas({
-  spec, items, editMode, className, ariaLabel, labels, compact, onChange, renderItem,
+  spec, items, editMode, className, ariaLabel, labels, lang, compact, onChange, renderItem,
 }: GridCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -85,6 +87,7 @@ export function GridCanvas({
     if (!rect || rect.width === 0 || rect.height === 0) return;
     e.preventDefault();
     e.stopPropagation();
+    (e.currentTarget as HTMLElement).focus?.();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     // Cell step includes the grid gap so snapping tracks the pointer
     // accurately across the full canvas, not just near the origin.
@@ -146,6 +149,41 @@ export function GridCanvas({
     if (result.ok) onChange(result.items);
   };
 
+  const nudgeItem = (
+    e: React.KeyboardEvent, item: GridItemLayout, kind: 'move' | 'resize',
+  ) => {
+    const delta = e.key === 'ArrowLeft' ? [-1, 0]
+      : e.key === 'ArrowRight' ? [1, 0]
+      : e.key === 'ArrowUp' ? [0, -1]
+      : e.key === 'ArrowDown' ? [0, 1]
+      : null;
+    if (!delta) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const [dx, dy] = delta;
+    if (kind === 'move') {
+      let result = moveGridItem(items, item.id, item.x + dx, item.y + dy, spec);
+      if (!result.ok) {
+        const maxSteps = dx !== 0 ? spec.cols : (spec.fixedRows ?? dynamicRows + 2);
+        for (let step = 2; step <= maxSteps; step += 1) {
+          const nx = item.x + dx * step;
+          const ny = item.y + dy * step;
+          if (nx < 0 || ny < 0 || nx + item.w > spec.cols) break;
+          if (spec.fixedRows !== null && ny + item.h > spec.fixedRows) break;
+          const next = moveGridItem(items, item.id, nx, ny, spec);
+          if (next.ok) {
+            result = next;
+            break;
+          }
+        }
+      }
+      if (result.ok) onChange(result.items);
+      return;
+    }
+    const result = resizeGridItem(items, item.id, item.w + dx, item.h + dy, spec);
+    if (result.ok) onChange(result.items);
+  };
+
   return (
     <>
       <div ref={containerRef}
@@ -168,7 +206,9 @@ export function GridCanvas({
             style={{
               gridColumn: `${item.x + 1} / span ${item.w}`,
               gridRow: `${item.y + 1} / span ${item.h}`,
-            }}
+              ['--gi-col' as string]: `${item.x + 1} / span ${item.w}`,
+              ['--gi-row' as string]: `${item.y + 1} / span ${item.h}`,
+            } as React.CSSProperties}
             onPointerDownCapture={editMode && compact ? (e) => {
               // Inner deck: route pointer to drag/resize, suppress the
               // child's action/emote trigger (incl. press-and-hold).
@@ -201,21 +241,23 @@ export function GridCanvas({
             {editMode && (
               <>
                 <button type="button" className="grid-grip" data-grid-action="drag"
-                  aria-label={`拖曳 ${labels[item.id] ?? item.id}`}
-                  title="拖曳移動"
-                  onPointerDown={(e) => startDrag(e, item, 'move')}>
+                  aria-label={t(lang, 'grid.dragAria', { label: labels[item.id] ?? item.id })}
+                  title={t(lang, 'grid.dragTitle')}
+                  onPointerDown={(e) => startDrag(e, item, 'move')}
+                  onKeyDown={(e) => nudgeItem(e, item, 'move')}>
                   <GripVertical size={compact ? 11 : 14} aria-hidden="true" />
                 </button>
                 <button type="button" className="grid-hide" data-grid-action="hide"
-                  aria-label={`隱藏 ${labels[item.id] ?? item.id}`}
-                  title="隱藏"
+                  aria-label={t(lang, 'grid.hideAria', { label: labels[item.id] ?? item.id })}
+                  title={t(lang, 'grid.hideTitle')}
                   onClick={() => onChange(hideGridItem(items, item.id).items)}>
                   <X size={compact ? 11 : 13} aria-hidden="true" />
                 </button>
                 <button type="button" className="grid-resize" data-grid-action="resize"
-                  aria-label={`調整大小 ${labels[item.id] ?? item.id}`}
-                  title="拖曳調整大小"
-                  onPointerDown={(e) => startDrag(e, item, 'resize')} />
+                  aria-label={t(lang, 'grid.resizeAria', { label: labels[item.id] ?? item.id })}
+                  title={t(lang, 'grid.resizeTitle')}
+                  onPointerDown={(e) => startDrag(e, item, 'resize')}
+                  onKeyDown={(e) => nudgeItem(e, item, 'resize')} />
               </>
             )}
           </div>
@@ -236,7 +278,7 @@ export function GridCanvas({
             return (
               <button key={item.id} type="button" className="grid-restore-chip"
                 disabled={!canRestore}
-                title={canRestore ? '還原' : '無可用空間'}
+                title={canRestore ? t(lang, 'app.restore') : t(lang, 'app.noSpace')}
                 onClick={() => restore(item.id)}>
                 + {labels[item.id] ?? item.id}
               </button>

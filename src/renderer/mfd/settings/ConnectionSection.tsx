@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { AppSettings, AppState, UserCfgWriteResult, WizardReport } from '../../../shared/types';
 import { UiLanguage, t } from '../../../shared/i18n';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
@@ -15,6 +16,7 @@ export function ConnectionSection({ settings, connection, localization, snapshot
   connectionPanel: PanelControl;
 }) {
   const s = settings;
+  const idPrefix = useId();
   const [copied, setCopied] = useState(false);
   const [wizard, setWizard] = useState<WizardReport | null>(null);
   const [wizardBusy, setWizardBusy] = useState(false);
@@ -41,6 +43,21 @@ export function ConnectionSection({ settings, connection, localization, snapshot
     return () => { alive = false; clearInterval(t); };
   }, []);
   const [passphraseDraft, setPassphraseDraft] = useState(s.telemetryPassphrase);
+  const [showPassphrase, setShowPassphrase] = useState(false);
+  const [passphraseSaved, setPassphraseSaved] = useState(false);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    setPassphraseDraft(s.telemetryPassphrase);
+  }, [s.telemetryPassphrase]);
+  useEffect(() => () => {
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+  }, []);
+  const savePassphrase = () => {
+    update({ telemetryPassphrase: passphraseDraft.trim() });
+    setPassphraseSaved(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setPassphraseSaved(false), 2500);
+  };
   const [cfgBusy, setCfgBusy] = useState(false);
   const writeDisplayInfo = async () => {
     setCfgBusy(true);
@@ -52,13 +69,13 @@ export function ConnectionSection({ settings, connection, localization, snapshot
       <CollapsiblePanel title={t(lang, 'settings.connection.title')} {...connectionPanel}>
         <h2 className="panel-subhead panel-subhead-tight">{t(lang, 'settings.connection.wizardTitle')} <HelpTip lang={lang} text={t(lang, 'settings.connection.wizardHelp')} /></h2>
         <div className="action-row action-row-compact">
-          <button className="btn primary" disabled={wizardBusy} onClick={() => void runWizard()}>
+          <button type="button" className="btn primary" disabled={wizardBusy} onClick={() => void runWizard()}>
             {wizardBusy ? t(lang, 'settings.connection.checking') : t(lang, 'settings.connection.runCheck')}
           </button>
-          <button className="btn" disabled={wizardBusy} onClick={() => void reconnectAndCheck()}>
+          <button type="button" className="btn" disabled={wizardBusy} onClick={() => void reconnectAndCheck()}>
             {t(lang, 'settings.connection.reconnectCheck')}
           </button>
-          <button className="btn" disabled={cfgBusy || gameRunning} onClick={() => void writeDisplayInfo()}
+          <button type="button" className="btn" disabled={cfgBusy || gameRunning} onClick={() => void writeDisplayInfo()}
             title={gameRunning ? t(lang, 'settings.connection.writeCfgTitleGameRunning') : t(lang, 'settings.connection.writeCfgTitle')}>
             {cfgBusy ? t(lang, 'settings.connection.writing') : gameRunning ? t(lang, 'settings.connection.closeGameFirst') : t(lang, 'settings.connection.writeCfg')}
           </button>
@@ -80,7 +97,9 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           </div>
         ))}
         {cfgResult && (
-          <p className={`note cfg-result ${cfgResult.ok ? 'ok' : 'error'}`}>{cfgResult.message}</p>
+          <p className={`note cfg-result ${cfgResult.ok ? 'ok' : 'error'}`}
+            role={cfgResult.ok ? 'status' : 'alert'}
+            aria-live="polite">{cfgResult.message}</p>
         )}
         <p className="note">
           {t(lang, 'settings.connection.grpcStatus', { state: connection.grpcState, message: connection.grpcMessage })}
@@ -98,49 +117,70 @@ export function ConnectionSection({ settings, connection, localization, snapshot
           })}
         </p>
         <div className="setting-row">
-          <label>{t(lang, 'settings.connection.hostPort')} <HelpTip lang={lang} text={t(lang, 'settings.connection.hostPortHelp')} /></label>
-          <input type="text" value={s.grpcHost} className="text-input-host mono-input"
+          <label htmlFor={`${idPrefix}-host`}>{t(lang, 'settings.connection.hostPort')} <HelpTip lang={lang} text={t(lang, 'settings.connection.hostPortHelp')} /></label>
+          <input id={`${idPrefix}-host`} type="text" value={s.grpcHost} className="text-input-host mono-input"
             onChange={(e) => update({ grpcHost: e.target.value })} />
-          <input type="number" value={s.grpcPort} className="num-input"
+          <input id={`${idPrefix}-port`} type="number" value={s.grpcPort} className="num-input"
+            aria-label="gRPC Port"
             onChange={(e) => update({ grpcPort: Number(e.target.value) })} />
         </div>
         <div className="setting-row">
-          <label>Game Telemetry passphrase <HelpTip lang={lang} text={t(lang, 'settings.connection.passphraseHelp')} /></label>
-          <input type="password" value={passphraseDraft} placeholder={t(lang, 'settings.connection.passphrasePlaceholder')} className="text-input-lg mono-input"
-            autoComplete="off" spellCheck={false}
-            onChange={(e) => setPassphraseDraft(e.target.value)} />
-          <button className="btn" onClick={() => update({ telemetryPassphrase: passphraseDraft.trim() })}>
+          <label htmlFor={`${idPrefix}-pass`}>Game Telemetry passphrase <HelpTip lang={lang} text={t(lang, 'settings.connection.passphraseHelp')} /></label>
+          <span className="passphrase-input-wrap">
+            <input id={`${idPrefix}-pass`} type={showPassphrase ? 'text' : 'password'}
+              value={passphraseDraft} placeholder={t(lang, 'settings.connection.passphrasePlaceholder')}
+              className="text-input-lg mono-input"
+              autoComplete="off" spellCheck={false}
+              onChange={(e) => setPassphraseDraft(e.target.value)} />
+            <button type="button" className="btn passphrase-toggle-btn"
+              aria-label={showPassphrase
+                ? t(lang, 'settings.connection.hidePassphrase')
+                : t(lang, 'settings.connection.showPassphrase')}
+              aria-pressed={showPassphrase}
+              title={showPassphrase
+                ? t(lang, 'settings.connection.hidePassphrase')
+                : t(lang, 'settings.connection.showPassphrase')}
+              onClick={() => setShowPassphrase((v) => !v)}>
+              {showPassphrase ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+            </button>
+          </span>
+          <button type="button" className="btn" onClick={savePassphrase}>
             {t(lang, 'settings.connection.saveReconnect')}
           </button>
+          {passphraseSaved && (
+            <span className="note cfg-result ok" role="status">
+              {t(lang, 'settings.connection.passphraseSaved')}
+            </span>
+          )}
         </div>
         <div className="setting-row">
-          <label>
+          <label htmlFor={`${idPrefix}-actions`}>
             {t(lang, 'settings.connection.actionsLabel')}
             <HelpTip lang={lang} text={t(lang, 'settings.connection.actionsHelp', { count: actionsState?.actions.length ?? 0 })} />
             <small>{t(lang, 'settings.connection.actionsDiscovered', { count: actionsState?.actions.length ?? 0 })}</small>
           </label>
-          <input type="checkbox" checked={s.actionsEnabled === true}
+          <input id={`${idPrefix}-actions`} type="checkbox" checked={s.actionsEnabled === true}
             aria-label={t(lang, 'settings.connection.actionsAria')}
             onChange={(e) => update({ actionsEnabled: e.target.checked })} />
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.connection.gameLogPath')}<small>{connection.gameLogMessage}</small></label>
-          <input type="text" value={s.gameLogPath} placeholder={t(lang, 'settings.connection.gameLogPlaceholder')} className="text-input-lg mono-input"
+          <label htmlFor={`${idPrefix}-gamelog`}>{t(lang, 'settings.connection.gameLogPath')}<small>{connection.gameLogMessage}</small></label>
+          <input id={`${idPrefix}-gamelog`} type="text" value={s.gameLogPath} placeholder={t(lang, 'settings.connection.gameLogPlaceholder')} className="text-input-lg mono-input"
             onChange={(e) => update({ gameLogPath: e.target.value })} />
-          <button className="btn" onClick={async () => {
+          <button type="button" className="btn" onClick={async () => {
             const p = await window.mfdApi?.pickFile('gamelog');
             if (p) update({ gameLogPath: p });
           }}>{t(lang, 'settings.connection.pickFile')}</button>
         </div>
         <div className="setting-row">
-          <label>{t(lang, 'settings.connection.autosave')}</label>
-          <input type="number" min={5} max={300} value={s.autoFlushSeconds} className="num-input-sm"
+          <label htmlFor={`${idPrefix}-autosave`}>{t(lang, 'settings.connection.autosave')}</label>
+          <input id={`${idPrefix}-autosave`} type="number" min={5} max={300} value={s.autoFlushSeconds} className="num-input-sm"
             onChange={(e) => update({ autoFlushSeconds: Number(e.target.value) })} />
-          <button className="btn" onClick={() => void window.mfdApi?.restartConnections()}>{t(lang, 'settings.connection.reconnect')}</button>
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.restartConnections()}>{t(lang, 'settings.connection.reconnect')}</button>
         </div>
         <h2 className="panel-subhead">{t(lang, 'settings.connection.guideTitle')}</h2>
         <pre className="guide">{t(lang, 'settings.connection.guideBody')}</pre>
-        <button className="btn" onClick={async () => {
+        <button type="button" className="btn" onClick={async () => {
           try { await navigator.clipboard.writeText(t(lang, 'settings.connection.guideBody')); setCopied(true); } catch { setCopied(false); }
         }}>{copied ? t(lang, 'website.copied') : t(lang, 'settings.connection.copyGuide')}</button>
       </CollapsiblePanel>

@@ -187,8 +187,11 @@ export function ActionButton({
 }: ActionButtonProps) {
   const dangerous = isDangerousAction(actionName);
   const [flash, setFlash] = useState(false);
+  const [sent, setSent] = useState(false);
   const [holdRatio, setHoldRatio] = useState(0);
+  const [liveMsg, setLiveMsg] = useState('');
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerRef = useRef(onTrigger);
   triggerRef.current = onTrigger;
   const nameRef = useRef(actionName);
@@ -202,6 +205,13 @@ export function ActionButton({
       onConfirm: (elapsedMs) => {
         triggerRef.current(nameRef.current, Math.max(DANGEROUS_HOLD_MS, elapsedMs));
         setHoldRatio(0);
+        setSent(true);
+        setLiveMsg('Sent');
+        if (sentTimer.current) clearTimeout(sentTimer.current);
+        sentTimer.current = setTimeout(() => {
+          setSent(false);
+          setLiveMsg('');
+        }, 1200);
       },
     });
   }
@@ -209,10 +219,23 @@ export function ActionButton({
   useEffect(() => () => {
     holdRef.current?.dispose();
     if (flashTimer.current) clearTimeout(flashTimer.current);
+    if (sentTimer.current) clearTimeout(sentTimer.current);
   }, []);
   useEffect(() => {
     if (disabled) holdRef.current?.cancel();
   }, [disabled]);
+
+  const startHold = () => {
+    setSent(false);
+    setLiveMsg('Holding 2 seconds to confirm');
+    holdRef.current?.start();
+  };
+  const cancelHold = () => {
+    if (holdRef.current?.holding) {
+      setLiveMsg('Cancelled');
+      holdRef.current.cancel();
+    }
+  };
 
   const startFlash = () => {
     if (isActive !== null && isActive !== undefined) return;
@@ -227,6 +250,7 @@ export function ActionButton({
       type="button"
       className={`${className} action-btn${dangerous ? ' action-dangerous' : ''}`
         + `${flash ? ' action-flash' : ''}${holding ? ' action-holding' : ''}`
+        + `${sent ? ' action-sent' : ''}`
         + `${isActive === true && !transitioning ? ' action-on' : ''}`}
       disabled={disabled}
       title={title}
@@ -240,24 +264,24 @@ export function ActionButton({
       onPointerDown={(e) => {
         if (!dangerous || disabled || e.button !== 0) return;
         e.preventDefault();
-        holdRef.current?.start();
+        startHold();
       }}
-      onPointerUp={() => { if (dangerous) holdRef.current?.cancel(); }}
-      onPointerLeave={() => { if (dangerous) holdRef.current?.cancel(); }}
-      onPointerCancel={() => { if (dangerous) holdRef.current?.cancel(); }}
-      onBlur={() => { if (dangerous) holdRef.current?.cancel(); }}
+      onPointerUp={() => { if (dangerous) cancelHold(); }}
+      onPointerLeave={() => { if (dangerous) cancelHold(); }}
+      onPointerCancel={() => { if (dangerous) cancelHold(); }}
+      onBlur={() => { if (dangerous) cancelHold(); }}
       onKeyDown={(e) => {
         if (!dangerous || disabled) return;
         if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
           e.preventDefault();
-          holdRef.current?.start();
+          startHold();
         }
       }}
       onKeyUp={(e) => {
         if (!dangerous) return;
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
-          holdRef.current?.cancel();
+          cancelHold();
         }
       }}
       onContextMenu={(e) => { if (dangerous) e.preventDefault(); }}
@@ -268,13 +292,20 @@ export function ActionButton({
       )}
       <span className="action-btn-main">
         <span className="action-btn-label">{label ?? formatActionLabel(actionName)}</span>
-        {dangerous && <span className="action-hold-hint">HOLD 2s</span>}
+        {dangerous && (
+          <span className="action-hold-hint">
+            {sent ? 'SENT' : holding ? 'HOLD...' : 'HOLD 2s'}
+          </span>
+        )}
         {transitioning ? (
           <span className="action-led led-mid" aria-hidden="true" />
         ) : isActive !== null && isActive !== undefined && (
           <span className={`action-led${isActive ? ' led-on' : ''}`} aria-hidden="true" />
         )}
       </span>
+      {dangerous && (
+        <span className="sr-only" aria-live="polite">{liveMsg}</span>
+      )}
       {children}
     </button>
   );

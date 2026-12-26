@@ -15,10 +15,11 @@
   --hairline-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f5f5f2;
   --text-secondary: #92969f;
-  --text-dim: #5c6069;
+  --text-dim: #888d97;
   --ok: #30a46c;
   --warn: #f5a524;
-  --crit: #e5484d;
+  --crit: #f05257;
+  --nominal-accent: #2dd4bf;
   --cold: #60a5fa;
   --cold-crit: #3b82f6;
   --radius-panel: 6px;

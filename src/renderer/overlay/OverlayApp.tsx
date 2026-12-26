@@ -270,9 +270,9 @@ export function OverlayApp(props: OverlayAppProps) {
         </div>
       )}
       {showTouchdown && (
-        <div className="overlay-touchdown">TOUCHDOWN {Math.ceil(touchdownSec)}s</div>
+        <div className="overlay-touchdown" role="alert" aria-live="assertive">TOUCHDOWN {Math.ceil(touchdownSec)}s</div>
       )}
-      <div className={`overlay-banner ${show ? 'show' : ''}`}>
+      <div className={`overlay-banner ${show ? 'show' : ''}`} role="alert" aria-live="assertive">
         <div className="banner-brand">WOLF MFD</div>
         <div className="banner-title crit-glow">{alert?.titleEn ?? ''}</div>
         <div className="banner-detail">
