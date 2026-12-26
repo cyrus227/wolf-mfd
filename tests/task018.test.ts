@@ -402,7 +402,7 @@ describe('VoicePackManager SSR', () => {
   it('preload keeps only electron as runtime import', () => {
     const preload = readFileSync(
       path.join(repoRoot, 'src/preload/index.ts'), 'utf8');
-    const runtimeImports = preload.split('\n')
+    const runtimeImports = preload.split(/\r?\n/)
       .filter((line) => /^import\s/.test(line) && !line.startsWith('import type'));
     expect(runtimeImports).toEqual([
       "import { contextBridge, ipcRenderer } from 'electron';",
