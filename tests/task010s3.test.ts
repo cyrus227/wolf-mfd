@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AUEC_MERGE_WINDOW_MS, SessionRecorder, computeHourlyEarnings,
 } from '../src/main/recorder/sessionStore';
@@ -363,7 +364,7 @@ describe('TASK-010S3 review round 1', () => {
     expect(app).toContain('onboarding-active');
     const guide = read('src/renderer/mfd/OnboardingGuide.tsx');
     expect(guide).toContain('scrollIntoView?.');
-    const css = read('src/renderer/styles/wolf.css');
+    const css = readWolfCss();
     expect(css).toContain('.mfd-root.onboarding-active .content');
     expect(css).toContain('z-index: auto');
   });

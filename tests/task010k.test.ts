@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   GRID_LAYOUT_SPECS, LAYOUT_PAGE_IDS, defaultGridLayout, getGridSpec,
   hideGridItem, isValidGridLayout, moveGridItem, resizeGridItem,
@@ -284,7 +285,7 @@ describe('App.tsx wiring', () => {
 });
 
 describe('wolf.css hygiene (CRLF-normalized)', () => {
-  const raw = read('src/renderer/styles/wolf.css');
+  const raw = readWolfCss();
   const css = raw.replace(/\r\n/g, '\n');
 
   it('scroll page/canvas rules present', () => {

@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AlertEngine, isShieldPowerOff,
 } from '../src/main/engine/alertEngine';
@@ -80,7 +81,7 @@ describe('TASK-012A overlay white border + real hide', () => {
 
 describe('TASK-012A QT DEST linger fade', () => {
   it('holds 0-60% then fades to 100% over 5s', () => {
-    const css = read('src/renderer/styles/wolf.css');
+    const css = readWolfCss();
     expect(css).toMatch(
       /@keyframes overlayQtDestFade \{\s*0%, 60% \{ opacity: 1; \}\s*100% \{ opacity: 0; \}\s*\}/,
     );
@@ -251,7 +252,7 @@ describe('TASK-012A player_death health-zero (runtime)', () => {
 
 describe('TASK-012A ledger combobox overflow CSS', () => {
   it('fixed table layout + constrained combobox, padding preserved', () => {
-    const css = read('src/renderer/styles/wolf.css');
+    const css = readWolfCss();
     expect(css).toMatch(/\.ledger-table \{[^}]*table-layout: fixed;[^}]*width: 100%;/);
     expect(css).toMatch(/\.label-combobox-wrap \{[^}]*flex: 1 1 0;[^}]*min-width: 0;[^}]*width: 100%;[^}]*max-width: 100%;/);
     expect(css).toMatch(

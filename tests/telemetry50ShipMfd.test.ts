@@ -1,8 +1,7 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { mapGrpcMessage } from '../src/main/telemetry/grpcClient';
 import { AlertEngine } from '../src/main/engine/alertEngine';
 import {
@@ -517,7 +516,7 @@ describe('TASK-010B Round 2 regression', () => {
   });
 
   it('wolf.css 槽內 compact 規則 specificity 與槽高（防 QT meta/REAR 裁切）', () => {
-    const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/styles/wolf.css'), 'utf8');
+    const css = readWolfCss();
     expect(css).toContain('.ship-fit .shield-panel .shield-qt-slot .value-row');
     expect(css).toContain('.ship-fit .shield-panel .shield-qt-slot .bar { height: 5px; margin: 2px 0; }');
     expect(css).toContain('.ship-fit .shield-qt-slot { height: 100%;');

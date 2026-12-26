@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { App, VersionBadge } from '../src/renderer/mfd/App';
 import { SettingsView } from '../src/renderer/mfd/SettingsView';
 import { HelpTip } from '../src/renderer/mfd/settings/HelpTip';
@@ -178,9 +178,7 @@ describe('TASK-010H3 title-bar version badge', () => {
 });
 
 describe('TASK-010H3 wolf.css', () => {
-  const css = readFileSync(
-    new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-  );
+  const css = readWolfCss();
   const h3 = css.slice(css.indexOf('TASK-010H3'));
 
   it('auto-fill cue-grid >=640px, 2-column <640px, compact rows', () => {

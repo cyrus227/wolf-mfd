@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AlertEngine, formatEtaSpeech, isShipPowerOff,
 } from '../src/main/engine/alertEngine';
@@ -398,9 +398,7 @@ describe('TASK-010H Suit emote slots', () => {
 });
 
 describe('TASK-010H wolf.css deck + emote cards', () => {
-  const css = readFileSync(
-    new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-  );
+  const css = readWolfCss();
   const m4 = css.slice(css.indexOf('TASK-010H'));
 
   it('4-row deck, 4x3 emote grid, popup, no clip-path/external', () => {

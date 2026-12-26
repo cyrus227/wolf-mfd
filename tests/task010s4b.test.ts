@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   AlertEngine, normalizeShipClassName,
 } from '../src/main/engine/alertEngine';
@@ -310,7 +311,7 @@ describe('TASK-010S4B RecorderView dark combobox', () => {
   });
 
   it('dark MFD styling, autofill safeguard, nowrap ledger cells', () => {
-    const css = read('src/renderer/styles/wolf.css');
+    const css = readWolfCss();
     expect(css).toContain('.label-combobox-wrap');
     // Review Round 1: padding-right must beat the recorder-page
     // text-input shorthand (specificity 0,2,1), else text runs

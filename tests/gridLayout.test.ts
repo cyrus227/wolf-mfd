@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   defaultGridLayout, getGridSpec, hideGridItem, isValidGridLayout,
   moveGridItem, resizeGridItem, resolvePageLayout, restoreGridItem,
@@ -344,9 +345,7 @@ describe('grid layout UI rendering (SSR)', () => {
 });
 
 describe('wolf.css grid hygiene', () => {
-  const css = readFileSync(
-    new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-  );
+  const css = readWolfCss();
 
   it('zero clip-path, zero external URLs, uses design tokens', () => {
     expect(css).not.toContain('clip-path');

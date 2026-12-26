@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import {
   DIAG_RING_CAPACITY, DiagRingBuffer, clearDiagRingBuffer,
   formatDebugLog, getDiagEntries, recordDiag, redactDiagLine,
@@ -303,7 +304,7 @@ describe('TASK-010S4 onboarding stacking', () => {
   });
 
   it('card z-index 1002 above highlight 1001; window controls auto', () => {
-    const css = read('src/renderer/styles/wolf.css');
+    const css = readWolfCss();
     const block = css.slice(css.indexOf('TASK-010S4'));
     expect(block).toContain('.onboarding-card');
     expect(block).toContain('z-index: 1002');
@@ -315,7 +316,7 @@ describe('TASK-010S4 onboarding stacking', () => {
 });
 
 describe('TASK-010S4 topbar uniform + narrow window', () => {
-  const css = read('src/renderer/styles/wolf.css');
+  const css = readWolfCss();
   const block = css.slice(css.indexOf('TASK-010S4'));
 
   it('all five icon buttons share one 32px box', () => {
@@ -581,7 +582,7 @@ describe('TASK-010S4 recorder polish', () => {
     }));
     expect(html).toContain('history-scroll');
     expect(html).toContain('history-expand-btn');
-    const css = read('src/renderer/styles/wolf.css');
+    const css = readWolfCss();
     const block = css.slice(css.indexOf('TASK-010S4'));
     expect(block).toContain('.history-scroll');
     expect(block).toContain('max-height: 320px');
@@ -595,9 +596,7 @@ describe('TASK-010S4 recorder polish', () => {
 
 describe('TASK-010S4 CSS hygiene', () => {
   it('no mixed line endings in wolf.css', () => {
-    const raw = readFileSync(
-      new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-    );
+    const raw = readWolfCss();
     expect(raw.includes('\r\n') && /(^|[^\r])\n/.test(raw)).toBe(false);
   });
 });

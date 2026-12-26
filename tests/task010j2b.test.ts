@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readWolfCss } from './helpers/readWolfCss';
 import { SettingsView } from '../src/renderer/mfd/SettingsView';
 import {
   CUSTOM_AUDIO_DOC_FILES, CUSTOM_AUDIO_README,
@@ -93,9 +94,7 @@ describe('item 10: merged Debug + Simulator panel', () => {
 });
 
 describe('item 10: dynamic auto-fill settings grid (CSS)', () => {
-  const css = readFileSync(
-    new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-  ).replace(/\r\n/g, '\n');
+  const css = readWolfCss().replace(/\r\n/g, '\n');
 
   it('auto-fill >=640px, 2-column <640px, threshold num-input kept', () => {
     const j2b = css.slice(css.indexOf('TASK-010J2B dynamic auto-fill'));
@@ -118,9 +117,7 @@ describe('item 10: dynamic auto-fill settings grid (CSS)', () => {
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toContain('container-type: size');
     // No mixed line endings (blob LF; uniform CRLF checkout is fine).
-    const raw = readFileSync(
-      new URL('../src/renderer/styles/wolf.css', import.meta.url), 'utf8',
-    );
+    const raw = readWolfCss();
     expect(raw.includes('\r\n') && /(^|[^\r])\n/.test(raw)).toBe(false);
   });
 });
