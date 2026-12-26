@@ -65,6 +65,7 @@
     "lint": "biome lint --diagnostic-level=error",
     "package": "npm run build && electron-builder --win nsis --publish never",
     "test": "vitest run",
+    "test:layout": "node scripts/layout-regression.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
   "version": "0.2.4"
