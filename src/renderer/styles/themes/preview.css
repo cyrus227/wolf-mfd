@@ -1,0 +1,459 @@
+/* ---------------------------------------------------------------------
+   SETTINGS THEME PICKER GRID
+   --------------------------------------------------------------------- */
+.settings-page .setting-row.theme-picker-row {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+  border-bottom: none;
+  padding: 2px 0;
+}
+.settings-page .setting-row.theme-picker-row label,
+.theme-preview-header > label {
+  flex: 0 0 auto;
+}
+.theme-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.theme-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.theme-preview-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.theme-preview-status.dirty {
+  color: var(--warn);
+  font-weight: 600;
+}
+.mfd-root.theme-preview-stage {
+  display: block;
+  height: fit-content;
+  min-height: 0;
+  flex: 0 0 auto;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-panel);
+}
+.theme-preview-topbar {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+  flex-wrap: wrap;
+}
+.theme-preview-brand {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+  margin-right: 2px;
+}
+.theme-preview-topbar .status-chip {
+  padding: 1px 6px;
+  font-size: 10px;
+}
+.theme-preview-topbar .topbar-auec {
+  margin-left: auto;
+  font-size: 11px;
+  padding-left: 0;
+}
+.theme-preview-tab {
+  padding: 2px 8px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.theme-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.theme-preview-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.theme-preview-stage[data-theme="instrument"] .theme-preview-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.theme-preview-stage[data-theme="tactical"] .theme-preview-card {
+  border-color: var(--hairline-strong);
+}
+.theme-preview-stage[data-theme="daylight"] .theme-preview-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.theme-preview-card h2 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.theme-preview-stage[data-theme="tactical"] .theme-preview-card h2 {
+  display: inline-flex;
+  align-self: flex-start;
+  background: var(--text-primary);
+  color: #0e100e;
+  padding: 2px 7px;
+  border-radius: 1px;
+  font-weight: 800;
+}
+/* Isolate nested Mini MFD preview from outer active theme's descendant rules */
+.mfd-root .theme-preview-stage .bar {
+  height: 10px;
+  border-radius: var(--radius-ctrl);
+  background: var(--surface-recessed);
+}
+.mfd-root .theme-preview-stage .bar > div {
+  background-color: var(--cyan);
+  background-image: none;
+  border-radius: 0;
+}
+.mfd-root .theme-preview-stage .bar.warn > div {
+  background-color: var(--warn);
+  background-image: none;
+}
+.mfd-root .theme-preview-stage .bar.crit > div {
+  background-color: var(--crit);
+  background-image: none;
+}
+.mfd-root .theme-preview-stage .bar::after {
+  content: none;
+  background: none;
+}
+.mfd-root .theme-preview-stage .circle-dial-fill {
+  stroke-linecap: round;
+}
+.mfd-root .theme-preview-stage .meter-seg-mask {
+  display: none;
+}
+.mfd-root .theme-preview-stage .meter-outer-ring {
+  stroke: var(--hairline);
+  stroke-width: 0.75;
+  stroke-dasharray: none;
+}
+.mfd-root .theme-preview-stage .meter-inner-ring {
+  stroke: var(--hairline);
+  stroke-dasharray: none;
+}
+.mfd-root .theme-preview-stage .meter-tick-major {
+  stroke: var(--hairline-strong);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.mfd-root .theme-preview-stage .bb-btn {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.mfd-root .theme-preview-stage .bb-btn.on {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.mfd-root .theme-preview-stage .action-led {
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+}
+.mfd-root .theme-preview-stage .bar-tip {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #000000;
+}
+.mfd-root .theme-preview-stage .crit-glow {
+  color: var(--crit);
+  text-shadow: 0 0 10px var(--crit-glow-shadow);
+}
+/* Re-apply each preview theme cleanly at (0,3,0) specificity */
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bar {
+  height: 6px;
+  border-radius: 999px;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bar > div {
+  border-radius: 999px;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(17, 18, 20, 0.55) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(17, 18, 20, 0.65) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(17, 18, 20, 0.55) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .meter-outer-ring {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .meter-inner-ring {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 1.5 2.5;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .meter-tick-major {
+  stroke: rgba(245, 245, 242, 0.42);
+  stroke-width: 1.25;
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .bb-btn {
+  background: linear-gradient(180deg, #23262c 0%, #1a1d22 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 3px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+}
+.mfd-root .theme-preview-stage[data-theme="instrument"] .action-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .circle-dial-fill {
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 1.8 7.1;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .meter-outer-ring {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .meter-tick-major {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.4;
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="pitwall"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1.5px),
+    var(--surface-panel) calc(10% - 1.5px) 10%
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .circle-dial-fill {
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 2.6 10.75;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .meter-outer-ring {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .meter-tick-major {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-linecap: butt;
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar {
+  background: repeating-linear-gradient(
+    90deg, rgba(255, 255, 255, 0.08) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--cyan) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar.warn > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--warn) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="tactical"] .bar.crit > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--crit) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .meter-outer-ring {
+  stroke: rgba(15, 23, 42, 0.24);
+  stroke-width: 0.9;
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .meter-inner-ring {
+  stroke: rgba(15, 23, 42, 0.16);
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .meter-tick-major {
+  stroke: rgba(15, 23, 42, 0.50);
+  stroke-width: 1.25;
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(15, 23, 42, 0.22) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(15, 23, 42, 0.34) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(15, 23, 42, 0.22) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .bb-btn {
+  background: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .bar-tip {
+  background: #0f172a;
+  box-shadow: 0 0 0 1px #ffffff;
+}
+.mfd-root .theme-preview-stage[data-theme="daylight"] .crit-glow {
+  text-shadow: none;
+  font-weight: 800;
+}
+.theme-preview-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.theme-preview-speed {
+  font-size: 20px;
+  line-height: 1;
+}
+.theme-preview-speed small {
+  font-size: 10px;
+}
+.theme-preview-dials {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+}
+.theme-preview-dials .circle-dial {
+  width: 72px;
+  height: 72px;
+}
+.theme-preview-bars .value-row {
+  padding: 1px 0;
+  border-bottom: none;
+  font-size: 11px;
+}
+.theme-preview-bars .bar {
+  margin: 2px 0 6px;
+}
+.theme-preview-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: auto;
+}
+.theme-preview-btns .bb-btn {
+  padding: 5px 6px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.theme-card-applied {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ok);
+  border: 1px solid var(--ok);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.theme-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-ctrl);
+  font-family: var(--font-ui);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.theme-card:hover {
+  background: var(--surface-elevated);
+  border-color: var(--cyan-line);
+}
+.theme-card.active {
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.theme-card:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.theme-swatch {
+  width: 12px;
+  height: 22px;
+  border-radius: 2px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+.theme-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.theme-card-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+.theme-card-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-card,
+  .mfd-root[data-theme] .tab-btn,
+  .mfd-root[data-theme] .btn {
+    transition: none;
+  }
+}

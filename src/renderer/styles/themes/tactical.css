@@ -1,0 +1,69 @@
+/* ---------------------------------------------------------------------
+   THEME 3: TACTICAL — 工業儀表銘牌 (Tactical Field Manual)
+   --------------------------------------------------------------------- */
+:root[data-theme="tactical"],
+.mfd-root[data-theme="tactical"] {
+  --surface-base: #0e100e;
+  --surface-panel: #151815;
+  --surface-recessed: #101210;
+  --surface-elevated: #1d211d;
+  --cyan: #4ade80;
+  --cyan-soft: rgba(74, 222, 128, 0.14);
+  --cyan-line: rgba(74, 222, 128, 0.50);
+  --accent-ink: #0e100e;
+  --hairline: rgba(226, 232, 220, 0.13);
+  --hairline-strong: rgba(226, 232, 220, 0.28);
+  --text-primary: #eceae2;
+  --text-secondary: #9ba396;
+  --text-dim: #636b5f;
+  --ok: #4ade80;
+  --warn: #facc15;
+  --crit: #ef4444;
+  --cold: #7dd3fc;
+  --cold-crit: #60a5fa;
+  --radius-panel: 2px;
+  --radius-ctrl: 2px;
+  --ecg-grid: rgba(226, 232, 220, 0.06);
+  --ecg-nominal: #4ade80;
+  --ecg-dot: #eceae2;
+  --burn-arc: rgba(74, 222, 128, 0.24);
+  --crit-soft: rgba(239, 68, 68, 0.16);
+  --crit-glow-shadow: rgba(239, 68, 68, 0.45);
+}
+.mfd-root[data-theme="tactical"] .panel {
+  border-color: var(--hairline-strong);
+}
+.mfd-root[data-theme="tactical"] .panel h2 {
+  display: inline-flex;
+  align-self: flex-start;
+  background: var(--text-primary);
+  color: #0e100e;
+  padding: 2px 8px;
+  border-radius: 1px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.mfd-root[data-theme="tactical"] .bar {
+  background: repeating-linear-gradient(
+    90deg, rgba(255, 255, 255, 0.08) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root[data-theme="tactical"] .bar > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--cyan) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root[data-theme="tactical"] .bar.warn > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--warn) 0 10px, transparent 10px 13px
+  );
+}
+.mfd-root[data-theme="tactical"] .bar.crit > div {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    90deg, var(--crit) 0 10px, transparent 10px 13px
+  );
+}
+

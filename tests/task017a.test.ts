@@ -1,5 +1,5 @@
 import {
-  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  mkdirSync, mkdtempSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -89,14 +89,13 @@ describe('TASK-017A readWolfCss / listWolfCssFiles', () => {
     expect(() => listWolfCssFiles(entry)).toThrow(Error);
   });
 
-  it('real repo entry matches monolithic wolf.css byte-for-byte', () => {
-    const raw = readFileSync(
-      new URL('../src/renderer/styles/wolf.css', import.meta.url),
-      'utf8',
-    );
-    expect(readWolfCss()).toBe(raw);
+  it('real repo entry expands the modular @import manifest', () => {
     const files = listWolfCssFiles();
-    expect(files).toHaveLength(1);
+    expect(files.length).toBeGreaterThan(1);
     expect(files[0].endsWith('wolf.css')).toBe(true);
+    const css = readWolfCss();
+    expect(css).not.toContain("@import './");
+    expect(css).toContain(':root');
+    expect(css).toContain('[data-theme="instrument"]');
   });
 });

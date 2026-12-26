@@ -1,0 +1,43 @@
+/* ---------------------------------------------------------------------
+   THEME 2: PITWALL — 賽車遙測儀表 (F1 / GT3 Motorsport)
+   --------------------------------------------------------------------- */
+:root[data-theme="pitwall"],
+.mfd-root[data-theme="pitwall"] {
+  --surface-base: #050608;
+  --surface-panel: #0d0f13;
+  --surface-recessed: #08090c;
+  --surface-elevated: #161920;
+  --cyan: #a3e635;
+  --cyan-soft: rgba(163, 230, 53, 0.14);
+  --cyan-line: rgba(163, 230, 53, 0.52);
+  --accent-ink: #050608;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #ffffff;
+  --text-secondary: #8a92a0;
+  --text-dim: #4c5360;
+  --ok: #a3e635;
+  --warn: #facc15;
+  --crit: #ff2e4c;
+  --cold: #38bdf8;
+  --cold-crit: #3b82f6;
+  --radius-panel: 3px;
+  --radius-ctrl: 2px;
+  --ecg-grid: rgba(255, 255, 255, 0.06);
+  --ecg-nominal: #a3e635;
+  --ecg-dot: #ffffff;
+  --burn-arc: rgba(163, 230, 53, 0.24);
+  --crit-soft: rgba(255, 46, 76, 0.16);
+  --crit-glow-shadow: rgba(255, 46, 76, 0.50);
+}
+.mfd-root[data-theme="pitwall"] .qt-destination,
+.mfd-root[data-theme="pitwall"] .qt-dest-val {
+  color: #e879f9;
+}
+.mfd-root[data-theme="pitwall"] .bb-btn,
+.mfd-root[data-theme="pitwall"] .control-btn {
+  background: var(--surface-recessed);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 2px;
+}
+

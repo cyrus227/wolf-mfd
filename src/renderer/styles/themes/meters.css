@@ -1,0 +1,199 @@
+/* ---------------------------------------------------------------------
+   PER-THEME ENGINEERED METER STYLES (CircleDial / EnvArc / Shield / Hull)
+   --------------------------------------------------------------------- */
+.meter-tick-major {
+  stroke: var(--hairline-strong);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.meter-tick-minor {
+  stroke: var(--hairline);
+  stroke-width: 0.75;
+  stroke-linecap: round;
+}
+.meter-seg-mask {
+  display: none;
+  pointer-events: none;
+}
+.shield-reticle-inner {
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
+}
+.mfd-root[data-theme] .bar,
+.mfd-root[data-theme] .hull-vbar-track {
+  position: relative;
+}
+.mfd-root[data-theme] .hull-vbar-track {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctrl);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* 1. INSTRUMENT — 德系精密機械錶盤 (Braun / Leica) */
+.mfd-root[data-theme="instrument"] .meter-outer-ring,
+.mfd-root[data-theme="instrument"] .shield-bezel-outer {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+.mfd-root[data-theme="instrument"] .meter-inner-ring {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 1.5 2.5;
+}
+.mfd-root[data-theme="instrument"] .meter-tick-major {
+  stroke: rgba(245, 245, 242, 0.42);
+  stroke-width: 1.25;
+}
+.mfd-root[data-theme="instrument"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(17, 18, 20, 0.55) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(17, 18, 20, 0.65) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(17, 18, 20, 0.55) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root[data-theme="instrument"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 24.5%, rgba(255, 255, 255, 0.16) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(255, 255, 255, 0.24) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(255, 255, 255, 0.16) 74.5% 75.5%, transparent 75.5%
+  );
+}
+
+/* 2. PITWALL — 賽車 24 段 LED 轉速環 (F1 / GT3) */
+.mfd-root[data-theme="pitwall"] .circle-dial-fill,
+.mfd-root[data-theme="pitwall"] .env-arc-fill,
+.mfd-root[data-theme="pitwall"] .env-arc-track,
+.mfd-root[data-theme="pitwall"] .shield-arc-fill,
+.mfd-root[data-theme="pitwall"] .shield-arc-track {
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="pitwall"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 1.8 7.1;
+}
+.mfd-root[data-theme="pitwall"] .meter-outer-ring,
+.mfd-root[data-theme="pitwall"] .shield-bezel-outer {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+.mfd-root[data-theme="pitwall"] .meter-tick-major {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.4;
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="pitwall"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1.5px),
+    var(--surface-panel) calc(10% - 1.5px) 10%
+  );
+}
+.mfd-root[data-theme="pitwall"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 calc(10% - 2px),
+    var(--surface-panel) calc(10% - 2px) 10%
+  );
+}
+
+/* 3. TACTICAL — 軍規 16 格硬派刻度與瞄準外框 (Field Manual) */
+.mfd-root[data-theme="tactical"] .circle-dial-fill,
+.mfd-root[data-theme="tactical"] .env-arc-fill,
+.mfd-root[data-theme="tactical"] .env-arc-track,
+.mfd-root[data-theme="tactical"] .shield-arc-fill,
+.mfd-root[data-theme="tactical"] .shield-arc-track {
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="tactical"] .meter-seg-mask {
+  display: block;
+  stroke: var(--surface-panel);
+  stroke-dasharray: 2.6 10.75;
+}
+.mfd-root[data-theme="tactical"] .meter-outer-ring,
+.mfd-root[data-theme="tactical"] .shield-bezel-outer {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+}
+.mfd-root[data-theme="tactical"] .shield-reticle-inner {
+  stroke: var(--hairline-strong);
+  stroke-dasharray: 6 4;
+}
+.mfd-root[data-theme="tactical"] .meter-tick-major {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-linecap: butt;
+}
+.mfd-root[data-theme="tactical"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 7px,
+    var(--surface-panel) 7px 10px
+  );
+}
+
+/* 4. DAYLIGHT — 航太工程圖紙精密刻度 (Daylight Aerospace) */
+.mfd-root[data-theme="daylight"] .meter-outer-ring,
+.mfd-root[data-theme="daylight"] .shield-bezel-outer {
+  stroke: rgba(15, 23, 42, 0.24);
+  stroke-width: 0.9;
+}
+.mfd-root[data-theme="daylight"] .meter-inner-ring {
+  stroke: rgba(15, 23, 42, 0.16);
+}
+.mfd-root[data-theme="daylight"] .meter-tick-major {
+  stroke: rgba(15, 23, 42, 0.50);
+  stroke-width: 1.25;
+}
+.mfd-root[data-theme="daylight"] .meter-tick-minor {
+  stroke: rgba(15, 23, 42, 0.24);
+}
+.mfd-root[data-theme="daylight"] .hull-vbar-track {
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.10);
+}
+.mfd-root[data-theme="daylight"] .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 24.5%, rgba(15, 23, 42, 0.22) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(15, 23, 42, 0.34) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(15, 23, 42, 0.22) 74.5% 75.5%, transparent 75.5%
+  );
+}
+.mfd-root[data-theme="daylight"] .hull-vbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 24.5%, rgba(15, 23, 42, 0.22) 24.5% 25.5%, transparent 25.5%,
+    transparent 49.5%, rgba(15, 23, 42, 0.32) 49.5% 50.5%, transparent 50.5%,
+    transparent 74.5%, rgba(15, 23, 42, 0.22) 74.5% 75.5%, transparent 75.5%
+  );
+}
+

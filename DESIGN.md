@@ -8,7 +8,8 @@ Wolf MFD uses a **single-source-of-truth, zero-branching multi-theme architectur
 
 - **Registry**: `src/shared/themes.ts` (`MfdThemeId`, `DEFAULT_MFD_THEME`, `MFD_THEMES`, `normalizeMfdTheme`).
 - **Root Binding**: `src/renderer/mfd/App.tsx` sets `data-theme={activeTheme}` on `.mfd-root` and syncs `document.documentElement.dataset.theme` (for portaled/fixed dropdowns).
-- **Zero React `if (theme)` Branching**: Components render semantic DOM/SVG layers once; all visual styling, meter geometry, and colors are driven purely by `[data-theme="<id>"]` CSS in `src/renderer/styles/wolf.css` (and `getComputedStyle()` for Canvas ECG).
+- **Zero React `if (theme)` Branching**: Components render semantic DOM/SVG layers once; all visual styling, meter geometry, and colors are driven purely by `[data-theme="<id>"]` CSS (and `getComputedStyle()` for Canvas ECG).
+- **Stylesheet Layout**: `src/renderer/styles/wolf.css` is a pure `@import` manifest (the entrypoint both renderers import) over modular files in strict cascade order: `base.css`, `components.css`, `layout.css`, then `themes/shared.css`, `themes/<id>.css` per theme, `themes/meters.css`, and `themes/preview.css` last. Add styles to the matching module, never inline rules in the manifest.
 - **Overlay Independence**: `src/renderer/overlay/OverlayApp.tsx` (`overlay.html`, `body.overlay-body`) stays transparent, click-through, and independent of MFD themes.
 - **Offline Fonts Only**: Bundled `Chakra Petch` (display/headers) and `JetBrains Mono` (tabular numerals/telemetry) from `src/renderer/assets/fonts/`. Never load external CDN fonts.
 
@@ -62,7 +63,7 @@ Each theme styles these layers purely in CSS:
 ## 5. Adding a New Theme (2-Step Guide)
 
 1. **`src/shared/themes.ts`**: Add the new ID to `MfdThemeId` and append a metadata entry (`id`, `labelZh`, `labelEn`, `descZh`, `descEn`, `isLight`, `swatches`) to `MFD_THEMES`. `normalizeMfdTheme` and `SettingsView` pick it up automatically.
-2. **`src/renderer/styles/wolf.css`**:
-   - Add a `.mfd-root[data-theme="<id>"]` (and `:root[data-theme="<id>"]`) token + meter style block in the theme layer.
-   - Add the matching `.mfd-root .theme-preview-stage[data-theme="<id>"]` overrides in the Mini MFD preview isolation section so previewing works cleanly regardless of the outer active theme.
+2. **`src/renderer/styles/themes/`** (`wolf.css` itself is only the `@import` manifest):
+   - Create `themes/<id>.css` with the `.mfd-root[data-theme="<id>"]` (and `:root[data-theme="<id>"]`) token block, add its `@import` to `wolf.css` after the existing theme files and before `themes/meters.css`, and put per-theme meter geometry in `themes/meters.css`.
+   - Add the matching `.mfd-root .theme-preview-stage[data-theme="<id>"]` overrides in `themes/preview.css` (Mini MFD preview isolation) so previewing works cleanly regardless of the outer active theme.
 3. Run `npm run typecheck`, `npm test`, and `npm run build`.
