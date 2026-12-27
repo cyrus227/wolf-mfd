@@ -107,7 +107,7 @@
    .mfd-root[data-theme] .btn rule above. Each selector carries the
    theme scope plus the modifier class (>= (0,4,0)) with a matching
    :hover:not(:disabled) state, so semantic colors survive all themes.
-   .grid-reset-confirm keeps its later, equal-or-higher specificity
+   .grid-reset-confirm keeps its later, higher-specificity (0,6,0)
    crit override over .grid-reset-btn / .btn.danger. */
 .mfd-root[data-theme] .btn.danger {
   color: var(--crit);
@@ -643,8 +643,10 @@ button.controls-status-pill:focus-visible {
   outline-offset: 1px;
 }
 
-/* Topbar grid reset confirmation */
-.mfd-root[data-theme] .topbar .grid-reset-confirm,
+/* Topbar grid reset confirmation: (0,6,0) base / (0,8,0) hover so
+   the crit confirm state beats .btn.grid-reset-btn (0,5,0) at rest
+   and on hover. */
+.mfd-root[data-theme] .topbar .btn.grid-reset-btn.grid-reset-confirm,
 .mfd-root[data-theme] .topbar .btn.grid-reset-btn.grid-reset-confirm:hover:not(:disabled) {
   color: var(--crit);
   border-color: var(--crit);

@@ -129,18 +129,26 @@ describe('TASK-021A F1 .btn state modifiers survive the theme scope', () => {
   });
 
   it('keeps the .grid-reset-confirm crit override incl. hover', () => {
-    const body = ruleBody(
-      shared,
-      '.mfd-root[data-theme] .topbar .grid-reset-confirm',
-    );
-    expect(body).toContain('var(--crit)');
-    expect(shared).toContain(
-      '.btn.grid-reset-btn.grid-reset-confirm:hover:not(:disabled)',
+    const confirmBase =
+      '.mfd-root[data-theme] .topbar .btn.grid-reset-btn.grid-reset-confirm';
+    const resetBase = '.mfd-root[data-theme] .topbar .btn.grid-reset-btn';
+    // Confirm must win on specificity alone, not source order: the
+    // (0,4,0) legacy selector lost color/border-color to the (0,5,0)
+    // reset rule at rest.
+    expect(specificityB(confirmBase)).toBeGreaterThanOrEqual(
+      specificityB(resetBase),
     );
     expect(
-      shared.indexOf('.mfd-root[data-theme] .topbar .grid-reset-confirm'),
-    ).toBeGreaterThan(
-      shared.indexOf('.mfd-root[data-theme] .topbar .btn.grid-reset-btn'),
+      specificityB(`${confirmBase}:hover:not(:disabled)`),
+    ).toBeGreaterThanOrEqual(
+      specificityB(`${resetBase}:hover:not(:disabled)`),
+    );
+    const body = ruleBody(shared, confirmBase);
+    expect(body).toContain('color: var(--crit)');
+    expect(body).toContain('border-color: var(--crit)');
+    expect(shared).toContain(`${confirmBase}:hover:not(:disabled)`);
+    expect(shared.indexOf(confirmBase)).toBeGreaterThan(
+      shared.indexOf(resetBase),
     );
   });
 });
