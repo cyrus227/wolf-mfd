@@ -48,7 +48,9 @@ describe('item 10: merged Debug + Simulator panel', () => {
       state: makeState(), update: () => undefined,
     }));
     expect(html.match(/class="panel"/g)).toHaveLength(7);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    // TASK-021B: disconnected default expands CONNECTION (1 true, 6 false).
+    expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
     expect(html).toContain('除錯與模擬器 DEBUG / SIMULATOR');
     expect(html).not.toContain('<h2>模擬器 SIMULATOR</h2>');
     expect(html).not.toContain('除錯 DEBUG LOG');
@@ -58,15 +60,17 @@ describe('item 10: merged Debug + Simulator panel', () => {
     const html = render(React.createElement(SettingsView, {
       state: makeState((s) => {
         s.settings = { ...s.settings, simulatorScenario: 'ship_cruise' };
+        s.snapshot = { ...s.snapshot, source: 'simulator' };
       }),
       update: () => undefined,
     }));
     expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
     expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
     // Simulator subsection lives inside the merged panel, after debug log.
+    // TASK-021B: merged Debug panel is last; slice to the disclaimer.
     const panel = html.slice(
       html.indexOf('除錯與模擬器 DEBUG / SIMULATOR'),
-      html.indexOf('外觀主題 THEME'),
+      html.indexOf('settings-disclaimer'),
     );
     expect(panel).toContain('模擬器 SIMULATOR');
     expect(panel).toContain('模擬情境');
@@ -80,7 +84,8 @@ describe('item 10: merged Debug + Simulator panel', () => {
       new URL('../src/renderer/mfd/SettingsView.tsx', import.meta.url), 'utf8',
     );
     expect(src).toContain("'debug' | 'theme' | 'voice'");
-    expect(src).not.toContain("'simulator'");
+    // TASK-021B: 'simulator' is a snapshot source, never a panel id.
+    expect(src).not.toContain("| 'simulator'");
     expect(src).toContain('SIMULATOR_SCENARIOS');
     expect(src).toContain('setSimulator');
     const section = readFileSync(

@@ -152,7 +152,22 @@ export interface GridEditTopbarControlsProps {
   hidden: { id: string; label: string; canRestore: boolean }[];
   onRestore: (id: string) => void;
   onReset: () => void;
+  /** TASK-021B (F21): explicit exit from grid edit mode. */
+  onDone?: () => void;
+  /** TASK-021B (F21): lets App's Escape handler yield to the guard. */
+  onConfirmPendingChange?: (pending: boolean) => void;
   lang?: UiLanguage;
+}
+
+/**
+ * TASK-021B (F8): finishing onboarding while disconnected lands on
+ * Settings -> CONNECTION so the wizard is the next step; connected
+ * and simulator finishes return to AUTO.
+ */
+export function resolveOnboardingFinishTarget(
+  connected: boolean, source: string,
+): 'connection' | 'auto' {
+  return !connected && source !== 'simulator' ? 'connection' : 'auto';
 }
 
 /**
@@ -162,10 +177,13 @@ export interface GridEditTopbarControlsProps {
  * canvas height).
  */
 export function GridEditTopbarControls({
-  hidden, onRestore, onReset, lang,
+  hidden, onRestore, onReset, onDone, onConfirmPendingChange, lang,
 }: GridEditTopbarControlsProps) {
   const guard = useConfirmGuard<'reset'>({ timeoutMs: 4000, attrName: 'data-reset-confirm' });
   const confirming = guard.isPending('reset');
+  useEffect(() => {
+    onConfirmPendingChange?.(confirming);
+  }, [confirming, onConfirmPendingChange]);
   const arming = guard.isArming('reset');
   return (
     <span className="grid-edit-controls">
@@ -189,6 +207,11 @@ export function GridEditTopbarControls({
         onClick={() => guard.handleClick('reset', onReset)}>
         {confirming ? t(lang, 'app.resetConfirm') : t(lang, 'app.reset')}
       </button>
+      {onDone && (
+        <button type="button" className="btn grid-done-btn" onClick={onDone}>
+          {t(lang, 'app.done')}
+        </button>
+      )}
     </span>
   );
 }
@@ -200,6 +223,7 @@ export function App() {
   const [updaterOpen, setUpdaterOpen] = useState(false);
   // TASK-010J：版面編輯模式預設鎖定，永不持久化為解鎖。
   const [editMode, setEditMode] = useState(false);
+  const [resetConfirmPending, setResetConfirmPending] = useState(false);
   // TASK-010Q onboarding: auto-open once when onboardingDone is false;
   // manual reopen from Settings is never auto-closed by the effect.
   const [guideOpen, setGuideOpen] = useState(false);
@@ -340,6 +364,24 @@ export function App() {
     }
     update({ onboardingDone: true });
   };
+  // TASK-021B (F8): Done (not Skip) redirects disconnected users to
+  // Settings -> CONNECTION; connected/simulator return to AUTO.
+  const finishGuide = () => {
+    guideManualRef.current = false;
+    guideAutoShownRef.current = true;
+    setGuideOpen(false);
+    setTourPanel(null);
+    if (resolveOnboardingFinishTarget(
+      state.snapshot.connected, state.snapshot.source,
+    ) === 'connection') {
+      setFocusPanel('connection');
+      setTab('settings');
+    } else {
+      setFocusPanel(null);
+      setTab('auto');
+    }
+    update({ onboardingDone: true });
+  };
   const startGuide = () => {
     guideManualRef.current = true;
     setGuideOpen(true);
@@ -354,6 +396,20 @@ export function App() {
   useEffect(() => {
     if (!layoutEditable) setEditMode(false);
   }, [layoutEditable]);
+  // TASK-021B (F21): Escape exits grid edit mode, except while a
+  // higher-priority overlay is open or the Reset confirmation guard
+  // is armed (the guard's own Escape listener disarms it first; a
+  // second Escape then exits).
+  useEffect(() => {
+    if (!editMode || !layoutEditable) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || updaterOpen || guideOpen
+        || resetConfirmPending) return;
+      setEditMode(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editMode, layoutEditable, updaterOpen, guideOpen, resetConfirmPending]);
   const standbyLabel = telemetryStandbyLabel(snap, lang);
   const mfdStandby = resolveMfdStandby(standbyLabel, effectiveTab, editMode);
   // Topbar edit controls target the active editable page (outer + inner).
@@ -398,6 +454,9 @@ export function App() {
       onClick={() => switchTab(tabDef.id)}>
       <span className="tab-icon" aria-hidden="true">{tabDef.icon}</span>
       <span className="tab-label">{tabDef.shortLabel}</span>
+      {tabDef.id === 'auto' && (
+        <span className="auto-mode-badge">{effectiveTab === 'ship' ? 'SHIP' : 'SUIT'}</span>
+      )}
     </button>
   );
 
@@ -459,12 +518,17 @@ export function App() {
             ...(snap.gameState ? [t(lang, 'app.gameStateLine', { value: snap.gameState })] : []),
           ].join('\n');
           return snap.source === 'grpc' && snap.connected ? (
-            <span className="conn-dot ok" role="img" aria-label="gRPC connected"
-              title={connTitle} />
+            <span className="status-tag-wrap" title={connTitle}>
+              <span className="status-tag">SDK</span>
+              <span className="conn-dot ok" role="img" aria-label="gRPC connected" />
+            </span>
           ) : snap.source === 'simulator' ? (
-            <span className="status-chip warn conn-sim" title={connTitle}><b>SIM</b></span>
+            <span className="status-chip warn conn-sim" title={connTitle}>
+              <span className="status-tag">SDK</span><b>SIM</b>
+            </span>
           ) : (
             <span className="status-chip warn conn-offline" title={connTitle}>
+              <span className="status-tag">SDK</span>
               <span className="conn-dot warn" /> <b>{t(lang, 'app.offline')}</b>
             </span>
           );
@@ -521,8 +585,11 @@ export function App() {
             ].join('\n')
             : t(lang, 'app.serverNoDataHint');
           return (
-            <span className={`server-status-dot ${state}${degraded ? ' server-degraded-dot' : ''}`}
-              role="img" aria-label={t(lang, 'app.serverStatus')} title={title} />
+            <span className="status-tag-wrap" title={title}>
+              <span className="status-tag">SRV</span>
+              <span className={`server-status-dot ${state}${degraded ? ' server-degraded-dot' : ''}`}
+                role="img" aria-label={t(lang, 'app.serverStatus')} />
+            </span>
           );
         })()}
         {!(editMode && layoutEditable) && (() => {
@@ -564,6 +631,8 @@ export function App() {
         <span className="topbar-right-cluster">
           {editMode && layoutEditable && (
             <GridEditTopbarControls lang={lang}
+              onDone={() => setEditMode(false)}
+              onConfirmPendingChange={setResetConfirmPending}
               hidden={editItems.filter((i) => i.hidden).map((i) => ({
                 id: i.id, label: editLabels[i.id] ?? i.id,
                 canRestore: restoreGridItem(
@@ -611,6 +680,9 @@ export function App() {
             onClick={() => void doMarkMoment()}>
             <Bookmark size={14} />
           </button>
+          {markFeedback && (
+            <span className="mark-feedback-toast" role="status" aria-live="polite">{markFeedback}</span>
+          )}
           <span className="window-controls">
             <button type="button" className="win-btn" title={t(lang, 'app.minimize')} aria-label={t(lang, 'app.minimize')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMinimize(); }}><Minus size={14} aria-hidden="true" /></button>
             <button type="button" className="win-btn" title={t(lang, 'app.maximizeRestore')} aria-label={t(lang, 'app.maximizeRestore')} onClick={(e) => { e.currentTarget.blur(); void window.mfdApi?.windowMaximizeToggle(); }}><Square size={12} aria-hidden="true" /></button>
@@ -706,7 +778,7 @@ export function App() {
         )}
       </main>
       {guideOpen && (
-        <OnboardingGuide lang={lang} onClose={closeGuide}
+        <OnboardingGuide lang={lang} onClose={closeGuide} onFinish={finishGuide}
           onStepChange={(step) => {
             setTab(step.tab);
             setTourPanel(step.panel ?? null);

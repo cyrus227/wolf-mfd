@@ -4,14 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { SettingsView } from '../src/renderer/mfd/SettingsView';
 import { AppState, defaultSettings, emptySnapshot } from '../src/shared/types';
 
+// TASK-021B (F7): CONNECTION first, DEBUG / SIMULATOR last.
 const PANEL_HEADINGS = [
-  '除錯與模擬器 DEBUG / SIMULATOR',
+  '連線與日誌 CONNECTION',
   '外觀主題 THEME',
   '語音警告 VOICE',
   '警報門檻 THRESHOLDS（全域預設）',
   '艦船資料集 / 煞車模型 SHIP DATA',
   '視窗 / 疊加層 / 系統列',
-  '連線與日誌 CONNECTION',
+  '除錯與模擬器 DEBUG / SIMULATOR',
 ];
 
 function makeState(overrides: Partial<AppState> = {}): AppState {
@@ -67,33 +68,43 @@ describe('SettingsView 分解後 SSR smoke', () => {
 });
 
 describe('SettingsView 可摺疊面板（TASK-008C）', () => {
-  it('預設 7 面板全摺疊，內容不渲染，工具列存在', () => {
+  it('未連線預設只展開 CONNECTION（TASK-021B F7），其餘摺疊', () => {
     const html = render(makeState());
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
-    expect(html).not.toContain('aria-expanded="true"');
+    expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
     expect(html).toContain('全部展開');
     expect(html).toContain('全部摺疊');
-    // 各面板 body 代表字串（標題列以外）預設不出現
+    // CONNECTION body 已展開；其餘面板 body 代表字串不出現
+    expect(html).toContain('執行檢查');
     expect(html).not.toContain('檢查更新');
     expect(html).not.toContain('主音量');
     expect(html).not.toContain('還原全域預設');
-    expect(html).not.toContain('執行檢查');
+  });
+
+  it('已連線預設 7 面板全摺疊（TASK-021B F7）', () => {
+    const s = makeState();
+    s.snapshot = { ...s.snapshot, connected: true, source: 'grpc' };
+    const html = render(s);
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(7);
+    expect(html).not.toContain('panel-toggle" aria-expanded="true"');
   });
 
   it('Updater available 不再自動展開任何 Settings 面板', () => {
     const s = makeState();
+    s.snapshot = { ...s.snapshot, connected: true, source: 'grpc' };
     s.updater = {
       ...s.updater, state: 'needs-dependency-confirm',
       latestVersion: '9.9.9', dependenciesChanged: true,
     };
     const html = render(s);
-    expect(html).not.toContain('aria-expanded="true"');
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    expect(html).not.toContain('panel-toggle" aria-expanded="true"');
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(7);
   });
 
   it('Simulator 啟用時自動展開該面板', () => {
     const s = makeState();
     s.settings = { ...s.settings, simulatorScenario: 'ship_cruise' };
+    s.snapshot = { ...s.snapshot, source: 'simulator' };
     const html = render(s);
     // panel toggles only (expanded Simulator also renders a HelpTip button)
     expect(html.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);

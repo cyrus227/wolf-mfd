@@ -77,10 +77,12 @@ const STEP_I18N_KEYS: Record<string, { title: I18nKey; desc: I18nKey }> = {
 };
 
 export function OnboardingGuide({
-  onClose, onStepChange, initialStep = 0, lang = 'zh-TW',
+  onClose, onFinish, onStepChange, initialStep = 0, lang = 'zh-TW',
 }: {
-  /** Called on Skip, Escape, and Done alike; caller persists onboardingDone. */
+  /** Called on Skip, Escape, and backdrop alike; caller persists onboardingDone. */
   onClose: () => void;
+  /** TASK-021B (F8): final-step Done only; defaults to onClose. */
+  onFinish?: () => void;
   /** UI language; defaults to zh-TW legacy copy. */
   lang?: UiLanguage;
   /** TASK-010S3: caller navigates tab/panel per step. */
@@ -201,7 +203,8 @@ export function OnboardingGuide({
           )}
           <span className="onboarding-actions-spacer" />
           {isLast ? (
-            <button type="button" className="btn primary" onClick={onClose}>
+            <button type="button" className="btn primary"
+              onClick={() => (onFinish ?? onClose)()}>
               {t(lang, 'onboarding.done')}
             </button>
           ) : (
