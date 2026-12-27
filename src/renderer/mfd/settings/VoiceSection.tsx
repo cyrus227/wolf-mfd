@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { FolderOpen, Play } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, Play } from 'lucide-react';
 import { AppSettings, EXPERIMENTAL_CUES, VOICE_CUES } from '../../../shared/types';
 import { voiceEngine } from '../../audio/wolfVoiceEngine';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
@@ -34,6 +34,18 @@ export function VoiceSection({
     return () => { alive = false; };
   }, []);
   const categories = [...new Set(VOICE_CUES.map((c) => c.categoryZh))];
+  // TASK-021C: collapsible cue categories, expanded by default;
+  // an active settings search force-expands matching categories.
+  const [collapsedCats, setCollapsedCats] = useState<Set<string>>(new Set());
+  const searching = searchQuery.trim() !== '';
+  const toggleCategory = (cat: string) => {
+    setCollapsedCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(cat)) next.delete(cat);
+      else next.add(cat);
+      return next;
+    });
+  };
   const visibleCues = VOICE_CUES.filter((cue) => fuzzyMatch(searchQuery, [
     cue.labelZh, voiceCueLabel('en', cue), cue.key,
     cue.categoryZh, voiceCueCategory('en', cue.categoryZh), cue.speechEn,
@@ -70,7 +82,7 @@ export function VoiceSection({
             onChange={(e) => update({ speechVoiceName: e.target.value })}>
             <option value="">{t(lang, 'settings.voice.voiceAuto')}</option>
             {enVoices.map((v) => (
-              <option key={`${v.name}|${v.lang}`} value={v.name}>{v.name}（{v.lang}）</option>
+              <option key={`${v.name}|${v.lang}`} value={v.name}>{lang === 'en' ? `${v.name} (${v.lang})` : `${v.name}（${v.lang}）`}</option>
             ))}
           </select>
           <button type="button" className="btn" title={t(lang, 'settings.voice.previewVoiceTitle')} onClick={() => void voiceEngine.previewVoice(s)}>
@@ -99,9 +111,43 @@ export function VoiceSection({
         <VoicePackManager lang={lang} />
         {categories
           .filter((cat) => visibleCues.some((c) => c.categoryZh === cat))
-          .map((cat) => (
+          .map((cat) => {
+          const catCues = VOICE_CUES.filter((c) => c.categoryZh === cat);
+          const enabledCount = catCues.filter(
+            (c) => s.cueEnabled[c.key] !== false,
+          ).length;
+          const allEnabled = enabledCount === catCues.length;
+          const isOpen = searching || !collapsedCats.has(cat);
+          const catLabel = voiceCueCategory(lang, cat);
+          return (
           <div key={cat} className="cue-category">
-            <div className="label cue-category-label">{voiceCueCategory(lang, cat)}</div>
+            <div className="cue-category-head">
+              <button type="button" className="cue-category-toggle"
+                aria-expanded={isOpen}
+                onClick={() => toggleCategory(cat)}>
+                {isOpen
+                  ? <ChevronDown size={14} aria-hidden="true" />
+                  : <ChevronRight size={14} aria-hidden="true" />}
+                <span className="label cue-category-label">{catLabel}</span>
+                <span className="cue-category-count">
+                  {enabledCount}/{catCues.length}
+                </span>
+              </button>
+              <button type="button" className="btn cue-category-bulk"
+                aria-label={t(lang, allEnabled
+                  ? 'settings.voice.disableAllAria'
+                  : 'settings.voice.enableAllAria', { category: catLabel })}
+                onClick={() => {
+                  const patch: Record<string, boolean> = {};
+                  for (const cue of catCues) patch[cue.key] = !allEnabled;
+                  update({ cueEnabled: { ...s.cueEnabled, ...patch } });
+                }}>
+                {t(lang, allEnabled
+                  ? 'settings.voice.disableAll'
+                  : 'settings.voice.enableAll')}
+              </button>
+            </div>
+            {isOpen && (
             <div className="cue-grid">
               {visibleCues.filter((c) => c.categoryZh === cat).map((cue) => {
                 const cueTitle = EXPERIMENTAL_CUES.has(cue.key)
@@ -111,7 +157,15 @@ export function VoiceSection({
                 const previewTitle = t(lang, 'settings.voice.previewCueTitle', { key: cue.key });
                 return (
                   <div className="setting-row cue-row" key={cue.key} title={cueTitle}>
-                    <label htmlFor={cueId} title={cueTitle}>{voiceCueLabel(lang, cue)}</label>
+                    <label htmlFor={cueId} title={cueTitle}>
+                      {voiceCueLabel(lang, cue)}
+                      {EXPERIMENTAL_CUES.has(cue.key) && (
+                        <span className="cue-exp-badge"
+                          aria-label={t(lang, 'settings.voice.experimentalBadgeAria')}>
+                          EXP
+                        </span>
+                      )}
+                    </label>
                     <button type="button" className="btn cue-play-btn" title={previewTitle} aria-label={previewTitle} onClick={() => voiceEngine.preview(cue.key, s)}>
                       <Play size={13} aria-hidden="true" />
                     </button>
@@ -121,8 +175,10 @@ export function VoiceSection({
                 );
               })}
             </div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </CollapsiblePanel>
     </>
   );
