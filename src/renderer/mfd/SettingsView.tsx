@@ -103,8 +103,10 @@ export function SettingsView({
   const [previewTheme, setPreviewTheme] = useState<MfdThemeId>(savedTheme);
   useEffect(() => { setPreviewTheme(savedTheme); }, [savedTheme]);
   const themeDirty = previewTheme !== savedTheme;
-  // 7 面板預設摺疊；Simulator 啟用時自動展開除錯與模擬器面板。
-  // 自動展開只在條件變化時觸發，使用者手動摺疊後不會被輪詢強制重開。
+  // TASK-021B (F7): CONNECTION defaults open while disconnected
+  // (not simulator); DEBUG defaults open while a simulator scenario
+  // is active. Auto-expand is initial-mount / state-transition only,
+  // never overriding a manual collapse on polling ticks.
   const simulatorActive = s.simulatorScenario !== null;
   const [openPanels, setOpenPanels] = useState<Record<SettingsPanelId, boolean>>(() => ({
     debug: simulatorActive,
@@ -113,7 +115,8 @@ export function SettingsView({
     thresholds: false,
     shipData: false,
     window: false,
-    connection: false,
+    connection: !state.snapshot.connected
+      && state.snapshot.source !== 'simulator',
   }));
   useEffect(() => {
     if (simulatorActive) {
@@ -131,14 +134,53 @@ export function SettingsView({
     || fuzzyMatch(query, SETTINGS_PANEL_KEYWORDS[id]);
   const anyPanelMatches = (Object.keys(SETTINGS_PANEL_KEYWORDS) as SettingsPanelId[])
     .some((id) => panelMatches(id));
-  const panel = (id: SettingsPanelId) => ({
+  type SummaryTone = 'ok' | 'warn' | 'muted';
+  const panel = (id: SettingsPanelId, summary?: string, summaryTone?: SummaryTone) => ({
     // Searching auto-expands matching panels; clearing restores the
     // user's own open/closed state untouched.
     open: hasQuery ? panelMatches(id)
       : tourPanel !== null ? tourPanel === id || openPanels[id]
       : openPanels[id],
     onToggle: () => setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] })),
+    summary,
+    summaryTone,
   });
+  // TASK-021B (F7): compact bilingual header summaries for all 7
+  // panels (zero CJK in en; the saved-theme label is localized).
+  const overrideCount = Object.values(s.shipProfiles)
+    .filter((profile) => Object.keys(profile).length > 0).length;
+  const savedThemeMeta = MFD_THEMES.find((theme) => theme.id === savedTheme);
+  const summaries: Record<SettingsPanelId, { text: string; tone: SummaryTone }> = {
+    connection: state.snapshot.source === 'simulator'
+      ? { text: 'SIM', tone: 'muted' }
+      : state.snapshot.connected
+        ? { text: 'gRPC', tone: 'ok' }
+        : { text: t(lang, 'settings.summary.offline'), tone: 'warn' },
+    theme: {
+      text: savedThemeMeta ? themeLabel(lang, savedThemeMeta) : savedTheme,
+      tone: 'muted',
+    },
+    voice: s.voiceEnabled
+      ? { text: `${Math.round(s.voiceVolume * 100)}%`, tone: 'ok' }
+      : { text: t(lang, 'settings.summary.muted'), tone: 'muted' },
+    thresholds: overrideCount > 0
+      ? { text: t(lang, 'settings.summary.shipOverrides', { n: overrideCount }), tone: 'muted' }
+      : { text: t(lang, 'settings.summary.global'), tone: 'muted' },
+    shipData: state.shipData.patch
+      ? {
+        text: t(lang, 'settings.summary.shipData', {
+          patch: state.shipData.patch, n: state.shipData.shipCount,
+        }),
+        tone: 'muted',
+      }
+      : { text: '--', tone: 'muted' },
+    window: s.overlayEnabled
+      ? { text: 'ON', tone: 'ok' }
+      : { text: 'OFF', tone: 'muted' },
+    debug: simulatorActive
+      ? { text: 'SIM', tone: 'warn' }
+      : { text: 'OFF', tone: 'muted' },
+  };
   const setAllPanels = (open: boolean) => setOpenPanels({
     debug: open, theme: open, voice: open,
     thresholds: open, shipData: open, window: open, connection: open,
@@ -177,46 +219,17 @@ export function SettingsView({
         <p className="search-empty" role="status">{t(lang, 'settings.noMatches')}</p>
       )}
 
-      {panelMatches('debug') && (
-      <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug')} lang={lang}>
-        <h3 className="settings-subheading">{t(lang, 'settings.simulator.title')}</h3>
-        <div className="setting-row">
-          <label htmlFor={`${idPrefix}-simulator`}>{t(lang, 'settings.simulator.scenario')} <HelpTip lang={lang} text={t(lang, 'settings.simulator.scenarioHelp')} /></label>
-          <select
-            id={`${idPrefix}-simulator`}
-            value={s.simulatorScenario ?? ''}
-            onChange={(e) => {
-              const v = e.target.value as SimulatorScenario | '';
-              void window.mfdApi?.setSimulator(v === '' ? null : v);
-              update({ simulatorScenario: v === '' ? null : v });
-            }}
-          >
-            <option value="">{t(lang, 'settings.simulator.off')}</option>
-            {SIMULATOR_SCENARIOS.map((sc) => (
-              <option key={sc.id} value={sc.id}>{simulatorScenarioLabel(lang, sc)}</option>
-            ))}
-          </select>
+      {panelMatches('connection') && (
+        <div data-tour="panel-connection">
+          <ConnectionSection settings={s} connection={state.connection}
+            localization={state.localization} snapshot={state.snapshot} update={update}
+            actionsState={state.actionsState}
+            connectionPanel={panel('connection', summaries.connection.text, summaries.connection.tone)} lang={lang} />
         </div>
-        {s.simulatorScenario && (
-          <p className="note">{t(lang, 'settings.simulator.activeNote')}</p>
-        )}
-      </UpdaterDebugSection>
       )}
 
       {panelMatches('theme') && (
-      <CollapsiblePanel title={t(lang, 'settings.theme.title')} {...panel('theme')}>
-        <div className="setting-row">
-          <label htmlFor={`${idPrefix}-language`}>{t(lang, 'settings.languageLabel')}</label>
-          <select id={`${idPrefix}-language`} aria-label={t(lang, 'settings.languageLabel')}
-            value={normalizeUiLanguage(s.language)}
-            onChange={(e) => update({
-              language: normalizeUiLanguage(e.target.value),
-            })}>
-            {UI_LANGUAGE_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{option.label}</option>
-            ))}
-          </select>
-        </div>
+      <CollapsiblePanel title={t(lang, 'settings.theme.title')} {...panel('theme', summaries.theme.text, summaries.theme.tone)}>
         <div className="setting-row theme-picker-row">
           <div className="theme-preview-header">
             <label>{t(lang, 'settings.theme.previewLabel')} <HelpTip lang={lang} text={t(lang, 'settings.theme.previewHelp')} /></label>
@@ -315,18 +328,19 @@ export function SettingsView({
       {panelMatches('voice') && (
         <div data-tour="panel-voice">
           <VoiceSection settings={s} customAudioDir={state.connection.customAudioDir}
-            update={update} voicePanel={panel('voice')} searchQuery={query} lang={lang} />
+            update={update} voicePanel={panel('voice', summaries.voice.text, summaries.voice.tone)} searchQuery={query} lang={lang} />
         </div>
       )}
 
       {(panelMatches('thresholds') || panelMatches('shipData')) && (
         <ThresholdsShipSection settings={s} shipName={state.snapshot.shipName}
           shipData={state.shipData} update={update}
-          thresholdsPanel={panel('thresholds')} shipDataPanel={panel('shipData')} lang={lang} />
+          thresholdsPanel={panel('thresholds', summaries.thresholds.text, summaries.thresholds.tone)}
+          shipDataPanel={panel('shipData', summaries.shipData.text, summaries.shipData.tone)} lang={lang} />
       )}
 
       {panelMatches('window') && (
-      <CollapsiblePanel title={t(lang, 'settings.window.title')} dataTour="panel-window" {...panel('window')}>
+      <CollapsiblePanel title={t(lang, 'settings.window.title')} dataTour="panel-window" {...panel('window', summaries.window.text, summaries.window.tone)}>
         <div className="setting-row">
           <label htmlFor={`${idPrefix}-overlay-en`}>{t(lang, 'settings.window.overlayLabel')} <HelpTip lang={lang} text={t(lang, 'settings.window.overlayHelp')} /></label>
           <input id={`${idPrefix}-overlay-en`} type="checkbox" checked={s.overlayEnabled} onChange={(e) => update({ overlayEnabled: e.target.checked })} />
@@ -429,13 +443,30 @@ export function SettingsView({
       </CollapsiblePanel>
       )}
 
-      {panelMatches('connection') && (
-        <div data-tour="panel-connection">
-          <ConnectionSection settings={s} connection={state.connection}
-            localization={state.localization} snapshot={state.snapshot} update={update}
-            actionsState={state.actionsState}
-            connectionPanel={panel('connection')} lang={lang} />
+      {panelMatches('debug') && (
+      <UpdaterDebugSection snapshot={state.snapshot} debugPanel={panel('debug', summaries.debug.text, summaries.debug.tone)} lang={lang}>
+        <h3 className="settings-subheading">{t(lang, 'settings.simulator.title')}</h3>
+        <div className="setting-row">
+          <label htmlFor={`${idPrefix}-simulator`}>{t(lang, 'settings.simulator.scenario')} <HelpTip lang={lang} text={t(lang, 'settings.simulator.scenarioHelp')} /></label>
+          <select
+            id={`${idPrefix}-simulator`}
+            value={s.simulatorScenario ?? ''}
+            onChange={(e) => {
+              const v = e.target.value as SimulatorScenario | '';
+              void window.mfdApi?.setSimulator(v === '' ? null : v);
+              update({ simulatorScenario: v === '' ? null : v });
+            }}
+          >
+            <option value="">{t(lang, 'settings.simulator.off')}</option>
+            {SIMULATOR_SCENARIOS.map((sc) => (
+              <option key={sc.id} value={sc.id}>{simulatorScenarioLabel(lang, sc)}</option>
+            ))}
+          </select>
         </div>
+        {s.simulatorScenario && (
+          <p className="note">{t(lang, 'settings.simulator.activeNote')}</p>
+        )}
+      </UpdaterDebugSection>
       )}
 
       <footer className="settings-disclaimer">

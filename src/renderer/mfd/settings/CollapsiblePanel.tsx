@@ -6,9 +6,12 @@ import { ChevronDown } from 'lucide-react';
 export interface PanelControl {
   open: boolean;
   onToggle: () => void;
+  /** TASK-021B (F7): compact status badge in the panel header. */
+  summary?: string;
+  summaryTone?: 'ok' | 'warn' | 'muted';
 }
 
-export function CollapsiblePanel({ title, open, onToggle, dataTour, children }: PanelControl & {
+export function CollapsiblePanel({ title, open, onToggle, summary, summaryTone, dataTour, children }: PanelControl & {
   title: string;
   /** TASK-010S3: onboarding highlight target. */
   dataTour?: string;
@@ -18,6 +21,7 @@ export function CollapsiblePanel({ title, open, onToggle, dataTour, children }: 
     <section className="panel" data-tour={dataTour}>
       <button type="button" className="panel-toggle" aria-expanded={open} onClick={onToggle}>
         <h2>{title}</h2>
+        {summary && <span className={`panel-summary${summaryTone ? ` tone-${summaryTone}` : ''}`}>{summary}</span>}
         <ChevronDown size={16} aria-hidden="true"
           className={`panel-chevron${open ? ' open' : ''}`} />
       </button>

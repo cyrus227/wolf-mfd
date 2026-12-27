@@ -514,7 +514,7 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     expect(html).not.toContain('v_eject');
   });
 
-  it('SettingsView 為 6 .panel + 6 aria-expanded=false（TASK-010J2B）', () => {
+  it('SettingsView 為 7 .panel；連線全摺疊、未連線 CONNECTION 展開（TASK-021B）', () => {
     const state = makeState({
       updater: {
         state: 'up-to-date', currentVersion: '0.0.0', latestVersion: null,
@@ -534,7 +534,14 @@ describe('UI render（Ship MFD / 控制分頁 / 設定）', () => {
     const html = renderToStaticMarkup(
       React.createElement(SettingsView, { state, update: () => undefined }));
     expect(html.match(/class="panel"/g)).toHaveLength(7);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    // Fixture snapshot is connected: all 7 collapsed.
+    expect(html.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(7);
+    expect(html).not.toContain('panel-toggle" aria-expanded="true"');
+    state.snapshot = { ...state.snapshot, connected: false, source: 'none' };
+    const disconnected = renderToStaticMarkup(
+      React.createElement(SettingsView, { state, update: () => undefined }));
+    expect(disconnected.match(/panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
+    expect(disconnected.match(/panel-toggle" aria-expanded="false"/g)).toHaveLength(6);
   });
 });
 

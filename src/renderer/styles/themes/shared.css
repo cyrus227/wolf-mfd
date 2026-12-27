@@ -753,3 +753,20 @@ button.controls-status-pill:focus-visible {
 
 
 
+
+/* TASK-021B (F21): grid edit Done is the primary exit action in all
+   4 themes. Base selector (0,5,0), hover (0,7,0), both above the
+   .mfd-root[data-theme] .btn rule, with accent-ink on nominal cyan
+   for contrast in light and dark themes alike. */
+.mfd-root[data-theme] .topbar .btn.grid-done-btn {
+  background: var(--cyan);
+  color: var(--accent-ink);
+  border-color: var(--cyan);
+  font-weight: 700;
+}
+.mfd-root[data-theme] .topbar .btn.grid-done-btn:hover:not(:disabled) {
+  background: var(--cyan);
+  color: var(--accent-ink);
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px var(--cyan);
+}
