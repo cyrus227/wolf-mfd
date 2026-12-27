@@ -4,6 +4,7 @@ import { AppSettings, AppState, UserCfgWriteResult, WizardReport } from '../../.
 import { UiLanguage, t } from '../../../shared/i18n';
 import { CollapsiblePanel, PanelControl } from './CollapsiblePanel';
 import { HelpTip } from './HelpTip';
+import { clampNumericInput, validateHost } from './settingsValidation';
 
 export function ConnectionSection({ settings, connection, localization, snapshot, update, actionsState, connectionPanel, lang }: {
   settings: AppSettings;
@@ -52,6 +53,43 @@ export function ConnectionSection({ settings, connection, localization, snapshot
   useEffect(() => () => {
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
   }, []);
+  // TASK-021C: string drafts for host/port/autosave so clearing a
+  // field mid-edit never commits 0/NaN; commit clamped on blur/Enter.
+  const [hostDraft, setHostDraft] = useState(s.grpcHost);
+  const [portDraft, setPortDraft] = useState(String(s.grpcPort));
+  const [autoFlushDraft, setAutoFlushDraft] = useState(String(s.autoFlushSeconds));
+  useEffect(() => { setHostDraft(s.grpcHost); }, [s.grpcHost]);
+  useEffect(() => { setPortDraft(String(s.grpcPort)); }, [s.grpcPort]);
+  useEffect(() => {
+    setAutoFlushDraft(String(s.autoFlushSeconds));
+  }, [s.autoFlushSeconds]);
+  const commitHost = () => {
+    const next = validateHost(hostDraft, s.grpcHost);
+    setHostDraft(next);
+    if (next !== s.grpcHost) update({ grpcHost: next });
+  };
+  const commitPort = () => {
+    const next = clampNumericInput(portDraft, s.grpcPort, {
+      min: 1, max: 65535, step: 1,
+    });
+    setPortDraft(String(next));
+    if (next !== s.grpcPort) update({ grpcPort: next });
+  };
+  const portDraftNum = Number(portDraft);
+  const portInvalid = portDraft.trim() !== ''
+    && (!Number.isFinite(portDraftNum)
+      || portDraftNum < 1 || portDraftNum > 65535);
+  const commitAutoFlush = () => {
+    const next = clampNumericInput(autoFlushDraft, s.autoFlushSeconds, {
+      min: 5, max: 300, step: 1,
+    });
+    setAutoFlushDraft(String(next));
+    if (next !== s.autoFlushSeconds) update({ autoFlushSeconds: next });
+  };
+  const autoFlushDraftNum = Number(autoFlushDraft);
+  const autoFlushInvalid = autoFlushDraft.trim() !== ''
+    && (!Number.isFinite(autoFlushDraftNum)
+      || autoFlushDraftNum < 5 || autoFlushDraftNum > 300);
   const savePassphrase = () => {
     update({ telemetryPassphrase: passphraseDraft.trim() });
     setPassphraseSaved(true);
@@ -118,14 +156,21 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         </p>
         <div className="setting-row">
           <label htmlFor={`${idPrefix}-host`}>{t(lang, 'settings.connection.hostPort')} <HelpTip lang={lang} text={t(lang, 'settings.connection.hostPortHelp')} /></label>
-          <input id={`${idPrefix}-host`} type="text" value={s.grpcHost} className="text-input-host mono-input"
-            onChange={(e) => update({ grpcHost: e.target.value })} />
-          <input id={`${idPrefix}-port`} type="number" value={s.grpcPort} className="num-input"
-            aria-label="gRPC Port"
-            onChange={(e) => update({ grpcPort: Number(e.target.value) })} />
+          <input id={`${idPrefix}-host`} type="text" value={hostDraft} className="text-input-host mono-input"
+            onChange={(e) => setHostDraft(e.target.value)}
+            onBlur={commitHost}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          <input id={`${idPrefix}-port`} type="number" min={1} max={65535} step={1}
+            value={portDraft} className="num-input"
+            aria-label={t(lang, 'settings.connection.portAria')}
+            aria-invalid={portInvalid || undefined}
+            onChange={(e) => setPortDraft(e.target.value)}
+            onBlur={commitPort}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          <button type="button" className="btn" onClick={() => void window.mfdApi?.restartConnections()}>{t(lang, 'settings.connection.reconnect')}</button>
         </div>
         <div className="setting-row">
-          <label htmlFor={`${idPrefix}-pass`}>Game Telemetry passphrase <HelpTip lang={lang} text={t(lang, 'settings.connection.passphraseHelp')} /></label>
+          <label htmlFor={`${idPrefix}-pass`}>{t(lang, 'settings.connection.passphraseLabel')} <HelpTip lang={lang} text={t(lang, 'settings.connection.passphraseHelp')} /></label>
           <span className="passphrase-input-wrap">
             <input id={`${idPrefix}-pass`} type={showPassphrase ? 'text' : 'password'}
               value={passphraseDraft} placeholder={t(lang, 'settings.connection.passphrasePlaceholder')}
@@ -174,9 +219,19 @@ export function ConnectionSection({ settings, connection, localization, snapshot
         </div>
         <div className="setting-row">
           <label htmlFor={`${idPrefix}-autosave`}>{t(lang, 'settings.connection.autosave')}</label>
-          <input id={`${idPrefix}-autosave`} type="number" min={5} max={300} value={s.autoFlushSeconds} className="num-input-sm"
-            onChange={(e) => update({ autoFlushSeconds: Number(e.target.value) })} />
-          <button type="button" className="btn" onClick={() => void window.mfdApi?.restartConnections()}>{t(lang, 'settings.connection.reconnect')}</button>
+          <input id={`${idPrefix}-autosave`} type="number" min={5} max={300} step={1}
+            value={autoFlushDraft} className="num-input-sm"
+            aria-invalid={autoFlushInvalid || undefined}
+            onChange={(e) => {
+              setAutoFlushDraft(e.target.value);
+              const next = Number(e.target.value);
+              if (e.target.value.trim() !== '' && Number.isFinite(next)
+                && Number.isInteger(next) && next >= 5 && next <= 300) {
+                update({ autoFlushSeconds: next });
+              }
+            }}
+            onBlur={commitAutoFlush}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         </div>
         <h2 className="panel-subhead">{t(lang, 'settings.connection.guideTitle')}</h2>
         <pre className="guide">{t(lang, 'settings.connection.guideBody')}</pre>
