@@ -14,14 +14,14 @@
   --hairline: rgba(255, 255, 255, 0.08);
   --hairline-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f5f5f2;
-  --text-secondary: #92969f;
+  --text-secondary: #9ca0aa;
   --text-dim: #888d97;
   --ok: #30a46c;
   --warn: #f5a524;
-  --crit: #f05257;
+  --crit: #f5656a;
   --nominal-accent: #2dd4bf;
   --cold: #60a5fa;
-  --cold-crit: #3b82f6;
+  --cold-crit: #60a5fa;
   --radius-panel: 6px;
   --radius-ctrl: 5px;
   --ecg-grid: rgba(255, 255, 255, 0.05);
