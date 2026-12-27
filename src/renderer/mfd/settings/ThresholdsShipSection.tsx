@@ -114,8 +114,14 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
           }
         }}
         onBlur={() => {
-          commit(clampNumericInput(draft ?? String(current), current, bounds));
-          setDraft(undefined);
+          // Only an actual edit commits: tabbing through an
+          // un-overridden per-ship field must not write the
+          // inherited global value into the ship profile.
+          if (draft !== undefined) {
+            const clamped = clampNumericInput(draft, current, bounds);
+            if (clamped !== current) commit(clamped);
+            setDraft(undefined);
+          }
         }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
     );
@@ -202,9 +208,11 @@ export function ThresholdsShipSection({ settings, shipName, shipData, update, th
                     aria-label={t(lang, removeConfirming
                       ? 'settings.thresholds.removeProfileConfirmAria'
                       : 'settings.thresholds.removeProfileAria', { name })}
-                    title={t(lang, removeConfirming
-                      ? 'settings.thresholds.removeProfileConfirmAria'
-                      : 'settings.thresholds.removeProfileAria', { name })}
+                    title={removeArming
+                      ? t(lang, 'app.confirmArmingTitle')
+                      : t(lang, removeConfirming
+                        ? 'settings.thresholds.removeProfileConfirmAria'
+                        : 'settings.thresholds.removeProfileAria', { name })}
                     onClick={() => guard.handleClick(removeKey, () => {
                       const next = { ...s.shipProfiles };
                       delete next[name];

@@ -238,7 +238,7 @@ describe('TASK-010S3 onboarding 5 steps', () => {
     const tour = renderToStaticMarkup(React.createElement(SettingsView, {
       state, update: () => undefined, tourPanel: 'voice' as const,
     }));
-    expect(tour.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(tour.match(/class="panel-toggle" aria-expanded="true"/g)).toHaveLength(1);
   });
 
   it('onboardingDone never resets on upgrade', () => {

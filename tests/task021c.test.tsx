@@ -226,6 +226,26 @@ describe('TASK-021C VoiceSection', () => {
   });
 });
 
+describe('TASK-021C round 2 review fixes', () => {
+  const src = (rel: string) => readFileSync(
+    new URL(`../${rel}`, import.meta.url), 'utf8',
+  ).replace(/\r\n/g, '\n');
+
+  it('threshold blur only commits an actual changed draft', () => {
+    const thr = src('src/renderer/mfd/settings/ThresholdsShipSection.tsx');
+    expect(thr).toContain('if (draft !== undefined)');
+    expect(thr).toContain('if (clamped !== current) commit(clamped);');
+    expect(thr).not.toContain('clampNumericInput(draft ??');
+    expect(thr).toMatch(/title=\{removeArming\s+\? t\(lang, 'app\.confirmArmingTitle'\)/);
+  });
+
+  it('ship combobox closes on blur leaving the wrap', () => {
+    const combo = src('src/renderer/mfd/settings/ShipCombobox.tsx');
+    expect(combo).toContain('onBlur={(e) => {');
+    expect(combo).toContain('wrapRef.current?.contains(e.relatedTarget as Node)');
+  });
+});
+
 describe('TASK-021C i18n + CSS contracts', () => {
   it('key parity, EN zero CJK in new keys, no banned strings', () => {
     expect(Object.keys(I18N_DICT.en).sort())

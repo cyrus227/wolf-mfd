@@ -62,7 +62,13 @@ export function ShipCombobox({
   };
 
   return (
-    <span className="label-combobox-wrap ship-combobox-wrap" ref={wrapRef}>
+    <span className="label-combobox-wrap ship-combobox-wrap" ref={wrapRef}
+      onBlur={(e) => {
+        if (!wrapRef.current?.contains(e.relatedTarget as Node)) {
+          setOpen(false);
+          setActiveIndex(-1);
+        }
+      }}>
       <input ref={inputRef} id={id} type="text" value={value}
         placeholder={placeholder}
         aria-label={ariaLabel}
