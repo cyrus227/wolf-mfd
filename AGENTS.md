@@ -14,7 +14,7 @@
 
 - **Language**: Write repo docs (`AGENTS.md`, `CODING_STANDARDS.md`, `.collab/*`) in English; code, identifiers, CLI, and paths in English. App UI copy is Traditional Chinese (TW/HK) with concise English avionics labels (full multi-language i18n is future scope — do not introduce an i18n framework unasked).
 - **Privacy & Local Data (P0)**: Never commit personal/account names, local absolute paths (use `<user>` in examples), tokens, API keys, or user/game data; keep local data gitignored.
-- **Ownership & Failsafe**: Edit only your own `AGENT:*` segment unless instructed otherwise, and leave `AGENTS.md` untouched during feature/bugfix tasks unless listed in `allowed_files`. If an active chat is on a different repo than a pasted Kickoff/Handoff (ignore in a fresh chat), stop immediately and warn the user.
+- **Single-Writer Ownership & Failsafe**: Antigravity maintains `AGENTS.md`; Muse treats `AGENTS.md` as **read-only** (do not edit `AGENTS.md`; report any durable tooling notes in Handoff). If an active chat is on a different repo than a pasted Kickoff/Handoff (ignore in a fresh chat), stop immediately and warn the user.
 
 ## Hard Project Invariants
 
@@ -26,18 +26,10 @@
 
 ---
 
-<!-- AGENT:MUSE:START -->
-## Segment: Muse Spark
-
-- Implement single-milestone specs on `muse/<task-slug>` branched from `Base Commit SHA`, strictly within `allowed_files`, and report Handoff after `npm run typecheck`, `npm test`, and `npm run build` pass.
-- If repo access, spec requirements, or verification commands fail, stop and report `Status: BLOCKED` instead of guessing or weakening tests.
-<!-- AGENT:MUSE:END -->
-
----
-
 <!-- AGENT:ANTIGRAVITY:START -->
-## Segment: Antigravity (Architect & Diff-Only Reviewer)
+## Workflow, Verification & Releases
 
-- Plan compact single-milestone specs in `.collab/SPEC.md`, review diffs against `CODING_STANDARDS.md`, merge on user confirmation, and handle `.github/workflows/*`, dependency bumps, and binary assets directly.
-- Releases run via `.github/workflows/release.yml` on `v*` tag push (one-click Windows NSIS installer + `.blockmap` + `latest.yml` + source `.zip` / `manifest.json` / `SHA256SUMS.txt`). Run `workflow_dispatch` dry-run before tagging packaging/updater changes.
+- **Implementation**: Implement single-milestone specs on `muse/<task-slug>` branched from `Base Commit SHA`, strictly within `allowed_files`, and report Handoff after `npm run typecheck`, `npm test`, and `npm run build` pass. If repo access, spec requirements, or verification commands fail, stop and report `Status: BLOCKED` instead of guessing or weakening tests.
+- **Review & Direct Commits**: Antigravity plans compact single-milestone specs in `.collab/SPEC.md`, reviews diffs against `CODING_STANDARDS.md`, merges on user confirmation, and handles `.github/workflows/*`, dependency bumps, and binary assets directly.
+- **Releases**: Run via `.github/workflows/release.yml` on `v*` tag push (one-click Windows NSIS installer + `.blockmap` + `latest.yml` + source `.zip` / `manifest.json` / `SHA256SUMS.txt`). Run `workflow_dispatch` dry-run before tagging packaging/updater changes.
 <!-- AGENT:ANTIGRAVITY:END -->
